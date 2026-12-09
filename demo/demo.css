@@ -1,0 +1,50 @@
+:root {
+  color: #162333;
+  background: #f7f8fa;
+  font: 16px/1.45 system-ui, sans-serif;
+}
+
+body {
+  margin: 0;
+}
+
+main {
+  max-width: 80rem;
+  margin-inline: auto;
+  padding: clamp(1rem, 3vw, 2.5rem);
+}
+
+header,
+.demo-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+header {
+  justify-content: space-between;
+  margin-bottom: 1rem;
+}
+
+h1 {
+  margin: 0;
+  font-size: 1.75rem;
+}
+
+.demo-actions button {
+  background: #fff;
+  border: 1px solid #8795a7;
+  border-radius: 0.35rem;
+  padding: 0.45rem 0.7rem;
+  font: inherit;
+}
+
+.demo-actions button:disabled {
+  opacity: 0.55;
+}
+
+.demo-file {
+  display: block;
+  margin-block: 1rem;
+}

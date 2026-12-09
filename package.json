@@ -1,0 +1,68 @@
+{
+  "name": "@mapseekai/mapseek-design",
+  "version": "0.1.0-alpha.1",
+  "description": "MapLibre style editing and preview for Mapseek Design",
+  "type": "module",
+  "private": true,
+  "license": "UNLICENSED",
+  "packageManager": "bun@1.3.5",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mapseekai/mapseek-design.git"
+  },
+  "files": [
+    "dist",
+    "src/line-choice.css",
+    "LICENSES",
+    "NOTICE.md"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/types/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./editor": {
+      "types": "./dist/types/DesignEditor.d.ts",
+      "import": "./dist/editor.js"
+    },
+    "./line-choice": {
+      "types": "./dist/types/InputLineChoice.d.ts",
+      "import": "./dist/line-choice.js"
+    },
+    "./style.css": "./dist/style.css",
+    "./line-choice.css": "./src/line-choice.css"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build --mode library && tsc -p tsconfig.build.json",
+    "build:demo": "vite build --outDir demo-dist",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@maplibre/maplibre-gl-style-spec": "26.4.3",
+    "zod": "4.6.5"
+  },
+  "peerDependencies": {
+    "maplibre-gl": "^6.9.1",
+    "react": "^19.3.0"
+  },
+  "overrides": {
+    "@maplibre/maplibre-gl-style-spec": "26.4.3"
+  },
+  "devDependencies": {
+    "@types/node": "26.5.1",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.1.1",
+    "maplibre-gl": "6.9.1",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "typescript": "7.0.2",
+    "vite": "8.3.0",
+    "vitest": "5.0.0"
+  }
+}
