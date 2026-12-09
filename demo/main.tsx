@@ -1,10 +1,12 @@
 import './demo.css'
 import { useRef, useState, type ChangeEvent } from 'react'
 import { createRoot } from 'react-dom/client'
-import type { StyleSpecification } from 'maplibre-gl'
+import { setWorkerUrl, type StyleSpecification } from 'maplibre-gl'
 import { assertStyleDocument, RevisionStore } from '../src/index'
-import { DesignEditor } from '../editor-entry'
+import { DesignEditor, maplibreWorkerUrl } from '../editor-entry'
 import { sampleStyle } from './sample-style'
+
+setWorkerUrl(maplibreWorkerUrl)
 
 function App() {
   const [history] = useState(() => new RevisionStore([sampleStyle]))

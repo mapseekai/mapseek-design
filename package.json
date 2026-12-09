@@ -1,6 +1,6 @@
 {
   "name": "@mapseekai/mapseek-design",
-  "version": "0.1.0-alpha.2",
+  "version": "0.1.0-alpha.3",
   "description": "MapLibre style editing and preview for Mapseek Design",
   "type": "module",
   "private": true,
@@ -25,7 +25,7 @@
       "import": "./dist/index.js"
     },
     "./editor": {
-      "types": "./dist/types/DesignEditor.d.ts",
+      "types": "./dist/types/editor.d.ts",
       "import": "./dist/editor.js"
     },
     "./line-choice": {
@@ -47,7 +47,7 @@
     "zod": "4.6.5"
   },
   "peerDependencies": {
-    "maplibre-gl": "^6.9.1",
+    "maplibre-gl": "6.9.1",
     "react": "^19.3.0"
   },
   "overrides": {
