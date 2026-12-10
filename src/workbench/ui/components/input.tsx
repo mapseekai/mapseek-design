@@ -1,0 +1,40 @@
+import { useFieldAccessibility } from "../lib/field-accessibility"
+import * as React from "react"
+import { Input as InputPrimitive } from "@base-ui/react/input"
+
+import { cn } from "../lib/utils"
+
+function Input({
+  className,
+  type,
+  controlSize = "default",
+  font = "default",
+  adornment,
+  ...props
+}: React.ComponentProps<"input"> & {
+  controlSize?: "sm" | "default" | "lg"
+  font?: "default" | "mono"
+  adornment?: "start" | "both"
+}) {
+  const accessibility = useFieldAccessibility(props)
+  return (
+    <InputPrimitive
+      type={type}
+      data-slot="input"
+      className={cn(
+        "h-8 w-full min-w-0 rounded-md border border-input bg-input-surface px-2.5 py-1 text-body-sm transition-colors outline-none hover:border-border-strong file:inline-flex file:h-6 file:border-0 file:bg-transparent file:text-body-sm file:font-medium file:text-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/20 disabled:pointer-events-none disabled:cursor-not-allowed disabled:bg-input/50 disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:disabled:bg-input/80 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40",
+        type === "number" && "tabular-nums",
+        controlSize === "sm" && "h-7 px-2",
+        controlSize === "lg" && "h-9 px-3",
+        font === "mono" && "font-mono",
+        adornment && "ps-8",
+        adornment === "both" && "pe-8",
+        className,
+      )}
+      {...props}
+      {...accessibility}
+    />
+  )
+}
+
+export { Input }

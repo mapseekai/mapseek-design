@@ -1,0 +1,218 @@
+import { Button } from "../ui/components/button"
+import labelFromFieldName from "../lib/label-from-field-name"
+import { findDefaultFromSpec } from "../../index"
+import { useLayerFieldMetadata } from "../hooks/use-layer-field-metadata"
+import { useTranslation } from "react-i18next"
+import React, { useCallback } from "react"
+import FieldFunction from "./FieldFunction"
+import type { LayerSpecification } from "maplibre-gl"
+import { type MappedLayerErrors } from "../lib/definitions"
+
+const iconProperties = [
+  "background-pattern",
+  "fill-pattern",
+  "line-pattern",
+  "fill-extrusion-pattern",
+  "icon-image",
+]
+
+/** Extract field spec by {@fieldName} from the {@layerType} in the
+ * style specification from either the paint or layout group */
+function getFieldSpec(spec: any, layerType: LayerSpecification["type"], fieldName: string) {
+  const groupName = getGroupName(spec, layerType, fieldName)
+  const group = spec[groupName + "_" + layerType]
+  const fieldSpec = group[fieldName]
+  if (iconProperties.indexOf(fieldName) >= 0) {
+    return {
+      ...fieldSpec,
+      values: spec.$root.sprite.values,
+    }
+  }
+  if (fieldName === "text-font") {
+    return {
+      ...fieldSpec,
+      values: spec.$root.glyphs.values,
+    }
+  }
+  return fieldSpec
+}
+
+function getGroupName(
+  spec: any,
+  layerType: LayerSpecification["type"],
+  fieldName: string,
+): "paint" | "layout" {
+  const paint = spec["paint_" + layerType] || {}
+  return fieldName in paint ? "paint" : "layout"
+}
+
+type PropertyGroupProps = {
+  layer: LayerSpecification
+  groupFields: string[]
+  onChange(group: "paint" | "layout", property: string, newValue: any): void
+  spec: any
+  errors?: MappedLayerErrors
+  palette?: string[]
+}
+
+const PropertyGroup: React.FC<PropertyGroupProps> = ({
+  layer,
+  groupFields,
+  onChange,
+  spec,
+  errors,
+  palette,
+}) => {
+  const { t } = useTranslation()
+  const layerFields = useLayerFieldMetadata(layer)
+
+  const onPropertyChange = useCallback(
+    (property: string, newValue: any) => {
+      const group = getGroupName(spec, layer.type, property)
+      onChange(group, property, newValue)
+    },
+    [spec, layer.type, onChange],
+  )
+
+  const onPropertyTransitionChange = useCallback(
+    (property: string, next: { duration?: number; delay?: number } | undefined) => {
+      onChange("paint", `${property}-transition`, next)
+    },
+    [onChange],
+  )
+
+  const orderedFields = [...groupFields]
+  for (const prefix of ["line", "circle-stroke", "text-halo", "icon-halo"]) {
+    const width = `${prefix}-width`
+    if (!orderedFields.includes(width) || !orderedFields.includes(`${prefix}-color`)) continue
+    orderedFields.splice(orderedFields.indexOf(width), 1)
+    orderedFields.splice(orderedFields.indexOf(`${prefix}-color`) + 1, 0, width)
+  }
+
+  const fields = orderedFields.map((fieldName) => {
+    let fieldSpec = getFieldSpec(spec, layer.type, fieldName)
+    if (fieldName === "text-field") {
+      fieldSpec = { ...fieldSpec, values: layerFields.map((item) => `{${item.name}}`) }
+    } else if (fieldName === "fill-outline-color") {
+      fieldSpec = {
+        ...fieldSpec,
+        default: (layer.paint as any)?.["fill-color"] ?? spec.paint_fill["fill-color"].default,
+      }
+    } else if (fieldName === "icon-overlap" || fieldName === "text-overlap") {
+      const prefix = fieldName.split("-")[0]
+      fieldSpec = {
+        ...fieldSpec,
+        default: (layer.layout as any)?.[`${prefix}-allow-overlap`] ? "always" : "never",
+      }
+    }
+
+    const paint = (layer.paint || {}) as Record<string, any>
+    const layout = (layer.layout || {}) as Record<string, any>
+    const fieldValue = fieldName in paint ? paint[fieldName] : layout[fieldName]
+    const fieldType = getGroupName(spec, layer.type, fieldName)
+    const supportsTransition = fieldType === "paint" && Boolean(fieldSpec?.transition)
+    const transitionKey = `${fieldName}-transition`
+
+    return (
+      <div key={fieldName} className="min-w-0 space-y-1 py-0.5">
+        <FieldFunction
+          errors={errors}
+          onChange={onPropertyChange}
+          fieldName={fieldName}
+          value={fieldValue}
+          fieldType={fieldType}
+          fieldSpec={fieldSpec}
+          palette={palette}
+          layerFields={layerFields}
+          transitionValue={supportsTransition ? paint[transitionKey] : undefined}
+          transitionSpec={supportsTransition ? spec.transition : undefined}
+          onTransitionPropertyChange={supportsTransition ? onPropertyTransitionChange : undefined}
+        />
+        {(fieldValue === undefined ? [] : (fieldSpec.requires ?? [])).flatMap(
+          (requirement: any, index: number) => {
+            const entries =
+              typeof requirement === "string"
+                ? [[requirement, undefined]]
+                : Object.entries(requirement)
+            return entries.map(([key, expected]: any) => {
+              const property = key === "!" ? expected : key
+              const group = getGroupName(spec, layer.type, property)
+              const propertySpec = spec[`${group}_${layer.type}`]?.[property]
+              if (!propertySpec) return null
+              const explicit = (layer[group] as any)?.[property]
+              const effective = explicit ?? propertySpec.default
+              const met =
+                key === "!"
+                  ? explicit === undefined
+                  : expected === undefined
+                    ? effective !== undefined
+                    : (Array.isArray(expected) ? expected : [expected]).includes(effective)
+              if (met) return null
+              return (
+                <Button
+                  key={`${index}-${property}`}
+                  size="sm"
+                  variant="outline"
+                  onClick={() =>
+                    onChange(
+                      group,
+                      property,
+                      key === "!"
+                        ? undefined
+                        : expected === undefined
+                          ? findDefaultFromSpec(propertySpec)
+                          : Array.isArray(expected)
+                            ? expected[0]
+                            : expected,
+                    )
+                  }
+                >
+                  {t(
+                    key === "!" ? "Remove conflicting {{property}}" : "Set required {{property}}",
+                    {
+                      property: t(labelFromFieldName(property)),
+                    },
+                  )}
+                </Button>
+              )
+            })
+          },
+        )}
+      </div>
+    )
+  })
+
+  const mixedSymbolFields =
+    layer.type === "symbol" &&
+    orderedFields.some((field) => field.startsWith("text-")) &&
+    orderedFields.some((field) => field.startsWith("icon-"))
+  if (mixedSymbolFields) {
+    return (
+      <div className="min-w-0 space-y-3">
+        {[
+          ["", "Common"],
+          ["text-", "Text"],
+          ["icon-", "Icon"],
+        ].map(([prefix, title]) => {
+          const children = fields.filter((_, index) =>
+            prefix
+              ? orderedFields[index].startsWith(prefix)
+              : !/^(text|icon)-/.test(orderedFields[index]),
+          )
+          return children.length ? (
+            <section key={title} aria-label={t(title)} className="min-w-0">
+              <h4 className="mb-1 border-b border-border pb-1 text-body-sm font-medium text-muted-foreground">
+                {t(title)}
+              </h4>
+              {children}
+            </section>
+          ) : null
+        })}
+      </div>
+    )
+  }
+  return <div className="min-w-0">{fields}</div>
+}
+
+export default PropertyGroup
+export { getFieldSpec, getGroupName }

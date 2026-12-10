@@ -1,0 +1,89 @@
+import React from "react"
+import Markdown, { type Components } from "react-markdown"
+import { useTranslation } from "react-i18next"
+
+type DocProps = {
+  fieldSpec: {
+    doc?: string
+    values?: {
+      [key: string]: {
+        doc?: string
+      }
+    }
+    docUrl?: string
+    docUrlLinkText?: string
+  }
+}
+
+const Doc: React.FC<DocProps> = ({ fieldSpec }) => {
+  const { t } = useTranslation()
+  const { doc, values, docUrl, docUrlLinkText } = fieldSpec
+
+  const renderValues = !!values && !Array.isArray(values)
+
+  const markdownComponents = React.useMemo<Components>(
+    () => ({
+      a: ({ node: _node, className, ...props }) => (
+        <a
+          {...props}
+          target="_blank"
+          className={className ? `text-primary underline ${className}` : "text-primary underline"}
+        />
+      ),
+      code: ({ className, children, ...props }) => (
+        <code
+          {...props}
+          className={
+            className
+              ? `rounded-none bg-muted px-1 py-0.5 font-mono text-body-sm ${className}`
+              : "rounded-none bg-muted px-1 py-0.5 font-mono text-body-sm"
+          }
+        >
+          {children}
+        </code>
+      ),
+    }),
+    [],
+  )
+
+  return (
+    <div className="space-y-3 text-body-sm text-muted-foreground">
+      {doc && (
+        <div className="max-w-none">
+          <div data-wd-key="spec-field-doc" className="leading-snug [&_p]:my-0">
+            <Markdown components={markdownComponents}>{t(doc)}</Markdown>
+          </div>
+          {renderValues && (
+            <ul className="mt-2 list-none space-y-2">
+              {Object.entries(values as any).map(([key, value]: [string, any]) => (
+                <li key={key} className="flex flex-col gap-1">
+                  <code className="w-fit rounded-none bg-muted px-1.5 py-0.5 font-mono text-body-sm font-semibold">
+                    {JSON.stringify(key)}
+                  </code>
+                  <div className="border-l-2 border-muted pl-2">
+                    {value.doc ? t(value.doc) : null}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+
+      {docUrl && docUrlLinkText && (
+        <div className="pt-2 italic">
+          <a
+            href={docUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="text-primary underline hover:text-primary/80"
+          >
+            {t(docUrlLinkText)}
+          </a>
+        </div>
+      )}
+    </div>
+  )
+}
+
+export default Doc

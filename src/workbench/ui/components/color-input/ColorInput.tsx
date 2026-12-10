@@ -1,0 +1,227 @@
+"use client"
+
+import { formatPickerValue } from "../../blocks/style-color-input/format-picker-value"
+import Color from "color"
+import { useCallback, useEffect, useId, useRef, useState } from "react"
+import { Button } from "../button"
+import { Input } from "../input"
+import { Popover, PopoverContent, PopoverTrigger } from "../popover"
+import { cn } from "../../lib/utils"
+
+import {
+  ColorPicker,
+  ColorPickerAlpha,
+  ColorPickerEyeDropper,
+  ColorPickerFormat,
+  ColorPickerHue,
+  ColorPickerOutput,
+  ColorPickerSelection,
+} from "../../blocks/style-color-input/ColorPicker"
+import type { ColorInputPopoverOpenChangeDetails, ColorInputProps } from "./types"
+
+export function ColorInput({
+  value,
+  defaultValue = "#000000",
+  name,
+  style,
+  mode = "button-input",
+  layout = "swatch-input",
+  open,
+  disabled = false,
+  inputPlaceholder,
+  swatchLabel,
+  "aria-label": ariaLabel,
+  onOpenChange,
+  onTextChange,
+  onPickerChange,
+  onTextFocus,
+  onTextBlur,
+  renderPicker,
+}: ColorInputProps) {
+  const reactId = useId()
+  const inputRef = useRef<HTMLInputElement>(null)
+  const pickerRef = useRef<HTMLDivElement>(null)
+  const swatchRef = useRef<HTMLButtonElement>(null)
+  const inputPointerStartedOpenRef = useRef(false)
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(false)
+  const displayValue = value ?? defaultValue
+  let pickerValue = "#000000"
+  try {
+    Color(displayValue)
+    pickerValue = displayValue
+  } catch {
+    // Empty and incomplete text drafts must not reach the picker parser.
+  }
+  const isControlled = open !== undefined
+  const isOpen = open ?? uncontrolledOpen
+  const effectiveOpen = disabled ? false : isOpen
+  const hasButton = mode === "button" || mode === "button-input"
+  const hasInput = mode === "input" || mode === "button-input"
+
+  const setOpen = useCallback(
+    (nextOpen: boolean, details?: ColorInputPopoverOpenChangeDetails) => {
+      if (disabled) {
+        details?.cancel?.()
+        return
+      }
+
+      if (!isControlled) setUncontrolledOpen(nextOpen)
+      onOpenChange?.(nextOpen, details)
+    },
+    [disabled, isControlled, onOpenChange],
+  )
+
+  useEffect(() => {
+    if (!effectiveOpen) return
+
+    const ownerDocument = inputRef.current?.ownerDocument ?? swatchRef.current?.ownerDocument
+    if (!ownerDocument) return
+
+    const closeAfterOutsidePress = (event: MouseEvent) => {
+      const target = event.target
+      if (
+        !(target instanceof Node) ||
+        pickerRef.current?.contains(target) ||
+        swatchRef.current?.contains(target)
+      ) {
+        return
+      }
+
+      setOpen(false)
+    }
+
+    ownerDocument.addEventListener("click", closeAfterOutsidePress)
+    return () => ownerDocument.removeEventListener("click", closeAfterOutsidePress)
+  }, [effectiveOpen, setOpen])
+
+  const handlePickerChange = (nextValue: unknown, formatted?: string) => {
+    if (onPickerChange) {
+      onPickerChange(nextValue, formatted)
+      return
+    }
+
+    const colorValue = formatPickerValue(nextValue, formatted)
+    if (colorValue) onTextChange?.(colorValue)
+  }
+
+  const picker = renderPicker?.({
+    value: displayValue,
+    close: () => setOpen(false),
+  }) ?? (
+    <ColorPicker value={pickerValue} onChange={handlePickerChange} className="w-64">
+      <ColorPickerSelection className="h-48 w-full" />
+      <div className="flex flex-col gap-2">
+        <ColorPickerHue />
+        <ColorPickerAlpha />
+      </div>
+      <div className="flex items-center gap-2">
+        <ColorPickerOutput />
+        <ColorPickerEyeDropper />
+      </div>
+      <ColorPickerFormat />
+    </ColorPicker>
+  )
+
+  const swatch = hasButton ? (
+    <PopoverTrigger
+      render={
+        <Button
+          ref={swatchRef}
+          variant="ghost"
+          size="icon-xs"
+          type="button"
+          disabled={disabled}
+          aria-label={swatchLabel ?? ariaLabel ?? "Open color picker"}
+          className="size-6 shrink-0 cursor-pointer border border-input bg-background"
+          style={{ backgroundColor: displayValue }}
+        />
+      }
+    />
+  ) : null
+
+  const renderInput = (openPickerOnClick: boolean) => (
+    <Input
+      id={reactId}
+      ref={inputRef}
+      aria-label={ariaLabel}
+      spellCheck="false"
+      autoComplete="off"
+      className={cn("h-7 w-full border border-input bg-transparent px-2 text-body-md")}
+      style={style}
+      name={name}
+      disabled={disabled}
+      placeholder={inputPlaceholder ?? defaultValue}
+      value={displayValue}
+      onChange={(event) => onTextChange?.(event.target.value)}
+      onPointerDown={() => {
+        inputPointerStartedOpenRef.current = effectiveOpen
+      }}
+      onFocus={onTextFocus}
+      onClick={() => {
+        if (!openPickerOnClick) return
+
+        setOpen(!inputPointerStartedOpenRef.current)
+        inputPointerStartedOpenRef.current = false
+      }}
+      onBlur={onTextBlur}
+    />
+  )
+
+  if (mode === "input") {
+    return (
+      <div className="flex w-full items-center">
+        <Popover open={effectiveOpen} onOpenChange={setOpen}>
+          <div className="relative w-full">
+            <PopoverTrigger
+              render={
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  type="button"
+                  disabled={disabled}
+                  aria-hidden="true"
+                  tabIndex={-1}
+                  className="pointer-events-none absolute inset-0 h-full w-full opacity-0"
+                />
+              }
+            />
+            {renderInput(true)}
+          </div>
+          <PopoverContent ref={pickerRef} className="w-auto p-4" align="start">
+            {picker}
+          </PopoverContent>
+        </Popover>
+      </div>
+    )
+  }
+
+  const input = hasInput ? renderInput(mode === "button-input") : null
+  const controls =
+    layout === "input-swatch" ? (
+      <>
+        {input}
+        <Popover open={effectiveOpen} onOpenChange={setOpen}>
+          {swatch}
+          <PopoverContent ref={pickerRef} className="w-auto p-4" align="start">
+            {picker}
+          </PopoverContent>
+        </Popover>
+      </>
+    ) : (
+      <>
+        <Popover open={effectiveOpen} onOpenChange={setOpen}>
+          {swatch}
+          <PopoverContent ref={pickerRef} className="w-auto p-4" align="start">
+            {picker}
+          </PopoverContent>
+        </Popover>
+        {input}
+      </>
+    )
+
+  return <div className="flex w-full items-center gap-2">{controls}</div>
+}
+
+export function normalizeColor(value: string): string {
+  return Color(value).rgb().string()
+}

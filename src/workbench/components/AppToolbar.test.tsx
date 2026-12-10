@@ -1,0 +1,81 @@
+// @vitest-environment jsdom
+import type { TFunction } from "i18next"
+import { cleanup, fireEvent, render, screen } from "@testing-library/react"
+import { afterEach, expect, it, vi } from "vitest"
+import { AppToolbarInternal } from "./AppToolbar"
+
+const props = {
+  t: ((key: string) => key) as unknown as TFunction,
+  i18n: {} as never,
+  tReady: true,
+  mapStyle: { version: 8 as const, id: "style-id", name: "Sample Style", sources: {}, layers: [] },
+}
+afterEach(() => {
+  vi.unstubAllGlobals()
+  cleanup()
+})
+
+it("renders the compact toolbar, open action and map tools", () => {
+  const { container } = render(
+    <AppToolbarInternal {...props}>
+      <button>Map design tools</button>
+    </AppToolbarInternal>,
+  )
+  expect(screen.getByRole("button", { name: "Open Style" })).toBeTruthy()
+  expect(screen.getByRole("button", { name: "Map design tools" })).toBeTruthy()
+  expect(container.querySelector("nav")?.className).toContain("h-12")
+  expect(screen.getByText("Mapseek Design")).toBeTruthy()
+  expect(container.querySelector("nav img")?.getAttribute("src")).toContain("mapseek-mark.png")
+})
+
+it("runs save and export callbacks and blocks save while disabled", () => {
+  const onSave = vi.fn().mockResolvedValue(undefined),
+    onExport = vi.fn()
+  const view = render(<AppToolbarInternal {...props} onSave={onSave} onExport={onExport} />)
+  fireEvent.click(screen.getByRole("button", { name: "Save" }))
+  fireEvent.click(screen.getByRole("button", { name: "Export" }))
+  expect(onSave).toHaveBeenCalledOnce()
+  expect(onExport).toHaveBeenCalledOnce()
+  view.rerender(<AppToolbarInternal {...props} onSave={onSave} saveDisabled />)
+  fireEvent.click(screen.getByRole("button", { name: "Save" }))
+  expect(onSave).toHaveBeenCalledOnce()
+})
+
+it("toggles attribute inspection through the existing map state without changing the style", () => {
+  const setMapState = vi.fn()
+  const onStyleChanged = vi.fn()
+  const view = render(
+    <AppToolbarInternal
+      {...props}
+      renderer="mlgljs"
+      setMapState={setMapState}
+      onStyleChanged={onStyleChanged}
+    />,
+  )
+  const button = screen.getByRole("button", { name: "Inspect features" })
+  expect(button.getAttribute("aria-pressed")).toBe("false")
+  fireEvent.click(button)
+  expect(setMapState).toHaveBeenLastCalledWith("inspect")
+  view.rerender(
+    <AppToolbarInternal
+      {...props}
+      renderer="mlgljs"
+      setMapState={setMapState}
+      inspectModeEnabled
+      onStyleChanged={onStyleChanged}
+    />,
+  )
+  expect(
+    screen.getByRole("button", { name: "Inspect features" }).getAttribute("aria-pressed"),
+  ).toBe("true")
+  fireEvent.click(screen.getByRole("button", { name: "Inspect features" }))
+  expect(setMapState).toHaveBeenLastCalledWith("map")
+  expect(onStyleChanged).not.toHaveBeenCalled()
+})
+
+it("offers inspection only when the active renderer provides that capability", () => {
+  const view = render(<AppToolbarInternal {...props} renderer="ol" setMapState={vi.fn()} />)
+  expect(screen.queryByRole("button", { name: "Inspect features" })).toBeNull()
+  view.rerender(<AppToolbarInternal {...props} renderer="mlgljs" />)
+  expect(screen.queryByRole("button", { name: "Inspect features" })).toBeNull()
+})

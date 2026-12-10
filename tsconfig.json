@@ -12,12 +12,15 @@
     "jsx": "react-jsx",
     "types": [
       "vite/client",
-      "node"
+      "node",
+      "geojson",
+      "@types/wicg-file-system-access"
     ],
     "strict": true,
     "skipLibCheck": true,
-    "verbatimModuleSyntax": true,
-    "noEmit": true
+    "verbatimModuleSyntax": false,
+    "noEmit": true,
+    "allowImportingTsExtensions": true
   },
   "include": [
     "src",

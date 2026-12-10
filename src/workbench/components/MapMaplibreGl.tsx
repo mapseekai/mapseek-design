@@ -1,0 +1,268 @@
+import type * as ReactTypes from "react"
+import React from "react"
+import { labelRenderStyle } from "../lib/label-deduplication"
+import { useLabelDeduplication } from "../hooks/use-label-deduplication"
+import {
+  MercatorCoordinate,
+  ScaleControl,
+  type Map,
+  type MapOptions,
+  type MapMouseEvent,
+  type StyleSpecification,
+  type LngLat,
+} from "maplibre-gl"
+import "maplibre-gl/dist/maplibre-gl.css"
+import "../styles/maplibregl.css"
+import "../lib/maplibre-rtl"
+import { withTranslation, type WithTranslation } from "react-i18next"
+import { MapControls } from "../ui/blocks/map-controls/index"
+import { MapCoordinateStatus } from "../ui/blocks/map-coordinate-status/index"
+import { useMapInstance } from "../hooks/use-map-instance"
+import { useMapInspect } from "../hooks/use-map-inspect"
+import { MapSearchControl } from "./MapSearchControl"
+
+const MAPLIBRE_CRS_OPTIONS = ["EPSG:3857", "EPSG:4326"]
+const WEB_MERCATOR_WORLD_METERS = 40075016.68557849
+
+type ProjectionShortcut = "globe" | "mercator"
+
+type MapViewState = {
+  center: [number, number]
+  zoom: number
+}
+
+function toMercatorCenter([lng, lat]: [number, number]): [number, number] {
+  const mercator = MercatorCoordinate.fromLngLat({ lng, lat })
+  return [
+    (mercator.x - 0.5) * WEB_MERCATOR_WORLD_METERS,
+    (0.5 - mercator.y) * WEB_MERCATOR_WORLD_METERS,
+  ]
+}
+
+function projectionTypeToCrs(projectionType?: string) {
+  return projectionType === "globe" ? "EPSG:4326" : "EPSG:3857"
+}
+
+type MapMaplibreGlInternalProps = {
+  onDataChange?(event: { map: Map | null }): unknown
+  onMapLoaded?(map: Map): unknown
+  onLayerSelect(index: number): void
+  mapStyle: StyleSpecification
+  inspectModeEnabled: boolean
+  designMode?: boolean
+  options?: Partial<MapOptions> & {
+    showTileBoundaries?: boolean
+    showCollisionBoxes?: boolean
+    showOverdrawInspector?: boolean
+  }
+  replaceAccessTokens(mapStyle: StyleSpecification): StyleSpecification
+  onChange(value: { center: LngLat; zoom: number }): unknown
+  projectionType?: string
+  onProjectionChange?(projectionType: ProjectionShortcut): void
+} & WithTranslation
+
+type MapCoordinateOverlayProps = {
+  map: Map | null
+  projectionType?: string
+  onProjectionChange?(projectionType: ProjectionShortcut): void
+}
+
+const MapCoordinateOverlay: React.FC<MapCoordinateOverlayProps> = ({
+  map,
+  projectionType,
+  onProjectionChange,
+}) => {
+  const [mapView, setMapView] = React.useState<MapViewState | null>(null)
+  const [cursorView, setCursorView] = React.useState<MapViewState | null>(null)
+  const [crs, setCrs] = React.useState(() => projectionTypeToCrs(projectionType))
+
+  React.useEffect(() => {
+    setCrs(projectionTypeToCrs(projectionType))
+  }, [projectionType])
+
+  React.useEffect(() => {
+    if (!map) {
+      setCursorView(null)
+      setMapView(null)
+      return
+    }
+
+    const syncView = () => {
+      const center = map.getCenter()
+      setMapView({ center: [center.lng, center.lat], zoom: map.getZoom() })
+    }
+
+    const handleMouseMove = (event: MapMouseEvent) => {
+      setCursorView({
+        center: [event.lngLat.lng, event.lngLat.lat],
+        zoom: map.getZoom(),
+      })
+    }
+
+    const handleMouseOut = () => {
+      setCursorView(null)
+    }
+
+    const handleZoom = () => {
+      setCursorView((current) => (current ? { ...current, zoom: map.getZoom() } : current))
+      syncView()
+    }
+
+    syncView()
+    map.on("mousemove", handleMouseMove)
+    map.on("mouseout", handleMouseOut)
+    map.on("zoom", handleZoom)
+    map.on("dragend", syncView)
+    map.on("zoomend", syncView)
+
+    return () => {
+      map.off("mousemove", handleMouseMove)
+      map.off("mouseout", handleMouseOut)
+      map.off("zoom", handleZoom)
+      map.off("dragend", syncView)
+      map.off("zoomend", syncView)
+    }
+  }, [map])
+
+  const handleCrsChange = React.useCallback(
+    async (nextCrs: string) => {
+      const nextProjection = nextCrs === "EPSG:3857" ? "mercator" : "globe"
+      setCrs(nextCrs)
+      map?.setProjection({ type: nextProjection })
+      onProjectionChange?.(nextProjection)
+    },
+    [map, onProjectionChange],
+  )
+
+  const coordinateView = cursorView ?? mapView
+  const coordinateCenter = coordinateView
+    ? crs === "EPSG:3857"
+      ? toMercatorCenter(coordinateView.center)
+      : coordinateView.center
+    : null
+
+  return (
+    <MapCoordinateStatus
+      className="absolute right-[56px] bottom-4 z-10"
+      crs={crs}
+      center={coordinateCenter}
+      zoom={coordinateView?.zoom ?? null}
+      allowedEpsgs={MAPLIBRE_CRS_OPTIONS}
+      onCrsChange={handleCrsChange}
+    />
+  )
+}
+
+const MapMaplibreGlInternal: React.FC<MapMaplibreGlInternalProps> = React.memo(
+  ({
+    onDataChange,
+    onMapLoaded,
+    onLayerSelect,
+    mapStyle,
+    inspectModeEnabled,
+    designMode = false,
+    options = {},
+    replaceAccessTokens,
+    onChange,
+    projectionType,
+    onProjectionChange,
+    t,
+  }) => {
+    const [container, setContainer] = React.useState<HTMLDivElement | null>(null)
+    const initialViewRef = React.useRef<MapViewState | null>(null)
+
+    const processedStyle = React.useMemo(() => {
+      return labelRenderStyle(replaceAccessTokens(mapStyle))
+    }, [mapStyle, replaceAccessTokens])
+
+    const handleMapChange = React.useCallback(
+      (value: { center: LngLat; zoom: number }) => {
+        if (!initialViewRef.current) {
+          initialViewRef.current = {
+            center: [value.center.lng, value.center.lat],
+            zoom: value.zoom,
+          }
+        }
+        onChange(value)
+      },
+      [onChange],
+    )
+
+    const map = useMapInstance({
+      container,
+      mapStyle: processedStyle,
+      options,
+      onChange: handleMapChange,
+      onDataChange,
+      onMapLoaded,
+    })
+
+    useLabelDeduplication(map, mapStyle)
+
+    useMapInspect({
+      map,
+      mapStyle,
+      inspectModeEnabled,
+      suspended: designMode,
+      onLayerSelect,
+    })
+
+    React.useEffect(() => {
+      if (!map) return
+      const scale = new ScaleControl({ maxWidth: 96, unit: "metric" })
+      map.addControl(scale, "bottom-left")
+      return () => {
+        try {
+          map.removeControl(scale)
+        } catch {
+          // 地图已销毁
+        }
+      }
+    }, [map])
+
+    const resetView = React.useCallback(() => {
+      if (!map) return
+      const initialView = initialViewRef.current
+      if (!initialView) return
+      map.flyTo({
+        center: initialView.center,
+        zoom: initialView.zoom,
+        duration: 800,
+      })
+    }, [map])
+
+    return (
+      <div className="relative h-full w-full">
+        <div
+          className="maputnik-map__map"
+          role="region"
+          aria-label={t("Map view")}
+          ref={setContainer}
+          data-wd-key="maplibre:map"
+        />
+        <MapSearchControl map={map} placeholder={t("Search")} />
+        <MapCoordinateOverlay
+          map={map}
+          projectionType={projectionType}
+          onProjectionChange={onProjectionChange}
+        />
+        <MapControls
+          onZoomIn={() => map?.zoomIn()}
+          onZoomOut={() => map?.zoomOut()}
+          onLocate={resetView}
+          onHome={resetView}
+          labels={{
+            zoomIn: t("Zoom in"),
+            zoomOut: t("Zoom out"),
+            locate: t("Locate"),
+            home: t("Reset view"),
+          }}
+          className="absolute right-3 bottom-3 z-10"
+        />
+      </div>
+    )
+  },
+)
+
+const MapMaplibreGl: ReactTypes.ComponentType<Omit<ReactTypes.ComponentProps<typeof MapMaplibreGlInternal>, keyof WithTranslation>> = withTranslation()(MapMaplibreGlInternal)
+export default MapMaplibreGl

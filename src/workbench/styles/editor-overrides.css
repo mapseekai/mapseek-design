@@ -1,0 +1,174 @@
+/*
+ * Editor-only CSS that sits on top of the shared editor tokens.
+ *
+ * Do not define @theme, :root, .dark, or shared visual tokens here.
+ * This file is only for Tailwind source coverage, editor shell behavior,
+ * third-party controls, CodeMirror fixes, and temporary .maputnik-* shims.
+ */
+
+@reference "../ui/styles/globals.css";
+@source "../**/*.{ts,tsx,js,jsx}";
+
+@layer base {
+  html {
+    box-sizing: border-box;
+    height: 100%;
+  }
+
+  *,
+  *::before,
+  *::after {
+    box-sizing: inherit;
+  }
+
+  body {
+    min-height: 100vh;
+    margin: 0;
+    overflow: hidden;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    font-family: var(--font-mono);
+  }
+
+  h1 {
+    @apply text-headline-lg;
+    margin-bottom: 10px;
+    font-weight: 600;
+  }
+
+  h2:not([data-slot="dialog-title"]) {
+    @apply text-headline-md;
+    margin-bottom: 10px;
+    font-weight: 600;
+  }
+
+  h3 {
+    @apply text-headline-sm;
+    margin-bottom: 10px;
+  }
+
+  h4 {
+    @apply text-body-md-strong;
+    margin-bottom: 10px;
+  }
+
+  p:not([data-slot="dialog-description"]) {
+    @apply text-body-md;
+    margin-top: 6px;
+    margin-bottom: 6px;
+    color: var(--muted-foreground);
+  }
+
+  ol,
+  ul {
+    list-style: none;
+  }
+
+  blockquote,
+  q {
+    quotes: none;
+  }
+
+  blockquote::before,
+  blockquote::after,
+  q::before,
+  q::after {
+    content: "";
+  }
+
+  table {
+    border-collapse: collapse;
+    border-spacing: 0;
+  }
+}
+
+@layer components {
+  .maputnik-input {
+    @apply block h-8 w-full border border-input bg-input-surface px-2.5 text-body-sm text-foreground transition-all duration-150;
+  }
+
+  .maputnik-input:focus {
+    @apply border-ring outline-none ring-[3px] ring-ring/20;
+  }
+
+  .maputnik-button {
+    @apply inline-flex h-8 items-center cursor-pointer select-none border border-border bg-card px-2.5 text-body-md-medium text-foreground no-underline transition-colors;
+  }
+
+  .maputnik-button:hover:not(:disabled) {
+    @apply bg-accent/50;
+  }
+
+  .maputnik-button:disabled {
+    @apply cursor-not-allowed bg-muted text-muted-foreground opacity-50;
+  }
+
+  .maputnik-input-block {
+    @apply m-3 flex flex-wrap items-center;
+  }
+
+  .maputnik-input-block-label {
+    @apply w-[96px] shrink-0 select-none self-center text-body-md-medium text-foreground;
+  }
+
+  .maputnik-input-block-action {
+    @apply w-[64px] flex-[0_0_64px] select-none self-center text-right text-body-sm text-muted-foreground;
+  }
+
+  .maputnik-input-block-content {
+    @apply w-auto min-w-0 flex-1;
+  }
+
+  .maputnik-modal-content {
+    @apply flex flex-col;
+  }
+
+  .maputnik-export-modal .maputnik-input-block-label {
+    @apply w-1/2 self-center;
+  }
+
+  .maputnik-export-modal .maputnik-input-block-action {
+    @apply w-0;
+  }
+
+  .maputnik-add-layer-button {
+    @apply float-right mt-3 mb-3 inline-block p-3 text-right text-body-md;
+  }
+
+  .maputnik-map__container {
+    @apply flex min-w-0 flex-1 bg-background;
+  }
+
+  .maputnik-map__map {
+    @apply h-full w-full;
+  }
+
+  .maputnik-code-editor .cm-editor {
+    height: 100%;
+  }
+
+  .maputnik-code-editor .cm-scroller {
+    overflow: auto;
+  }
+
+  .cm-editor.cm-focused {
+    outline: none !important;
+  }
+}
+
+@layer utilities {
+  .clearfix::after {
+    content: "";
+    @apply table clear-both;
+  }
+
+  .hide {
+    display: none !important;
+  }
+}

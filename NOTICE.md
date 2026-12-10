@@ -6,6 +6,8 @@ The style edit module was adapted in Muse from `mapseekai/map-design` under the 
 
 The bundle includes the MapLibre Style Spec v8 reference from `@maplibre/maplibre-gl-style-spec` 26.4.3. [MapLibre Style Spec license](LICENSES/maplibre-style-spec.txt)
 
+The full editor and the UI components it uses were extracted from the Mapseek integration baseline at commit `0b1bea5fd`. The original Muse MIT notice applies to the portions adapted from Maputnik.
+
 The editor stylesheet and standalone build include assets from MapLibre GL JS 6.9.1. [MapLibre GL JS license](LICENSES/maplibre-gl.txt)
 
 The style mode model and line choice control come from the pending Mapseek Design changes included in this migration.

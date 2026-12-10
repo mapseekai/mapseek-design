@@ -1,0 +1,376 @@
+import { IconArrowBackUp } from "@tabler/icons-react"
+import { InputNumber, InputString } from "../ui/blocks/form-inputs/index"
+import { Button } from "../ui/components/button"
+import capitalize from "lodash.capitalize"
+import { useTranslation } from "react-i18next"
+import { validateSpecValue } from "../../index"
+import Block from "./Block"
+import { Disclosure, ExpressionForm, description } from "./ExpressionForm"
+import InputArray from "./InputArray"
+import InputColor from "./InputColor"
+import InputFont from "./InputFont"
+import InputJson from "./InputJson"
+import InputSelect from "./InputSelect"
+
+const projections = ["mercator", "globe", "vertical-perspective"]
+const anchors = [
+  "center",
+  "left",
+  "right",
+  "top",
+  "bottom",
+  "top-left",
+  "top-right",
+  "bottom-left",
+  "bottom-right",
+]
+export function AnchorOffsetsEditor({
+  value,
+  onChange,
+}: {
+  value?: any[]
+  onChange(value: any[]): void
+}) {
+  const { t } = useTranslation()
+  const entries = Array.isArray(value) ? value : []
+  const update = (index: number, next: unknown) => {
+    const result = [...entries]
+    result[index] = next
+    onChange(result)
+  }
+  return (
+    <div className="flex flex-col gap-2">
+      {entries
+        .filter((_, i) => i % 2 === 0)
+        .map((_, i) => (
+          <div key={i} className="flex flex-col gap-2 border-b border-border pb-2">
+            <InputSelect
+              aria-label={t("Anchor")}
+              value={entries[i * 2]}
+              options={anchors.map((anchor) => [anchor, t(capitalize(anchor))] as [string, string])}
+              onChange={(next) => update(i * 2, next)}
+            />
+            <InputArray
+              aria-label={t("Offset")}
+              type="number"
+              length={2}
+              itemLabels={[t("X"), t("Y")]}
+              value={entries[i * 2 + 1]}
+              onChange={(next) => update(i * 2 + 1, next)}
+            />
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={entries.length <= 2}
+              onClick={() =>
+                onChange(entries.filter((_, index) => index < i * 2 || index >= i * 2 + 2))
+              }
+            >
+              {t("Remove anchor")}
+            </Button>
+          </div>
+        ))}
+      <Button size="sm" variant="outline" onClick={() => onChange([...entries, "center", [0, 0]])}>
+        {t("Add anchor")}
+      </Button>
+    </div>
+  )
+}
+
+export function ProjectionEditor({
+  value = "mercator",
+  onChange,
+}: {
+  value?: any
+  onChange(value: any): void
+}) {
+  const { t } = useTranslation()
+  const blend = Array.isArray(value)
+  return (
+    <div className="flex flex-col gap-2">
+      <InputSelect
+        aria-label={t("Projection mode")}
+        value={blend ? "blend" : "single"}
+        options={[
+          ["single", t("Single projection")],
+          ["blend", t("Blend projections")],
+        ]}
+        onChange={(mode) => {
+          if (mode === (blend ? "blend" : "single")) return
+          onChange(mode === "blend" ? [value, "globe", 0] : value[0])
+        }}
+      />
+      {blend ? (
+        <>
+          <InputSelect
+            aria-label={t("From projection")}
+            value={value[0]}
+            options={projections}
+            onChange={(next) => onChange([next, value[1], value[2]])}
+          />
+          <InputSelect
+            aria-label={t("To projection")}
+            value={value[1]}
+            options={projections}
+            onChange={(next) => onChange([value[0], next, value[2]])}
+          />
+          <InputNumber
+            aria-label={t("Projection blend")}
+            value={value[2]}
+            min={0}
+            max={1}
+            onChange={(next) => {
+              if (next !== undefined) onChange([value[0], value[1], next])
+            }}
+          />
+        </>
+      ) : (
+        <InputSelect
+          aria-label={t("Projection")}
+          value={value}
+          options={projections}
+          onChange={onChange}
+        />
+      )}
+    </div>
+  )
+}
+
+/** Edit recognized expression shapes without rewriting arbitrary imported expressions. */
+export function StructuredExpressionEditor({
+  value,
+  spec,
+  onChange,
+}: {
+  value: any
+  spec: any
+  onChange(value: any): void
+}) {
+  const { t } = useTranslation()
+  if (spec?.type === "formatted" && Array.isArray(value) && value[0] === "format") {
+    const update = (index: number, next: unknown) => {
+      const result = [...value]
+      result[index] = next
+      onChange(result)
+    }
+    // Section options are optional; adjacent content entries are separate sections.
+    const sections: { index: number; hasOptions: boolean }[] = []
+    for (let index = 1; index < value.length; index++) {
+      const next = value[index + 1]
+      const hasOptions = next !== null && typeof next === "object" && !Array.isArray(next)
+      sections.push({ index, hasOptions })
+      if (hasOptions) index++
+    }
+    return (
+      <div className="flex flex-col gap-3">
+        {sections.map(({ index, hasOptions }, i) => {
+          const content = value[index]
+          const options = hasOptions ? value[index + 1] : {}
+          const withOptions = (next: unknown) => {
+            const result = [...value]
+            result.splice(index + 1, hasOptions ? 1 : 0, next)
+            return result
+          }
+          const option = (key: string, next: unknown) => {
+            const result = { ...options }
+            if (next === undefined || next === "") delete result[key]
+            else result[key] = next
+            onChange(withOptions(result))
+          }
+          const editor = (
+            <div className="flex flex-col gap-2 border-b border-border pb-2">
+              <Block label={`${t("Text section")} ${i + 1}`} wideMode>
+                {typeof content === "string" ? (
+                  <InputString
+                    aria-label={t("Section text")}
+                    value={content}
+                    onChange={(next) => update(index, next ?? "")}
+                  />
+                ) : (
+                  <ExpressionForm
+                    label={t("Section text")}
+                    value={content}
+                    onChange={(next) => update(index, next)}
+                  />
+                )}
+              </Block>
+              <Block
+                label={Array.isArray(options["font-scale"]) ? undefined : t("Font scale")}
+                wideMode={Array.isArray(options["font-scale"])}
+              >
+                {Array.isArray(options["font-scale"]) ? (
+                  <ExpressionForm
+                    label={t("Font scale")}
+                    compact
+                    spec={{ type: "number" }}
+                    value={options["font-scale"]}
+                    onChange={(next) => option("font-scale", next)}
+                  />
+                ) : (
+                  <InputNumber
+                    aria-label={t("Font scale")}
+                    value={options["font-scale"]}
+                    onChange={(next) => option("font-scale", next)}
+                  />
+                )}
+              </Block>
+              <Block label={t("Section fonts")} wideMode>
+                {options["text-font"] === undefined || options["text-font"]?.[0] === "literal" ? (
+                  <InputFont
+                    name="section-fonts"
+                    value={options["text-font"]?.[1] ?? []}
+                    fonts={[]}
+                    onChange={(next) =>
+                      option("text-font", next?.length ? ["literal", next] : undefined)
+                    }
+                  />
+                ) : (
+                  <ExpressionForm
+                    label={t("Section fonts")}
+                    spec={{ type: "array", value: "string" }}
+                    value={options["text-font"]}
+                    onChange={(next) => option("text-font", next)}
+                  />
+                )}
+              </Block>
+              <Block
+                label={Array.isArray(options["text-color"]) ? undefined : t("Section color")}
+                wideMode={Array.isArray(options["text-color"])}
+                action={
+                  options["text-color"] !== undefined ? (
+                    <Button
+                      size="icon-xs"
+                      variant="ghost"
+                      aria-label={t("Inherit text color")}
+                      title={t("Inherit text color")}
+                      onClick={() => option("text-color", undefined)}
+                    >
+                      <IconArrowBackUp size={14} stroke={1.75} />
+                    </Button>
+                  ) : undefined
+                }
+              >
+                {Array.isArray(options["text-color"]) ? (
+                  <ExpressionForm
+                    label={t("Section color")}
+                    compact
+                    spec={{ type: "color" }}
+                    value={options["text-color"]}
+                    onChange={(next) => option("text-color", next)}
+                  />
+                ) : options["text-color"] === undefined ? (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => option("text-color", "#000000")}
+                  >
+                    {t("Override text color")}
+                  </Button>
+                ) : (
+                  <InputColor
+                    value={options["text-color"]}
+                    onChange={(next) => option("text-color", next)}
+                  />
+                )}
+              </Block>
+              <details>
+                <summary>{t("Section fonts and options")}</summary>
+                <InputJson
+                  lintType="json"
+                  value={options}
+                  validateValue={(next) =>
+                    validateSpecValue(withOptions(next), spec, "text-field", "layout")
+                  }
+                  onChange={(next) => onChange(withOptions(next))}
+                />
+              </details>
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={sections.length <= 1}
+                onClick={() =>
+                  onChange(
+                    value.filter(
+                      (_: unknown, j: number) => j !== index && (!hasOptions || j !== index + 1),
+                    ),
+                  )
+                }
+              >
+                {t("Remove section")}
+              </Button>
+            </div>
+          )
+          const complex =
+            Array.isArray(content) && !["get", "image", "literal"].includes(content[0])
+          return complex ? (
+            <Disclosure key={i} title={`${t("Text section")} ${i + 1} · ${description(content)}`}>
+              {editor}
+            </Disclosure>
+          ) : (
+            <div key={i}>{editor}</div>
+          )
+        })}
+        <Button size="sm" variant="outline" onClick={() => onChange([...value, "", {}])}>
+          {t("Add text section")}
+        </Button>
+      </div>
+    )
+  }
+  if (spec?.type === "resolvedImage") {
+    const images =
+      value?.[0] === "image"
+        ? [value]
+        : value?.[0] === "coalesce" && value.slice(1).every((item: any) => item?.[0] === "image")
+          ? value.slice(1)
+          : null
+    if (!images) return null
+    const emit = (items: any[]) => onChange(items.length === 1 ? items[0] : ["coalesce", ...items])
+    return (
+      <div className="flex flex-col gap-2">
+        {images.map((item: any, index: number) => (
+          <div key={index} className="flex flex-col gap-2">
+            <Block label={`${t("Image name")} ${index + 1}`} wideMode>
+              {typeof item[1] === "string" ? (
+                <InputString
+                  aria-label={t("Image name")}
+                  value={item[1]}
+                  onChange={(next) =>
+                    emit(
+                      images.map((image: any, i: number) =>
+                        i === index ? ["image", next ?? "", ...image.slice(2)] : image,
+                      ),
+                    )
+                  }
+                />
+              ) : (
+                <ExpressionForm
+                  label={t("Image name")}
+                  value={item[1]}
+                  onChange={(next) =>
+                    emit(
+                      images.map((image: any, i: number) =>
+                        i === index ? ["image", next, ...image.slice(2)] : image,
+                      ),
+                    )
+                  }
+                />
+              )}
+            </Block>
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={images.length <= 1}
+              onClick={() => emit(images.filter((_: any, i: number) => i !== index))}
+            >
+              {t("Remove image")}
+            </Button>
+          </div>
+        ))}
+        <Button size="sm" variant="outline" onClick={() => emit([...images, ["image", ""]])}>
+          {t("Add fallback image")}
+        </Button>
+      </div>
+    )
+  }
+  return null
+}
