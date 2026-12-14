@@ -69,6 +69,17 @@
       .loading__layer { animation: none; }
     }
   </style>
+  <script>
+    (function () {
+      try {
+        var stored = localStorage.getItem("theme");
+        var dark = stored === "dark" || (stored !== "light" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+        document.documentElement.classList.add(dark ? "dark" : "light");
+      } catch (_err) {
+        // Ignore storage errors before hydration.
+      }
+    })();
+  </script>
 </head>
 
 <body>

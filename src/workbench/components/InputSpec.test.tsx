@@ -1,9 +1,12 @@
 // @vitest-environment jsdom
 
+import type { ComponentType, ReactNode } from "react"
 import { latest as latestScenario } from "@maplibre/maplibre-gl-style-spec"
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen } from "@testing-library/react"
+import { waitForJsonEditor } from "../test/wait-for-json-editor"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { validateSpecValue, maplibreStyleSpec as latest } from "../../index"
+import type { StyleFieldSpec } from "../../style-spec-types"
 import { useEditorUiStore } from "../lib/store/editor-ui-store"
 import InputSpec from "./InputSpec"
 
@@ -19,10 +22,11 @@ vi.mock("react-i18next", () => ({
       dir: () => "ltr",
     },
   }),
-  Trans: ({ children }: any) => children,
-  withTranslation: () => (Component: any) => (props: any) => (
-    <Component {...props} t={(key: string) => key} />
-  ),
+  Trans: ({ children }: { children?: ReactNode }) => children,
+  withTranslation:
+    () =>
+    <P extends object>(Component: ComponentType<P & { t: (key: string) => string }>) =>
+    (props: P) => <Component {...props} t={(key: string) => key} />,
 }))
 describe("spec-alignment", () => {
   afterEach(() => {
@@ -34,7 +38,7 @@ describe("spec-alignment", () => {
     render(
       <InputSpec
         fieldName="text-variable-anchor-offset"
-        fieldSpec={latest.layout_symbol["text-variable-anchor-offset"] as any}
+        fieldSpec={latest.layout_symbol["text-variable-anchor-offset"] as StyleFieldSpec}
         onChange={onChange}
       />,
     )
@@ -54,7 +58,7 @@ describe("spec-alignment", () => {
     render(
       <InputSpec
         fieldName="type"
-        fieldSpec={latest.projection.type as any}
+        fieldSpec={latest.projection.type as StyleFieldSpec}
         value={["mercator", "globe", 0.5]}
         onChange={onChange}
       />,
@@ -81,10 +85,10 @@ describe("muse-regressions", () => {
     render(
       <InputSpec
         fieldName="text-variable-anchor-offset"
-        fieldSpec={latestScenario.layout_symbol["text-variable-anchor-offset"] as any}
+        fieldSpec={latestScenario.layout_symbol["text-variable-anchor-offset"] as StyleFieldSpec}
         value={["top", [0, 2]]}
       />,
     )
-    await waitFor(() => expect(document.querySelector(".cm-editor")).not.toBeNull())
+    await waitForJsonEditor()
   })
 })

@@ -1,0 +1,21 @@
+{
+  "$schema": "https://ui.shadcn.com/schema.json",
+  "style": "base-nova",
+  "rsc": false,
+  "tsx": true,
+  "tailwind": {
+    "config": "",
+    "css": "src/workbench/ui/styles/globals.css",
+    "baseColor": "neutral",
+    "cssVariables": true,
+    "prefix": ""
+  },
+  "iconLibrary": "tabler",
+  "aliases": {
+    "components": "./src/workbench/ui/components",
+    "utils": "./src/workbench/ui/lib/utils",
+    "ui": "./src/workbench/ui/components",
+    "lib": "./src/workbench/ui/lib",
+    "hooks": "./src/workbench/hooks"
+  }
+}

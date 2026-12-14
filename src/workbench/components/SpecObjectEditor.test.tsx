@@ -5,12 +5,14 @@ const translation = vi.hoisted(() => ({
 }))
 
 import { v8 } from "@maplibre/maplibre-gl-style-spec"
+import type { ComponentType, ReactNode } from "react"
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, test, vi } from "vitest"
 import zh from "../i18n/locales/zh.json"
 import { useEditorUiStore } from "../lib/store/editor-ui-store"
 import { maplibreStyleSpec as latest } from "../../index"
+import type { StyleFieldSpec, StyleSpecRoot } from "../../style-spec-types"
 import SourceEditor from "./modals/ModalSourcesTypeEditor"
 import SpecObjectEditor from "./SpecObjectEditor"
 
@@ -21,8 +23,11 @@ vi.mock("react-i18next", () => ({
       dir: () => "ltr",
     },
   }),
-  Trans: ({ children }: any) => children,
-  withTranslation: () => (C: any) => (props: any) => <C {...props} t={(key: string) => key} />,
+  Trans: ({ children }: { children?: ReactNode }) => children,
+  withTranslation:
+    () =>
+    <P extends object>(C: ComponentType<P & { t: (key: string) => string }>) =>
+    (props: P) => <C {...props} t={(key: string) => key} />,
 }))
 vi.mock("../i18n", () => ({
   default: {
@@ -118,8 +123,9 @@ describe("spec-alignment", () => {
   it.each(["light", "sky"])(
     "exposes every %s transition without spurious unset errors",
     (group) => {
-      render(<SpecObjectEditor value={{}} spec={(latest as any)[group]} onChange={() => {}} />)
-      for (const [key, spec] of Object.entries((latest as any)[group]) as any) {
+      const groupSpec = (latest as StyleSpecRoot)[group] as Record<string, StyleFieldSpec>
+      render(<SpecObjectEditor value={{}} spec={groupSpec} onChange={() => {}} />)
+      for (const [key, spec] of Object.entries(groupSpec)) {
         if (spec.transition) expect(screen.getByText(`Transition · ${key}`)).toBeTruthy()
       }
       expect(Object.values(useEditorUiStore.getState().draftErrors).flat()).toEqual([])

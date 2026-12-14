@@ -29,7 +29,7 @@ type LayerEditorLayerProps = {
   onChangeProperty: (
     group: keyof LayerSpecification | null,
     property: string,
-    newValue: any,
+    newValue: unknown,
   ) => void
 }
 
@@ -45,8 +45,9 @@ const LayerEditorLayer: React.FC<LayerEditorLayerProps> = React.memo(
     onChangeProperty,
   }) => {
     let comment = ""
-    if (layer.metadata) {
-      comment = (layer.metadata as any)["maputnik:comment"] || ""
+    if (layer.metadata && typeof layer.metadata === "object") {
+      const metadata = layer.metadata as Record<string, unknown>
+      comment = typeof metadata["maputnik:comment"] === "string" ? metadata["maputnik:comment"] : ""
     }
 
     let sourceLayerIds: string[] | undefined
@@ -62,7 +63,7 @@ const LayerEditorLayer: React.FC<LayerEditorLayerProps> = React.memo(
 
     if (part === "data") {
       return (
-        <div className="bg-card space-y-3 p-4">
+        <div className="flex flex-col gap-3 bg-card p-4">
           {layer.type !== "background" && (
             <FieldSource
               error={errors.source}
@@ -71,12 +72,12 @@ const LayerEditorLayer: React.FC<LayerEditorLayerProps> = React.memo(
               )}
               value={layer.source}
               onChange={(v) => {
-                const next = { ...layer, source: v } as any
+                const next: Record<string, unknown> = { ...layer, source: v }
                 if (!v || !needsSourceLayer(sources[v])) delete next["source-layer"]
                 else
                   next["source-layer"] =
                     (sources[v] as SourceSpecification & { layers?: string[] })?.layers?.[0] ?? ""
-                onLayerChanged(layerIndex, next)
+                onLayerChanged(layerIndex, next as LayerSpecification)
               }}
             />
           )}
@@ -84,7 +85,11 @@ const LayerEditorLayer: React.FC<LayerEditorLayerProps> = React.memo(
             <FieldSourceLayer
               error={errors["source-layer"]}
               sourceLayerIds={sourceLayerIds}
-              value={(layer as any)["source-layer"]}
+              value={
+                "source-layer" in layer && typeof layer["source-layer"] === "string"
+                  ? layer["source-layer"]
+                  : undefined
+              }
               onChange={(v) => onChangeProperty(null, "source-layer", v)}
             />
           )}
@@ -93,7 +98,7 @@ const LayerEditorLayer: React.FC<LayerEditorLayerProps> = React.memo(
     }
 
     return (
-      <div className="bg-card space-y-3 p-4">
+      <div className="flex flex-col gap-3 bg-card p-4">
         <FieldId
           value={layer.id}
           wdKey="layer-editor.layer-id"

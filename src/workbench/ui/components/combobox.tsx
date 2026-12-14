@@ -130,14 +130,14 @@ function ComboboxContent({
         align={align}
         alignOffset={alignOffset}
         anchor={anchor}
-        className="isolate z-[3000] outline-none"
+        className="isolate z-50 outline-none"
       >
         <ComboboxPrimitive.Popup
           data-slot="combobox-content"
           data-chips={!!anchor}
           className={cn(
-            "max-h-72 min-w-36 overflow-hidden border border-border bg-popover text-popover-foreground shadow-md outline-none",
-            "max-h-(--available-height) w-(--anchor-width) max-w-(--available-width) min-w-[calc(var(--anchor-width)+--spacing(7))]",
+            "group/combobox-content max-h-72 min-w-36 overflow-hidden border border-border bg-popover text-popover-foreground shadow-md outline-none",
+            "max-h-(--available-height) w-(--anchor-width) max-w-(--available-width) combobox-anchor-min-w",
             "transition-opacity duration-100 data-[ending-style]:opacity-0 data-[starting-style]:opacity-0",
             className,
           )}
@@ -153,8 +153,7 @@ function ComboboxList({ className, ...props }: ComboboxPrimitive.List.Props) {
     <ComboboxPrimitive.List
       data-slot="combobox-list"
       className={cn(
-        "scroll-py-1 overflow-y-auto overscroll-contain p-1",
-        "max-h-[min(calc(--spacing(72)---spacing(9)),calc(var(--available-height)---spacing(9)))]",
+        "combobox-list-max-h scroll-py-1 overflow-y-auto overscroll-contain p-1",
         className,
       )}
       {...props}
@@ -196,7 +195,7 @@ function ComboboxLabel({ className, ...props }: ComboboxPrimitive.GroupLabel.Pro
     <ComboboxPrimitive.GroupLabel
       data-slot="combobox-label"
       className={cn(
-        "px-2 py-1.5 text-label-md font-medium uppercase tracking-[0.04em] text-muted-foreground",
+        "px-2 py-1.5 text-label-md font-medium uppercase tracking-micro text-muted-foreground",
         className,
       )}
       {...props}
@@ -214,7 +213,7 @@ function ComboboxEmpty({ className, ...props }: ComboboxPrimitive.Empty.Props) {
       data-slot="combobox-empty"
       className={cn(
         "hidden w-full items-center justify-center py-2 text-center text-body-md text-muted-foreground",
-        "data-[state=visible]:flex",
+        "group-data-empty/combobox-content:flex",
         className,
       )}
       {...props}

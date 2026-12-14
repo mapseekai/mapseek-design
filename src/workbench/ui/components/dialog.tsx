@@ -52,7 +52,7 @@ function DialogContent({
   hideClose,
   children,
   showCloseButton = !hideClose,
-  style,
+  style: _style,
   ...props
 }: DialogContentProps) {
   return (
@@ -61,11 +61,15 @@ function DialogContent({
       <DialogPrimitive.Popup
         data-slot="dialog-content"
         className={cn(
-          "fixed top-1/2 start-1/2 z-50 flex max-h-[min(85svh,calc(100svh-2rem))] flex-col overflow-y-auto has-data-[slot=dialog-body]:overflow-hidden w-full max-w-[calc(100%-2rem)] -translate-x-1/2 rtl:translate-x-1/2 -translate-y-1/2 rounded-md border border-border bg-popover text-body-md/relaxed text-popover-foreground shadow-lg duration-100 outline-none sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
-          width && "sm:max-w-none",
+          "max-h-dialog-viewport max-w-viewport-gutter fixed top-1/2 start-1/2 z-50 flex flex-col overflow-y-auto has-data-[slot=dialog-body]:overflow-hidden w-full -translate-x-1/2 rtl:translate-x-1/2 -translate-y-1/2 rounded-md border border-border bg-popover text-body-md/relaxed text-popover-foreground shadow-lg duration-100 outline-none sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+          width && "sm:max-w-none w-(--dialog-w)",
           className,
         )}
-        style={{ width, ...style }}
+        style={
+          width
+            ? ({ "--dialog-w": typeof width === "number" ? `${width}px` : width } as React.CSSProperties)
+            : undefined
+        }
         {...props}
       >
         {title && (

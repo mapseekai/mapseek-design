@@ -14,12 +14,12 @@ export function featureHighlightLayer(
   color = "#a9583e",
   original?: LayerSpecification,
 ): LayerSpecification | null {
-  if (!featureScopeAvailable(feature, new Set())) return null
+  if (!featureScopeAvailable(feature, new Set()) || feature.id === undefined) return null
   const common = {
     id: `__map-design-highlight:${key}`,
     source: feature.source,
     ...(feature.sourceLayer ? { "source-layer": feature.sourceLayer } : {}),
-    filter: ["==", ["id"], feature.id!] as FilterSpecification,
+    filter: ["==", ["id"], feature.id] as FilterSpecification,
   }
   if (original?.type === "symbol" && original.layout?.["text-field"])
     return {

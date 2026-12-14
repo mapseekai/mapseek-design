@@ -5,7 +5,8 @@ it("uses a local namespace per style and returns an empty list for a new style",
   const storage = { getItem: vi.fn(() => null) }
   vi.stubGlobal("localStorage", storage)
   try {
-    const first = mapNotesStorageKeys("first")!
+    const first = mapNotesStorageKeys("first")
+    if (!first) throw new Error("Expected storage keys for first")
     expect(first.current).not.toBe(mapNotesStorageKeys("second")?.current)
     expect(readMapNotes(first)).toEqual([])
     expect(storage.getItem).toHaveBeenCalledOnce()

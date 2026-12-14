@@ -9,7 +9,6 @@ import {
   InputGroupButton,
   InputGroupInput,
 } from "../ui/components/input-group"
-import { IconButton } from "../ui/components/icon-button"
 import { cn } from "../ui/lib/utils"
 
 type NominatimFeature = {
@@ -100,60 +99,65 @@ async function searchPlaces(query: string, signal: AbortSignal) {
 
 export function MapSearchControl({ map, placeholder, className }: MapSearchControlProps) {
   const { t } = useTranslation()
-  const [retry, setRetry] = React.useState(0)
   const [searched, setSearched] = React.useState(false)
-  const [query, setQuery] = React.useState("")
+  const [inputText, setInputText] = React.useState("")
   const [expanded, setExpanded] = React.useState(false)
   const [results, setResults] = React.useState<NominatimFeature[]>([])
   const [loading, setLoading] = React.useState(false)
   const [error, setError] = React.useState(false)
   const [open, setOpen] = React.useState(false)
+  const activeSearchRef = React.useRef<{ controller: AbortController; timeout: number }>(null)
 
-  React.useEffect(() => {
+  const cancelSearch = React.useCallback(() => {
+    const active = activeSearchRef.current
+    if (!active) return
+    window.clearTimeout(active.timeout)
+    active.controller.abort()
+    activeSearchRef.current = null
+  }, [])
+
+  React.useEffect(() => cancelSearch, [cancelSearch])
+
+  const requestSearch = (text: string) => {
+    cancelSearch()
     setSearched(false)
-    const trimmedQuery = query.trim()
+    setLoading(false)
+    setError(false)
 
-    if (trimmedQuery.length < 2) {
+    const searchQuery = text.trim()
+    if (searchQuery.length < 2) {
       setResults([])
-      setLoading(false)
-      setError(false)
       return
     }
 
     const controller = new AbortController()
-    const timeout = window.setTimeout(() => {
+    const timeout = window.setTimeout(async () => {
       setLoading(true)
-      setError(false)
-
-      searchPlaces(trimmedQuery, controller.signal)
-        .then((nextResults) => {
-          if (controller.signal.aborted) return
-          setSearched(true)
-          setResults(nextResults)
-          setOpen(true)
-        })
-        .catch((searchError: unknown) => {
-          if ((searchError as DOMException).name === "AbortError") return
-          console.error(`Failed to search places with error: ${searchError}`)
-          setResults([])
-          setError(true)
-          setOpen(true)
-        })
-        .finally(() => {
-          if (!controller.signal.aborted) setLoading(false)
-        })
+      try {
+        const nextResults = await searchPlaces(searchQuery, controller.signal)
+        if (controller.signal.aborted) return
+        setSearched(true)
+        setResults(nextResults)
+        setOpen(true)
+      } catch (searchError) {
+        if (controller.signal.aborted) return
+        console.error(`Failed to search places with error: ${searchError}`)
+        setResults([])
+        setError(true)
+        setOpen(true)
+      } finally {
+        if (!controller.signal.aborted) {
+          activeSearchRef.current = null
+          setLoading(false)
+        }
+      }
     }, 300)
-
-    return () => {
-      window.clearTimeout(timeout)
-      controller.abort()
-    }
-  }, [query, retry])
+    activeSearchRef.current = { controller, timeout }
+  }
 
   const clearSearch = () => {
-    setQuery("")
-    setResults([])
-    setError(false)
+    requestSearch("")
+    setInputText("")
     setOpen(false)
   }
 
@@ -161,7 +165,9 @@ export function MapSearchControl({ map, placeholder, className }: MapSearchContr
     if (!map) return
 
     const center = getFeatureCenter(feature)
-    setQuery(getFeatureLabel(feature))
+    cancelSearch()
+    setLoading(false)
+    setInputText(getFeatureLabel(feature))
     setOpen(false)
 
     const bbox = getFeatureBbox(feature)
@@ -185,18 +191,20 @@ export function MapSearchControl({ map, placeholder, className }: MapSearchContr
   const showResults = open && (results.length > 0 || error || (searched && !loading))
 
   // 默认收起为图标按钮，避免常驻输入框遮挡地图注记
-  if (!expanded && !query) {
+  if (!expanded && !inputText) {
     return (
       <div className={cn("absolute top-3 left-3 z-10", className)} data-wd-key="map:search-control">
         <span className="inline-flex rounded-md bg-card shadow-map-float">
-          <IconButton
-            size="md"
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
             aria-label={placeholder}
             title={placeholder}
             onClick={() => setExpanded(true)}
           >
-            <IconSearch size={14} stroke={1.75} />
-          </IconButton>
+            <IconSearch stroke={1.75} />
+          </Button>
         </span>
       </div>
     )
@@ -204,10 +212,10 @@ export function MapSearchControl({ map, placeholder, className }: MapSearchContr
 
   return (
     <div
-      className={cn("absolute top-3 left-3 z-10 w-[min(280px,calc(100%-5rem))]", className)}
+      className={cn("w-map-search absolute top-3 left-3 z-10", className)}
       data-wd-key="map:search-control"
       onBlur={(event) => {
-        if (!query && !event.currentTarget.contains(event.relatedTarget as Node | null)) {
+        if (!inputText && !event.currentTarget.contains(event.relatedTarget as Node | null)) {
           setExpanded(false)
           setOpen(false)
         }
@@ -223,9 +231,10 @@ export function MapSearchControl({ map, placeholder, className }: MapSearchContr
             )}
           </InputGroupAddon>
           <InputGroupInput
-            value={query}
+            value={inputText}
             onChange={(event) => {
-              setQuery(event.target.value)
+              setInputText(event.target.value)
+              requestSearch(event.target.value)
               setOpen(true)
             }}
             onFocus={() => {
@@ -243,10 +252,10 @@ export function MapSearchControl({ map, placeholder, className }: MapSearchContr
             aria-label={placeholder}
             aria-expanded={showResults}
           />
-          {query && (
+          {inputText && (
             <InputGroupAddon align="inline-end">
               <InputGroupButton
-                variant="destructive"
+                variant="ghost"
                 aria-label={t("Clear search")}
                 size="icon-xs"
                 onClick={clearSearch}
@@ -263,7 +272,7 @@ export function MapSearchControl({ map, placeholder, className }: MapSearchContr
           {error ? (
             <div role="alert" className="flex flex-col gap-2 p-3">
               <p>{t("Search failed. Check your connection and retry.")}</p>
-              <Button size="sm" variant="outline" onClick={() => setRetry((value) => value + 1)}>
+              <Button size="sm" variant="outline" onClick={() => requestSearch(inputText)}>
                 {t("Retry")}
               </Button>
             </div>
@@ -275,13 +284,13 @@ export function MapSearchControl({ map, placeholder, className }: MapSearchContr
                 </li>
               )}
               {results.map((feature, index) => (
-                <li key={`${t(getFeatureLabel(feature))}-${index}`}>
+                <li key={`${getFeatureLabel(feature)}-${index}`}>
                   <button
                     type="button"
                     className="block w-full px-3 py-2 text-left text-body-md-medium leading-4 text-foreground transition-colors hover:bg-accent/50 focus:bg-muted focus:outline-none"
                     onClick={() => selectResult(feature)}
                   >
-                    {t(getFeatureLabel(feature))}
+                    {getFeatureLabel(feature)}
                   </button>
                 </li>
               ))}

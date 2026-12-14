@@ -23,32 +23,32 @@ const LayerListGroup: React.FC<LayerListGroupProps> = (props) => {
   } = props
 
   return (
-    <li className="mt-2 mb-1">
+    <li className="mt-1">
       <div
         className={cn(
-          "bg-card focus-within:border-primary mx-1 flex cursor-pointer flex-row items-center rounded-none border border-transparent px-3 py-2 text-body-md-strong text-foreground/80 transition-colors select-none hover:bg-accent/50",
+          "bg-card focus-within:border-primary mx-1.5 flex cursor-pointer flex-row items-center rounded-md border border-transparent px-2 py-1.5 text-body-md-strong text-foreground/80 transition-colors select-none hover:bg-accent/50",
           isActive && "text-foreground",
         )}
         data-wd-key={"layer-list-group:" + wdKey}
         onClick={() => onActiveToggle(!isActive)}
       >
         <span className="mr-1.5 inline-flex items-center text-muted-foreground" aria-hidden="true">
-          <IconFolder stroke={1.75} className="h-4 w-4" />
+          <IconFolder stroke={1.75} className="size-4" />
         </span>
         <button
-          className="focus-visible:outline-primary cursor-pointer border-0 bg-transparent p-0 text-left align-middle focus-visible:rounded-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
+          className="focus-visible:outline-primary min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-left align-middle focus-visible:rounded-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
           aria-controls={ariaControls}
           aria-expanded={isActive}
         >
           {title}
         </button>
-        {count != null && (
+        {count !== undefined && count !== null && (
           <span className="ml-1.5 text-body-sm font-normal tabular-nums text-muted-foreground">
             {count}
           </span>
         )}
         <div className="flex-1" />
-        <Collapser style={{ height: 16, width: 16 }} isCollapsed={isActive} />
+        <Collapser className="size-4" isCollapsed={isActive} />
       </div>
     </li>
   )

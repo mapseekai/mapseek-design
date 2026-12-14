@@ -2,7 +2,7 @@ import { useTranslation } from "react-i18next"
 import type { LayerSpecification } from "maplibre-gl"
 import { Switch } from "../ui/components/switch"
 import InputSelect from "./InputSelect"
-import { useEditorUiStore } from "../lib/store/editor-ui-store"
+import { useLayerFieldMetadata } from "../hooks/use-layer-field-metadata"
 import { LABEL_DEDUP_KEY, labelDeduplication } from "../lib/label-deduplication"
 
 export default function LabelDeduplicationSettings({
@@ -10,23 +10,20 @@ export default function LabelDeduplicationSettings({
   onChange,
 }: {
   layer: LayerSpecification
-  onChange(group: keyof LayerSpecification | null, property: string, value: any): void
+  onChange(group: keyof LayerSpecification | null, property: string, value: unknown): void
 }) {
   const { t } = useTranslation()
-  const sourceId = "source" in layer ? layer.source : ""
-  const sourceLayer = "source-layer" in layer ? layer["source-layer"] : ""
-  const source = useEditorUiStore((state) => state.sources[sourceId])
-  const properties = useEditorUiStore(
-    (state) => state.vectorLayers[JSON.stringify([sourceId, sourceLayer])],
-  )
-  const fields = [
-    ...new Set([...(source?.fields?.[sourceLayer ?? ""] ?? []), ...Object.keys(properties ?? {})]),
-  ].sort()
+  const fields = useLayerFieldMetadata(layer).map(({ name }) => name)
   const config = labelDeduplication(layer)
   const update = (enabled: boolean, field = config?.field) =>
-    onChange(null, "metadata", { ...(layer.metadata ?? {}), [LABEL_DEDUP_KEY]: { enabled, field } })
+    onChange(null, "metadata", {
+      ...(typeof layer.metadata === "object" && layer.metadata !== null
+        ? (layer.metadata as Record<string, unknown>)
+        : undefined),
+      [LABEL_DEDUP_KEY]: { enabled, field },
+    })
   return (
-    <section className="mb-4 space-y-3 border-b border-border pb-4">
+    <section className="mb-4 flex flex-col gap-3 border-b border-border pb-4">
       <div className="flex items-center justify-between gap-2">
         <span>{t("Deduplicate polygon labels")}</span>
         <Switch

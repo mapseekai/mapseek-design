@@ -1,0 +1,15 @@
+/* MapLibre 比例尺：与地图浮层统一的细线样式 */
+.maplibregl-ctrl-scale {
+  border: 1.5px solid var(--foreground);
+  border-top: 0;
+  background: color-mix(in oklch, var(--background) 82%, transparent);
+  color: var(--foreground);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 16px;
+  padding: 0 4px;
+}
+
+.maplibregl-ctrl-bottom-left .maplibregl-ctrl-scale {
+  margin: 0 0 12px 12px;
+}

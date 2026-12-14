@@ -1,6 +1,6 @@
 import { InputString } from "../ui/blocks/form-inputs/index"
 import { useTranslation } from "react-i18next"
-import { maplibreStyleSpec as latest } from "../../index"
+import latest from "../../style-spec"
 import Block from "./Block"
 
 type FieldIdProps = {

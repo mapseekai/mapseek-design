@@ -119,3 +119,10 @@ export function friendlyLayerName(layer: Pick<LayerSpecification, "id"> & { meta
 export function friendlyGroupName(prefix: string) {
   return translate(prefix) ?? prefix
 }
+
+export function layerTypeLabelKey(type: string) {
+  return type
+    .split(/[-_\s]+/)
+    .map(word => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
+    .join(" ")
+}

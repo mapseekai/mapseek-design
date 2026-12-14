@@ -1,28 +1,34 @@
+// @vitest-environment jsdom
+
+import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { createElement } from "react"
-import { renderToStaticMarkup } from "react-dom/server"
-import { describe, expect, test, vi } from "vitest"
+import { afterEach, describe, expect, test, vi } from "vitest"
+import { useEditorUiStore } from "../lib/store/editor-ui-store"
 import AppIconRail from "./AppIconRail"
 
-const state = vi.hoisted(() => ({ activeSideView: "layers" }))
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
-vi.mock("../lib/store/editor-ui-store", () => ({
-  useEditorUiStore: (selector: (value: typeof state) => unknown) => selector(state),
-}))
 
-describe("AppIconRail active state", () => {
-  test.each(["layers", "sources", "codeEditor", "settings"])(
-    "keeps a single pressed navigation item for %s",
-    (activeSideView) => {
-      state.activeSideView = activeSideView
-      const markup = renderToStaticMarkup(createElement(AppIconRail, { onViewChange: () => {} }))
-      expect(markup.match(/aria-pressed="true"/g)).toHaveLength(1)
-      expect(markup.match(/aria-pressed="false"/g)).toHaveLength(3)
-      expect(markup).not.toContain("Global State")
-      expect(markup).not.toContain("mt-auto")
-      expect(markup.indexOf('title="Data Sources"')).toBeLessThan(markup.indexOf('title="Code"'))
-      expect(markup.indexOf('title="Code"')).toBeLessThan(markup.indexOf('title="Settings"'))
-      expect(markup).toContain("aria-pressed:bg-selection-bg")
-      expect(markup).toContain("aria-pressed:text-primary")
-    },
-  )
+describe("AppIconRail navigation", () => {
+  afterEach(() => {
+    cleanup()
+    useEditorUiStore.setState(useEditorUiStore.getInitialState(), true)
+  })
+
+  test("opens each panel directly and marks only the current panel as active", () => {
+    const onViewChange = vi.fn(useEditorUiStore.getState().setActiveSideView)
+    render(createElement(AppIconRail, { onViewChange }))
+    const panels = ["Layers", "Data Sources", "Fonts", "Icons", "Code", "Settings"]
+    const buttons = screen.getAllByRole("button")
+    expect(buttons.map((button) => button.textContent)).toEqual(panels)
+    expect(screen.getByRole("button", { pressed: true })).toBe(buttons[0])
+    for (const button of buttons) {
+      fireEvent.click(button)
+      expect(screen.getByRole("button", { pressed: true })).toBe(button)
+      expect(button.className).toContain("aria-pressed:bg-selection-bg")
+      expect(button.className).toContain("aria-pressed:text-primary")
+    }
+    expect(onViewChange.mock.calls.map(([view]) => view)).toEqual([
+      "layers", "sources", "fonts", "icons", "codeEditor", "settings",
+    ])
+  })
 })

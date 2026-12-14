@@ -23,7 +23,7 @@ type IconLayerProps = {
 const IconLayer: React.FC<IconLayerProps> = ({ type, style, className }) => {
   const iconProps = {
     style,
-    className: cn("h-4 w-4 shrink-0", className),
+    className: cn("size-4 shrink-0", className),
   }
 
   switch (type) {

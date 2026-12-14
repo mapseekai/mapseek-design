@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import type { ComponentType, ReactNode } from "react"
 import { featureFilter, validateStyleMin } from "@maplibre/maplibre-gl-style-spec"
 import { cleanup } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
@@ -19,10 +20,11 @@ vi.mock("react-i18next", () => ({
       dir: () => "ltr",
     },
   }),
-  Trans: ({ children }: any) => children,
-  withTranslation: () => (Component: any) => (props: any) => (
-    <Component {...props} t={(key: string) => key} />
-  ),
+  Trans: ({ children }: { children?: ReactNode }) => children,
+  withTranslation:
+    () =>
+    <P extends object>(Component: ComponentType<P & { t: (key: string) => string }>) =>
+    (props: P) => <Component {...props} t={(key: string) => key} />,
 }))
 describe("spec-alignment", () => {
   afterEach(() => {
@@ -45,7 +47,7 @@ describe("spec-alignment", () => {
           properties: {
             x: "",
           },
-        } as any,
+        } as unknown as Parameters<ReturnType<typeof featureFilter>["filter"]>[1],
       ),
     ).toBe(false)
     const original = ["case", ["==", ["global-state", "shown"], true], "visible", "none"]
@@ -81,7 +83,11 @@ describe("muse-regressions", () => {
       filter,
       onChange,
     })
-    editor.onFilterPartChanged("in", "newKey", filter.slice(2) as any)
+    editor.onFilterPartChanged(
+      "in",
+      "newKey",
+      filter.slice(2) as (string | number | boolean)[],
+    )
     expect(onChange).toHaveBeenCalledWith(["in", "newKey", "001", "true", "A,B", 1, false])
   })
 })

@@ -1,4 +1,4 @@
-import { type CSSProperties, useCallback, useMemo, useState } from "react"
+import { useCallback, useMemo, useState } from "react"
 
 import { Input } from "../../components/input"
 import { Slider } from "../../components/slider"
@@ -29,7 +29,7 @@ function getRangeValue(
   max: number,
 ): number {
   if (val === undefined || val === "") return fallback
-  const parsed = +val
+  const parsed = Number(val)
   return Number.isNaN(parsed) ? fallback : Math.max(min, Math.min(max, parsed))
 }
 
@@ -38,46 +38,46 @@ function clamp(value: number, min: number, max: number): number {
 }
 
 function decimalPlaces(value: number): number {
-  const text = String(value)
-  if (text.includes("e-")) {
-    const [, exponent] = text.split("e-")
-    return Number(exponent) || 0
-  }
-  const [, fraction = ""] = text.split(".")
-  return fraction.length
+  const [mantissa, exponent = "0"] = String(value).split("e")
+  const [, fraction = ""] = mantissa.split(".")
+  return Math.max(0, fraction.length - Number(exponent))
 }
 
-function roundToStepPrecision(value: number, step: number): number {
-  const precision = Math.min(Math.max(decimalPlaces(step), 0), 8)
+function roundToPrecision(value: number, precision: number): number {
   return Number(value.toFixed(precision))
 }
 
-function snapToStep(value: number, min: number, max: number, step: number): number {
-  if (!step) return clamp(value, min, max)
-  const snapped = Math.round((value - min) / step) * step + min
-  return clamp(roundToStepPrecision(snapped, step), min, max)
-}
-
-function formatNumberValue(value: number | string | undefined, step: number) {
-  if (value === undefined || value === "") return ""
-  if (typeof value === "string") return value
-  return String(roundToStepPrecision(value, step))
-}
-
-function inputWidthStyle(
-  value: number | string | undefined,
+function snapToStep(
+  value: number,
   min: number,
   max: number,
   step: number,
-): CSSProperties {
-  const precision = decimalPlaces(step)
+  precision: number,
+): number {
+  if (!step || value <= min || value >= max) return clamp(value, min, max)
+  const snapped = Math.round((value - min) / step) * step + min
+  return clamp(roundToPrecision(snapped, precision), min, max)
+}
+
+function formatNumberValue(value: number | string | undefined, precision: number) {
+  if (value === undefined || value === "") return ""
+  if (typeof value === "string") return value
+  return String(roundToPrecision(value, precision))
+}
+
+function inputWidthValue(
+  value: number | string | undefined,
+  min: number,
+  max: number,
+  precision: number,
+): string {
   const signed = min < 0 || max < 0
   const integerLength = Math.max(
     1,
     ...[min, max].map((candidate) => Math.trunc(Math.abs(candidate)).toString().length),
   )
   const steppedLength = integerLength + (signed ? 1 : 0) + (precision > 0 ? precision + 1 : 0)
-  const candidates = [value, min, max].map((candidate) => formatNumberValue(candidate, step))
+  const candidates = [value, min, max].map((candidate) => formatNumberValue(candidate, precision))
   const numericLength = Math.max(
     1,
     ...candidates.map((candidate) => candidate.length),
@@ -86,9 +86,7 @@ function inputWidthStyle(
 
   // Native number inputs reserve space for browser stepper controls, so the
   // visible text needs extra room beyond its character count.
-  return {
-    width: `clamp(4.5rem, calc(${numericLength}ch + 2.75rem), 9rem)`,
-  }
+  return `clamp(4.5rem, calc(${numericLength}ch + 2.75rem), 9rem)`
 }
 
 /**
@@ -113,9 +111,12 @@ export function NumberRangeInput({
   sliderClassName,
   inputClassName,
 }: NumberRangeInputProps) {
+  const precision = Math.min(
+    Math.max(decimalPlaces(min), decimalPlaces(max), decimalPlaces(step)),
+    8,
+  )
   const [editing, setEditing] = useState(false)
   const [editingRange, setEditingRange] = useState(false)
-  const [keyboardEvent, setKeyboardEvent] = useState(false)
   const [value, setValue] = useState(propsValue)
   const [dirtyValue, setDirtyValue] = useState<number | string | undefined>(propsValue)
   const [prevProps, setPrevProps] = useState(propsValue)
@@ -135,7 +136,7 @@ export function NumberRangeInput({
   const isValid = useCallback(
     (v: number | string | undefined) => {
       if (v === undefined || v === "") return true
-      const num = +v
+      const num = Number(v)
       if (Number.isNaN(num)) return false
       if (num < min) return false
       if (num > max) return false
@@ -146,9 +147,9 @@ export function NumberRangeInput({
 
   const changeValue = useCallback(
     (newValue: number | string | undefined) => {
-      const parsedValue = newValue === "" || newValue === undefined ? undefined : +newValue
+      const parsedValue = newValue === "" || newValue === undefined ? undefined : Number(newValue)
       const numValue =
-        typeof parsedValue === "number" ? roundToStepPrecision(parsedValue, step) : parsedValue
+        typeof parsedValue === "number" ? roundToPrecision(parsedValue, precision) : parsedValue
       const hasChanged = propsValue !== numValue
 
       if (isValid(numValue) && hasChanged) {
@@ -159,25 +160,14 @@ export function NumberRangeInput({
       }
       setDirtyValue(isValid(numValue) ? numValue : newValue)
     },
-    [propsValue, onChange, isValid, step],
-  )
-
-  const commitValue = useCallback(
-    (nextValue: number) => {
-      const normalized = snapToStep(nextValue, min, max, step)
-      setKeyboardEvent(false)
-      setValue(normalized)
-      setDirtyValue(normalized)
-      onChange?.(normalized)
-    },
-    [min, max, step, onChange],
+    [propsValue, onChange, isValid, precision],
   )
 
   const resetValue = useCallback(() => {
     setEditing(false)
-    if (!value) return
+    if (dirtyValue === undefined || dirtyValue === "") return
 
-    if (!isValid(value)) {
+    if (!isValid(dirtyValue)) {
       if (isValid(propsValue)) {
         changeValue(propsValue)
         setDirtyValue(propsValue)
@@ -186,20 +176,15 @@ export function NumberRangeInput({
         setDirtyValue(undefined)
       }
     }
-  }, [value, propsValue, isValid, changeValue])
+  }, [dirtyValue, propsValue, isValid, changeValue])
 
   const onChangeRange = (next: number | readonly number[]) => {
     const raw = Array.isArray(next) ? next[0] : (next as number)
     if (raw === undefined) return
-    let val = raw
-
-    if (step) {
-      if (keyboardEvent) {
-        val = val < +(dirtyValue || 0) ? (value || 0) - step : (value || 0) + step
-      }
-    }
-
-    commitValue(val)
+    const nextValue = clamp(raw, min, max)
+    setValue(nextValue)
+    setDirtyValue(nextValue)
+    onChange?.(nextValue)
   }
 
   const rangeState = useMemo(() => {
@@ -211,13 +196,15 @@ export function NumberRangeInput({
       min,
       max,
       step,
+      precision,
     )
     return {
       inputValue,
-      sliderValueArray: [sliderValue],
+      sliderValue,
     }
-  }, [editing, dirtyValue, editingRange, value, defaultValue, min, max, step])
-  const displayedInputValue = formatNumberValue(rangeState.inputValue, step)
+  }, [editing, dirtyValue, editingRange, value, defaultValue, min, max, step, precision])
+  const displayedInputValue = formatNumberValue(rangeState.inputValue, precision)
+  const isInputInvalid = editing && !isValid(dirtyValue)
 
   return (
     <div className={cn("flex w-full items-center gap-2", className)}>
@@ -229,13 +216,12 @@ export function NumberRangeInput({
         max={max}
         min={min}
         step={step}
-        value={rangeState.sliderValueArray}
+        value={rangeState.sliderValue}
         onBlur={() => {
           setEditing(false)
           setEditingRange(false)
           setDirtyValue(value)
         }}
-        onKeyDown={() => setKeyboardEvent(true)}
         onPointerDown={() => {
           setEditing(true)
           setEditingRange(true)
@@ -244,12 +230,17 @@ export function NumberRangeInput({
           setEditing(false)
           setEditingRange(false)
         }}
+        onValueCommitted={() => {
+          setEditing(false)
+          setEditingRange(false)
+        }}
         onValueChange={onChangeRange}
       />
       <Input
         controlSize={controlSize}
         aria-label={ariaLabel}
-        className={cn("shrink-0", inputClassName)}
+        aria-invalid={isInputInvalid ? true : undefined}
+        className={cn("w-(--range-input-w) shrink-0", inputClassName)}
         data-wd-key={dataWdKey ? `${dataWdKey}-text` : undefined}
         disabled={disabled}
         inputMode="decimal"
@@ -260,11 +251,14 @@ export function NumberRangeInput({
         required={required}
         spellCheck="false"
         step={step}
-        style={inputWidthStyle(rangeState.inputValue, min, max, step)}
+        style={
+          {
+            "--range-input-w": inputWidthValue(rangeState.inputValue, min, max, precision),
+          } as React.CSSProperties
+        }
         type="number"
         value={displayedInputValue}
         onBlur={() => {
-          setEditing(false)
           resetValue()
         }}
         onChange={(event) => changeValue(event.target.value)}

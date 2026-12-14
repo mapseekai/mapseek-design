@@ -3,6 +3,7 @@ import replace from "@rollup/plugin-replace"
 import tailwindcss from "@tailwindcss/vite"
 import react from "@vitejs/plugin-react"
 import { defineConfig, type UserConfig } from "vite"
+import type {} from "vitest/config"
 
 const external = [
   "@maplibre/maplibre-gl-style-spec",
@@ -17,6 +18,7 @@ const external = [
 
 export default defineConfig(
   ({ mode }): UserConfig => ({
+    test: { maxWorkers: 2 },
     base: mode === "library" ? "./" : "/",
     plugins: [
       replace({
@@ -30,6 +32,9 @@ export default defineConfig(
     ],
     define: { global: "globalThis" },
     resolve: {
+      alias: {
+        "@tabler/icons-react": "@tabler/icons-react/dist/esm/icons/index.mjs",
+      },
       dedupe: ["@codemirror/state", "@codemirror/view", "@codemirror/language"],
     },
     worker: { format: "es" },
@@ -48,6 +53,35 @@ export default defineConfig(
             },
             rolldownOptions: { external },
           }
-        : undefined,
+        : {
+            rolldownOptions: {
+              output: {
+                codeSplitting: {
+                  groups: [
+                    {
+                      name: "vendor-maplibre-gl",
+                      test: /node_modules[/\\]maplibre-gl[/\\]/,
+                      priority: 30,
+                    },
+                    {
+                      name: "vendor-maplibre-style-spec",
+                      test: /node_modules[/\\]@maplibre[/\\]maplibre-gl-style-spec[/\\]/,
+                      priority: 25,
+                    },
+                    {
+                      name: "vendor-base-ui",
+                      test: /node_modules[/\\]@base-ui[/\\]/,
+                      priority: 20,
+                    },
+                    {
+                      name: "vendor-react",
+                      test: /node_modules[/\\](react|react-dom|scheduler)[/\\]/,
+                      priority: 15,
+                    },
+                  ],
+                },
+              },
+            },
+          },
   }),
 )

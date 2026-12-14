@@ -1,6 +1,6 @@
 import { useEditorUiStore } from "../lib/store/editor-ui-store"
 import { ExpressionForm } from "./ExpressionForm"
-import { validateSpecValue } from "../../index"
+import { validateSpecValue } from "../../spec-validation"
 import { StructuredExpressionEditor } from "./StructuredValueEditor"
 import React from "react"
 import { IconTrash, IconArrowBackUp } from "@tabler/icons-react"
@@ -10,14 +10,14 @@ import { StyleFunctionIconButton } from "../ui/blocks/style-function-editor/inde
 import Block from "./Block"
 import labelFromFieldName from "../lib/label-from-field-name"
 import FieldJson from "./FieldJson"
-import type { StylePropertySpecification } from "maplibre-gl"
-import { type MappedLayerErrors } from "../lib/definitions"
+import type { StyleFieldSpec } from "../../style-spec-types"
+import type { MappedLayerErrors } from "../lib/definitions"
 
 type ExpressionPropertyProps = {
   fieldName: string
   fieldType?: string
-  fieldSpec?: StylePropertySpecification | { type: "filter"; doc?: string }
-  value?: any
+  fieldSpec?: StyleFieldSpec
+  value?: unknown
   errors?: MappedLayerErrors
   onDelete?(...args: unknown[]): unknown
   onChange(value: object): void
@@ -53,7 +53,7 @@ const ExpressionProperty: React.FC<ExpressionPropertyProps> = ({
     setDraft(value)
     setEditError("")
   }, [value])
-  const changeForm = (next: any) => {
+  const changeForm = (next: unknown) => {
     setDraft(next)
     const errors = validateSpecValue(next, fieldSpec, fieldName, fieldType)
     setEditError(
@@ -66,14 +66,16 @@ const ExpressionProperty: React.FC<ExpressionPropertyProps> = ({
         .join("; "),
     )
     useEditorUiStore.getState().setDraftErrors(draftId, errors)
-    if (!errors.length) onChange(next)
+    if (!errors.length && next !== null && typeof next === "object") onChange(next)
   }
   const outputType: string | undefined = fieldSpec?.type
   const specialized =
-    (outputType === "formatted" && draft?.[0] === "format") ||
+    (outputType === "formatted" && Array.isArray(draft) && draft[0] === "format") ||
     (outputType === "resolvedImage" &&
-      (draft?.[0] === "image" ||
-        (draft?.[0] === "coalesce" && draft.slice(1).every((item: any) => item?.[0] === "image"))))
+      Array.isArray(draft) &&
+      (draft[0] === "image" ||
+        (draft[0] === "coalesce" &&
+          draft.slice(1).every((item) => Array.isArray(item) && item[0] === "image"))))
 
   const actionButtons = (
     <div className="flex gap-1">

@@ -1,5 +1,7 @@
+import type { StyleFieldSpec } from "./style-spec-types"
+
 /** Seed an explicit value when switching editing modes; this is not an inherited default. */
-export function findDefaultFromSpec(spec: any): any {
+export function findDefaultFromSpec(spec: StyleFieldSpec): unknown {
   if (spec.default !== undefined) return spec.default
   switch (spec.type) {
     case "enum":
@@ -30,7 +32,7 @@ export function findDefaultFromSpec(spec: any): any {
 }
 
 /** Preserve legacy token substitution when entering expression mode. */
-export function convertTokenString(value: string): any {
+export function convertTokenString(value: string): string | unknown[] {
   const parts = value.split(/({[^{}]+})/g).filter(Boolean)
   if (!parts.some((part) => part.startsWith("{") && part.endsWith("}"))) return value
   return [

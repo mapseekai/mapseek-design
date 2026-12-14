@@ -1,26 +1,15 @@
 import type * as React from "react"
 import type { IconProps } from "@tabler/icons-react"
 
-export type LayerEditorGroupSection = {
+export interface LayerEditorGroupSection {
   id: string
   title: React.ReactNode
   icon?: React.ComponentType<IconProps>
   children: React.ReactNode
   dataWdKey?: string
-  className?: string
-  headerClassName?: string
-  triggerClassName?: string
-  contentClassName?: string
 }
 
-export type LayerEditorGroupProps = {
+export interface LayerEditorGroupProps {
   sections: LayerEditorGroupSection[]
   defaultOpenIds?: string[]
-  headerHeight?: number
-  stickyOffset?: number
-  className?: string
-  itemClassName?: string
-  headerClassName?: string
-  triggerClassName?: string
-  contentClassName?: string
 }

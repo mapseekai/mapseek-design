@@ -1,3 +1,4 @@
+import type { StyleFieldSpec } from "../../style-spec-types"
 import { InputLineChoice } from "../../InputLineChoice"
 import "../../line-choice.css"
 import {
@@ -46,19 +47,10 @@ export type FieldSpecType =
   | "variableAnchorOffsetCollection"
 
 export type InputSpecProps = {
-  onChange?(fieldName: string | undefined, value: any): unknown
+  onChange?(fieldName: string | undefined, value: unknown): unknown
   fieldName?: string
-  fieldSpec?: {
-    default?: unknown
-    type?: FieldSpecType
-    minimum?: number
-    maximum?: number
-    units?: string
-    values?: any[]
-    length?: number
-    value?: string
-  }
-  value?: any
+  fieldSpec?: StyleFieldSpec
+  value?: unknown
   /** Colors already used elsewhere in the style, offered inside color picker popover. */
   palette?: string[]
   /** Override the style of the field */
@@ -66,7 +58,7 @@ export type InputSpecProps = {
   "aria-label"?: string
   label?: string
   action?: ReactElement
-  inlineDasharrayRows?: boolean
+  inlineDasharrayRows?: boolean | "custom"
 }
 
 const InputSpec: React.FC<InputSpecProps> = ({
@@ -111,7 +103,7 @@ const InputSpec: React.FC<InputSpecProps> = ({
     default: fieldSpec?.default,
     name: fieldName,
     "data-wd-key": `spec-field-input:${fieldName}`,
-    onChange: (newValue: any) => onChange?.(fieldName, newValue),
+    onChange: (newValue: unknown) => onChange?.(fieldName, newValue),
     "aria-label": ariaLabel || label || fieldName,
   }
 
@@ -125,7 +117,7 @@ const InputSpec: React.FC<InputSpecProps> = ({
             {...(commonProps as InputNumberProps)}
             min={fieldSpec.minimum}
             max={fieldSpec.maximum}
-            className={fieldSpec.units === "pixels" ? "pr-7" : undefined}
+            adornment={fieldSpec.units === "pixels" ? "end" : undefined}
           />
         )
         if (fieldSpec.units === "pixels") {
@@ -164,8 +156,8 @@ const InputSpec: React.FC<InputSpecProps> = ({
         if (fieldName && iconProperties.includes(fieldName)) {
           return (
             <InputSprite
-              value={value}
-              names={fieldSpec.values ?? []}
+              value={typeof value === "string" ? value : undefined}
+              names={Array.isArray(fieldSpec.values) ? (fieldSpec.values as string[]) : []}
               onChange={commonProps.onChange}
               aria-label={commonProps["aria-label"]}
             />
@@ -200,7 +192,12 @@ const InputSpec: React.FC<InputSpecProps> = ({
       }
       case "array":
         if (fieldName === "text-font") {
-          return <InputFont {...(commonProps as InputFontProps)} fonts={fieldSpec.values} />
+          return (
+            <InputFont
+              {...(commonProps as InputFontProps)}
+              fonts={Array.isArray(fieldSpec.values) ? (fieldSpec.values as string[]) : undefined}
+            />
+          )
         } else if (fieldSpec.length) {
           const itemLabels =
             fieldName === "bounds"
@@ -211,7 +208,7 @@ const InputSpec: React.FC<InputSpecProps> = ({
           return (
             <InputArray
               {...(commonProps as InputArrayProps)}
-              type={fieldSpec.value as any}
+              type={fieldSpec.value as InputArrayProps["type"]}
               length={fieldSpec.length}
               itemLabels={itemLabels}
             />
@@ -247,7 +244,7 @@ const InputSpec: React.FC<InputSpecProps> = ({
                 ? undefined
                 : Array.isArray(fieldSpec.default)
                   ? fieldSpec.default
-                  : ([fieldSpec.default] as any)
+                  : ([fieldSpec.default] as InputDynamicArrayProps["default"])
             }
           />
         )
@@ -263,7 +260,7 @@ const InputSpec: React.FC<InputSpecProps> = ({
                 ? undefined
                 : Array.isArray(fieldSpec.default)
                   ? fieldSpec.default
-                  : ([fieldSpec.default] as any)
+                  : ([fieldSpec.default] as InputDynamicArrayProps["default"])
             }
           />
         )
@@ -288,7 +285,10 @@ const InputSpec: React.FC<InputSpecProps> = ({
       case "variableAnchorOffsetCollection":
         return (
           <div className="flex flex-col gap-2">
-            <AnchorOffsetsEditor value={value} onChange={(next) => onChange?.(fieldName, next)} />
+            <AnchorOffsetsEditor
+              value={Array.isArray(value) ? value : undefined}
+              onChange={(next) => onChange?.(fieldName, next)}
+            />
             {value !== undefined && (
               <details>
                 <summary>{t("JSON editor")}</summary>

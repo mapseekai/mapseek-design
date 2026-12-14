@@ -45,46 +45,42 @@ export function changeProperty(
   layer: LayerSpecification,
   group: keyof LayerSpecification | null,
   property: string,
-  newValue: any,
-) {
+  newValue: unknown,
+): LayerSpecification {
   // Remove the property if undefined
   if (newValue === undefined) {
     if (group) {
-      const newLayer: any = {
-        ...layer,
-        // Change object so the diff works in ./src/components/map/MaplibreGlMap.jsx
-        [group]: {
-          ...(layer[group] as any),
-        },
-      }
-      delete newLayer[group][property]
+      const currentGroup = layer[group] as Record<string, unknown> | undefined
+      const nextGroup: Record<string, unknown> = { ...currentGroup }
+      delete nextGroup[property]
 
-      // Remove the group if it is now empty
-      if (Object.keys(newLayer[group]).length < 1) {
+      const newLayer = { ...layer } as Record<string, unknown>
+      if (Object.keys(nextGroup).length < 1) {
         delete newLayer[group]
+      } else {
+        newLayer[group] = nextGroup
       }
-      return newLayer
+      return newLayer as LayerSpecification
     } else {
-      const newLayer: any = {
-        ...layer,
-      }
+      const newLayer = { ...layer } as Record<string, unknown>
       delete newLayer[property]
-      return newLayer
+      return newLayer as LayerSpecification
     }
   } else {
     if (group) {
+      const currentGroup = layer[group] as Record<string, unknown> | undefined
       return {
         ...layer,
         [group]: {
-          ...(layer[group] as any),
+          ...currentGroup,
           [property]: newValue,
         },
-      }
+      } as LayerSpecification
     } else {
       return {
         ...layer,
         [property]: newValue,
-      }
+      } as LayerSpecification
     }
   }
 }

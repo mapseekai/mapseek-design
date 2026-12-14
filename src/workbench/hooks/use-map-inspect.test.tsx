@@ -26,7 +26,7 @@ vi.mock("maplibre-gl", () => ({
       return this
     }
     addTo() {
-      document.body.append(this.node!)
+      if (this.node) document.body.append(this.node)
       this.onOpen?.()
       this.onOpen = undefined
       return this
@@ -72,8 +72,12 @@ it("inspects inline vector tiles without replacing their style and restores laye
           ]
         : [],
     on(event: string, callback: (event?: unknown) => void) {
-      if (!handlers.has(event)) handlers.set(event, new Set())
-      handlers.get(event)!.add(callback)
+      let set = handlers.get(event)
+      if (!set) {
+        set = new Set()
+        handlers.set(event, set)
+      }
+      set.add(callback)
       return this
     },
     off(event: string, callback: (event?: unknown) => void) {

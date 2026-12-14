@@ -2,23 +2,9 @@ import type * as React from "react"
 
 import { Button, type buttonVariants } from "../../components/button"
 import { cn } from "../../lib/utils"
-import type { StyleFunctionPanelProps, StyleFunctionStopsTableProps } from "./types"
+import type { StyleFunctionStopsTableProps } from "./types"
 
 type ButtonVariant = NonNullable<Parameters<typeof buttonVariants>[0]>["variant"]
-
-export function StyleFunctionPanel({ title, children, className }: StyleFunctionPanelProps) {
-  return (
-    <section
-      data-slot="style-function-panel"
-      className={cn("space-y-4 border border-border bg-card p-4", className)}
-    >
-      <h3 className="m-0 text-body-md leading-tight font-semibold text-muted-foreground">
-        {title}
-      </h3>
-      <div className="space-y-4">{children}</div>
-    </section>
-  )
-}
 
 export function StyleFunctionStopsTable({
   caption,
@@ -49,16 +35,6 @@ export function StyleFunctionStopsTable({
       </table>
     </div>
   )
-}
-
-export function StyleFunctionActions({
-  children,
-  className,
-}: {
-  children: React.ReactNode
-  className?: string
-}) {
-  return <div className={cn("flex justify-end gap-2 pt-0", className)}>{children}</div>
 }
 
 export function StyleFunctionIconButton({

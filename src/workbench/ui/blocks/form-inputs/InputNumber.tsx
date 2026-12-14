@@ -16,6 +16,8 @@ export type InputNumberProps = {
   "aria-label"?: string
   className?: string
   controlSize?: "sm" | "default" | "lg"
+  density?: "default" | "compact" | "tight"
+  adornment?: "start" | "end" | "both"
 }
 
 /**
@@ -36,6 +38,8 @@ export const InputNumber: React.FC<InputNumberProps> = ({
   "aria-label": ariaLabel,
   className,
   controlSize = "sm",
+  density = "default",
+  adornment,
 }) => {
   const [editing, setEditing] = useState(false)
   const [value, setValue] = useState(propsValue)
@@ -57,8 +61,8 @@ export const InputNumber: React.FC<InputNumberProps> = ({
   const isValid = useCallback(
     (v: number | string | undefined) => {
       if (v === undefined || v === "") return true
-      const num = +v
-      if (isNaN(num)) return false
+      const num = Number(v)
+      if (Number.isNaN(num)) return false
       if (min !== undefined && num < min) return false
       if (max !== undefined && num > max) return false
       return true
@@ -68,7 +72,7 @@ export const InputNumber: React.FC<InputNumberProps> = ({
 
   const changeValue = useCallback(
     (newValue: number | string | undefined) => {
-      const numValue = newValue === "" || newValue === undefined ? undefined : +newValue
+      const numValue = newValue === "" || newValue === undefined ? undefined : Number(newValue)
       const hasChanged = propsValue !== numValue
 
       if (isValid(numValue) && hasChanged) {
@@ -81,21 +85,6 @@ export const InputNumber: React.FC<InputNumberProps> = ({
     },
     [propsValue, onChange, isValid],
   )
-
-  const resetValue = useCallback(() => {
-    setEditing(false)
-    if (!value) return
-
-    if (!isValid(value)) {
-      if (isValid(propsValue)) {
-        changeValue(propsValue)
-        setDirtyValue(propsValue)
-      } else {
-        changeValue(undefined)
-        setDirtyValue(undefined)
-      }
-    }
-  }, [value, propsValue, isValid, changeValue])
 
   const isRangeMode = min !== undefined && max !== undefined && allowRange
 
@@ -118,18 +107,22 @@ export const InputNumber: React.FC<InputNumberProps> = ({
   }
 
   const displayValue = editing ? dirtyValue : value
+  const isInputInvalid = editing && !isValid(dirtyValue)
 
   return (
     <Input
       controlSize={controlSize}
+      density={density}
+      adornment={adornment}
       aria-label={ariaLabel}
+      aria-invalid={isInputInvalid ? true : undefined}
       spellCheck="false"
       className={cn("w-full", className)}
       placeholder={defaultValue?.toString()}
       value={displayValue === undefined ? "" : displayValue}
       onChange={(e) => changeValue(e.target.value)}
       onFocus={() => setEditing(true)}
-      onBlur={resetValue}
+      onBlur={() => setEditing(false)}
       required={required}
       data-wd-key={dataWdKey}
     />

@@ -1,7 +1,8 @@
+import type { StyleFieldSpec } from "../../style-spec-types"
 import SourcePropertyEditor from "./SourcePropertyEditor"
 import { useTranslation } from "react-i18next"
 import { validateStyleMin } from "@maplibre/maplibre-gl-style-spec"
-import { maplibreStyleSpec as latest } from "../../index"
+import latest from "../../style-spec"
 import FieldFunction from "./FieldFunction"
 import FieldSpec from "./FieldSpec"
 import InputJson from "./InputJson"
@@ -46,14 +47,14 @@ export default function SpecObjectEditor({
   onChange,
   exclude = [],
 }: {
-  value?: Record<string, any>
-  spec: Record<string, any>
-  onChange(value: Record<string, any>): void
+  value?: Record<string, unknown>
+  spec: Record<string, StyleFieldSpec>
+  onChange(value: Record<string, unknown>): void
   exclude?: string[]
 }) {
   const { t } = useTranslation()
   const isSource = typeof value.type === "string" && !!spec.type
-  const change = (key: string, next: any) => {
+  const change = (key: string, next: unknown) => {
     if (next === undefined && spec[key]?.required) return
     const result = { ...value }
     if (next === undefined) delete result[key]
@@ -73,8 +74,8 @@ export default function SpecObjectEditor({
         .map(([key, fieldSpec]) => {
           const label = isSource ? t(sourceLabels[key] ?? key) : key
           const complex =
-            ["*", "object", "filter", "promoteId", "data"].includes(fieldSpec.type) ||
             typeof fieldSpec.type !== "string" ||
+            ["*", "object", "filter", "promoteId", "data"].includes(fieldSpec.type) ||
             (value[key] !== null &&
               typeof value[key] === "object" &&
               !Array.isArray(value[key]) &&
@@ -93,7 +94,7 @@ export default function SpecObjectEditor({
                       },
                     },
                     layers: [],
-                  } as any)
+                  } as unknown as Parameters<typeof validateStyleMin>[0])
                   return errors
                     .filter(
                       (error) =>
@@ -183,8 +184,14 @@ export default function SpecObjectEditor({
                     {t("Transition")} · {key}
                   </summary>
                   <SpecObjectEditor
-                    spec={latest.transition}
-                    value={value[`${key}-transition`]}
+                    spec={latest.transition as Record<string, StyleFieldSpec>}
+                    value={
+                      value[`${key}-transition`] &&
+                      typeof value[`${key}-transition`] === "object" &&
+                      !Array.isArray(value[`${key}-transition`])
+                        ? (value[`${key}-transition`] as Record<string, unknown>)
+                        : undefined
+                    }
                     onChange={(next) =>
                       change(`${key}-transition`, Object.keys(next).length ? next : undefined)
                     }

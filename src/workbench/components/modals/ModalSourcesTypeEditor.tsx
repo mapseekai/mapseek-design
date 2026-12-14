@@ -1,9 +1,11 @@
+import type { SourceSpecification } from "maplibre-gl"
 import type * as ReactTypes from "react"
 import type { EditorMode } from "../../lib/source-editor-mode"
 import React from "react"
+import type { StyleFieldSpec, StyleSpecRoot } from "../../../style-spec-types"
 import { Button } from "../../ui/components/button"
 import { Dialog, DialogBody, DialogContent, DialogFooter } from "../../ui/components/dialog"
-import { maplibreStyleSpec as latest } from "../../../index"
+import latest from "../../../style-spec"
 import { type WithTranslation, withTranslation } from "react-i18next"
 import { type TFunction } from "i18next"
 
@@ -20,11 +22,24 @@ import FieldCheckbox from "../FieldCheckbox"
 const DEFAULT_COORDINATE: [number, number] = [0, 0]
 const EMPTY_URLS: string[] = []
 
+type SourceFieldsView = {
+  type: string
+  url?: string
+  tiles?: string[]
+  minzoom?: number
+  maxzoom?: number
+  scheme?: "xyz" | "tms"
+  tileSize?: number
+  encoding?: string
+  coordinates?: [number, number][]
+  urls?: string[]
+  data?: unknown
+  cluster?: boolean
+} & Record<string, unknown>
+
 type TileJSONSourceEditorProps = {
-  source: {
-    url: string
-  }
-  onChange(...args: unknown[]): unknown
+  source: SourceFieldsView
+  onChange(source: SourceSpecification): unknown
   children?: React.ReactNode
 } & WithTranslation
 
@@ -36,12 +51,12 @@ class TileJSONSourceEditor extends React.Component<TileJSONSourceEditorProps> {
         <FieldUrl
           label={t("TileJSON URL")}
           fieldSpec={latest.source_vector.url}
-          value={this.props.source.url}
+          value={this.props.source.url ?? ""}
           onChange={(url: string) =>
             this.props.onChange({
               ...this.props.source,
               url: url,
-            })
+            } as SourceSpecification)
           }
         />
         {this.props.children}
@@ -51,13 +66,8 @@ class TileJSONSourceEditor extends React.Component<TileJSONSourceEditorProps> {
 }
 
 type TileURLSourceEditorProps = {
-  source: {
-    tiles: string[]
-    minzoom: number
-    maxzoom: number
-    scheme: "xyz" | "tms"
-  }
-  onChange(...args: unknown[]): unknown
+  source: SourceFieldsView
+  onChange(source: SourceSpecification): unknown
   children?: React.ReactNode
 } & WithTranslation
 
@@ -66,7 +76,7 @@ class TileURLSourceEditor extends React.Component<TileURLSourceEditorProps> {
     this.props.onChange({
       ...this.props.source,
       tiles,
-    })
+    } as SourceSpecification)
   }
 
   renderTileUrls() {
@@ -98,7 +108,7 @@ class TileURLSourceEditor extends React.Component<TileURLSourceEditorProps> {
             this.props.onChange({
               ...this.props.source,
               scheme,
-            })
+            } as SourceSpecification)
           }
           value={this.props.source.scheme ?? latest.source_vector.scheme.default}
           data-wd-key="modal:sources.add.scheme_type"
@@ -111,7 +121,7 @@ class TileURLSourceEditor extends React.Component<TileURLSourceEditorProps> {
             this.props.onChange({
               ...this.props.source,
               minzoom: minzoom,
-            })
+            } as SourceSpecification)
           }
         />
         <FieldNumber
@@ -122,7 +132,7 @@ class TileURLSourceEditor extends React.Component<TileURLSourceEditorProps> {
             this.props.onChange({
               ...this.props.source,
               maxzoom: maxzoom,
-            })
+            } as SourceSpecification)
           }
         />
         {this.props.children}
@@ -139,11 +149,8 @@ const createCornerLabels: (t: TFunction) => { label: string; key: string }[] = (
 ]
 
 type ImageSourceEditorProps = {
-  source: {
-    coordinates: [number, number][]
-    url: string
-  }
-  onChange(...args: unknown[]): unknown
+  source: SourceFieldsView
+  onChange(source: SourceSpecification): unknown
 } & WithTranslation
 
 class ImageSourceEditor extends React.Component<ImageSourceEditorProps> {
@@ -163,7 +170,7 @@ class ImageSourceEditor extends React.Component<ImageSourceEditorProps> {
       this.props.onChange({
         ...this.props.source,
         coordinates,
-      })
+      } as SourceSpecification)
     }
 
     return (
@@ -171,12 +178,12 @@ class ImageSourceEditor extends React.Component<ImageSourceEditorProps> {
         <FieldUrl
           label={t("Image URL")}
           fieldSpec={latest.source_image.url}
-          value={this.props.source.url}
+          value={this.props.source.url ?? ""}
           onChange={(url: string) =>
             this.props.onChange({
               ...this.props.source,
               url,
-            })
+            } as SourceSpecification)
           }
         />
         {createCornerLabels(t).map(({ label, key }, idx) => {
@@ -198,11 +205,8 @@ class ImageSourceEditor extends React.Component<ImageSourceEditorProps> {
 }
 
 type VideoSourceEditorProps = {
-  source: {
-    coordinates: [number, number][]
-    urls: string[]
-  }
-  onChange(...args: unknown[]): unknown
+  source: SourceFieldsView
+  onChange(source: SourceSpecification): unknown
 } & WithTranslation
 
 class VideoSourceEditor extends React.Component<VideoSourceEditorProps> {
@@ -222,14 +226,14 @@ class VideoSourceEditor extends React.Component<VideoSourceEditorProps> {
       this.props.onChange({
         ...this.props.source,
         coordinates,
-      })
+      } as SourceSpecification)
     }
 
     const changeUrls = (urls: string[]) => {
       this.props.onChange({
         ...this.props.source,
         urls,
-      })
+      } as SourceSpecification)
     }
 
     return (
@@ -238,7 +242,7 @@ class VideoSourceEditor extends React.Component<VideoSourceEditorProps> {
           label={t("Video URL")}
           fieldSpec={latest.source_video.urls}
           type="string"
-          value={this.props.source.urls}
+          value={this.props.source.urls ?? []}
           default={EMPTY_URLS}
           onChange={changeUrls}
         />
@@ -261,10 +265,8 @@ class VideoSourceEditor extends React.Component<VideoSourceEditorProps> {
 }
 
 type GeoJSONSourceUrlEditorProps = {
-  source: {
-    data: string
-  }
-  onChange(...args: unknown[]): unknown
+  source: SourceFieldsView
+  onChange(source: SourceSpecification): unknown
 } & WithTranslation
 
 class GeoJSONSourceUrlEditor extends React.Component<GeoJSONSourceUrlEditorProps> {
@@ -274,12 +276,12 @@ class GeoJSONSourceUrlEditor extends React.Component<GeoJSONSourceUrlEditorProps
       <FieldUrl
         label={t("GeoJSON URL")}
         fieldSpec={latest.source_geojson.data}
-        value={this.props.source.data}
+        value={typeof this.props.source.data === "string" ? this.props.source.data : ""}
         onChange={(data: string) =>
           this.props.onChange({
             ...this.props.source,
             data: data,
-          })
+          } as SourceSpecification)
         }
       />
     )
@@ -287,11 +289,8 @@ class GeoJSONSourceUrlEditor extends React.Component<GeoJSONSourceUrlEditorProps
 }
 
 type GeoJSONSourceFieldJsonEditorProps = {
-  source: {
-    data: any
-    cluster: boolean
-  }
-  onChange(...args: unknown[]): unknown
+  source: SourceFieldsView
+  onChange(source: SourceSpecification): unknown
 } & WithTranslation
 
 class GeoJSONSourceFieldJsonEditor extends React.Component<GeoJSONSourceFieldJsonEditorProps> {
@@ -303,22 +302,22 @@ class GeoJSONSourceFieldJsonEditor extends React.Component<GeoJSONSourceFieldJso
           <FieldJson
             value={this.props.source.data}
             lintType="json"
-            onChange={(data: object) => {
+            onChange={(data: unknown) => {
               this.props.onChange({
                 ...this.props.source,
                 data,
-              })
+              } as SourceSpecification)
             }}
           />
         </Block>
         <FieldCheckbox
           label={t("Cluster")}
-          value={this.props.source.cluster}
+          value={Boolean(this.props.source.cluster)}
           onChange={(cluster) => {
             this.props.onChange({
               ...this.props.source,
               cluster: cluster,
-            })
+            } as SourceSpecification)
           }}
         />
       </div>
@@ -327,10 +326,8 @@ class GeoJSONSourceFieldJsonEditor extends React.Component<GeoJSONSourceFieldJso
 }
 
 type PMTilesSourceEditorProps = {
-  source: {
-    url: string
-  }
-  onChange(...args: unknown[]): unknown
+  source: SourceFieldsView
+  onChange(source: SourceSpecification): unknown
   children?: React.ReactNode
 } & WithTranslation
 
@@ -342,13 +339,13 @@ class PMTilesSourceEditor extends React.Component<PMTilesSourceEditorProps> {
         <FieldUrl
           label={t("PMTiles URL")}
           fieldSpec={latest.source_vector.url}
-          value={this.props.source.url}
+          value={this.props.source.url ?? ""}
           data-wd-key="modal:sources.add.source_url"
           onChange={(url: string) =>
             this.props.onChange({
               ...this.props.source,
               url: url.startsWith("pmtiles://") ? url : `pmtiles://${url}`,
-            })
+            } as SourceSpecification)
           }
         />
         {this.props.children}
@@ -359,17 +356,18 @@ class PMTilesSourceEditor extends React.Component<PMTilesSourceEditorProps> {
 
 type ModalSourcesTypeEditorInternalProps = {
   mode: EditorMode
-  source: any
-  onChange(...args: unknown[]): unknown
+  source: SourceSpecification | SourceFieldsView
+  onChange(source: SourceSpecification): unknown
 } & WithTranslation
 
 class ModalSourcesTypeEditorInternal extends React.Component<ModalSourcesTypeEditorInternalProps> {
-  state = { draft: null as Record<string, any> | null }
+  state = { draft: null as Record<string, unknown> | null }
 
   renderMain() {
     const t = this.props.t
+    const sourceView = this.props.source as SourceFieldsView
     const commonProps = {
-      source: this.props.source,
+      source: sourceView,
       onChange: this.props.onChange,
       t: this.props.t,
       i18n: this.props.i18n,
@@ -394,11 +392,11 @@ class ModalSourcesTypeEditorInternal extends React.Component<ModalSourcesTypeEdi
               fieldSpec={latest.source_raster.tileSize}
               onChange={(tileSize) =>
                 this.props.onChange({
-                  ...this.props.source,
+                  ...sourceView,
                   tileSize: tileSize,
-                })
+                } as SourceSpecification)
               }
-              value={this.props.source.tileSize || latest.source_raster.tileSize.default}
+              value={sourceView.tileSize || latest.source_raster.tileSize.default}
               data-wd-key="modal:sources.add.tile_size"
             />
           </TileURLSourceEditor>
@@ -413,11 +411,11 @@ class ModalSourcesTypeEditorInternal extends React.Component<ModalSourcesTypeEdi
               fieldSpec={latest.source_raster_dem.tileSize}
               onChange={(tileSize) =>
                 this.props.onChange({
-                  ...this.props.source,
+                  ...sourceView,
                   tileSize: tileSize,
-                })
+                } as SourceSpecification)
               }
-              value={this.props.source.tileSize || latest.source_raster_dem.tileSize.default}
+              value={sourceView.tileSize || latest.source_raster_dem.tileSize.default}
               data-wd-key="modal:sources.add.tile_size"
             />
             <FieldSelect
@@ -426,11 +424,11 @@ class ModalSourcesTypeEditorInternal extends React.Component<ModalSourcesTypeEdi
               options={Object.keys(latest.source_raster_dem.encoding.values)}
               onChange={(encoding) =>
                 this.props.onChange({
-                  ...this.props.source,
+                  ...sourceView,
                   encoding: encoding,
-                })
+                } as SourceSpecification)
               }
-              value={this.props.source.encoding || latest.source_raster_dem.encoding.default}
+              value={sourceView.encoding || latest.source_raster_dem.encoding.default}
             />
           </TileURLSourceEditor>
         )
@@ -446,7 +444,10 @@ class ModalSourcesTypeEditorInternal extends React.Component<ModalSourcesTypeEdi
   }
   render() {
     const { source, onChange, t } = this.props
-    const schema = (latest as any)[`source_${source.type.replace(/-/g, "_")}`] ?? {}
+    const specRoot = latest as StyleSpecRoot
+    const sourceTypeKey =
+      typeof source.type === "string" ? `source_${source.type.replace(/-/g, "_")}` : ""
+    const schema = (specRoot[sourceTypeKey] ?? {}) as Record<string, StyleFieldSpec>
     return (
       <div className="flex flex-col gap-3">
         {this.renderMain()}
@@ -484,7 +485,7 @@ class ModalSourcesTypeEditorInternal extends React.Component<ModalSourcesTypeEdi
               </Button>
               <Button
                 onClick={() => {
-                  if (this.state.draft) onChange(this.state.draft)
+                  if (this.state.draft) onChange(this.state.draft as SourceSpecification)
                   this.setState({ draft: null })
                 }}
               >

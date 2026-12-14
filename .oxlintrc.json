@@ -1,0 +1,71 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["import", "oxc", "promise", "typescript", "unicorn"],
+  "jsPlugins": ["@shadcn/lint"],
+  "settings": {
+    "shadcn": {
+      "componentImports": ["/(?:^|\\/)ui\\/components(?:\\/|$)/"],
+      "mergeFunctions": ["cn"],
+      "variantFunctions": ["cva"]
+    }
+  },
+  "ignorePatterns": [
+    "dist/**",
+    "demo-dist/**",
+    "node_modules/**",
+    ".agents/skills/**",
+    ".codex/skills/**",
+    ".omp/skills/**"
+  ],
+  "rules": {
+    "eslint/no-var": "error",
+    "eslint/eqeqeq": "error",
+    "eslint/no-eq-null": "error",
+    "eslint/default-case": "warn",
+    "eslint/no-debugger": "error",
+    "eslint/no-eval": "error",
+    "eslint/no-with": "error",
+    "eslint/no-extend-native": "error",
+    "eslint/no-extra-boolean-cast": "error",
+    "eslint/no-unused-vars": "warn",
+    "eslint/no-useless-catch": "error",
+    "typescript/no-non-null-assertion": "warn",
+    "typescript/no-explicit-any": "warn",
+    "typescript/no-namespace": "error",
+    "typescript/no-empty-object-type": "error",
+    "typescript/no-extra-non-null-assertion": "error",
+    "typescript/no-non-null-asserted-optional-chain": "error",
+    "shadcn/no-restyle": ["warn", { "allow": ["layout"] }],
+    "shadcn/no-raw-colors": "warn",
+    "shadcn/no-arbitrary-values": "warn",
+    "shadcn/no-inline-styles": "warn",
+    "shadcn/no-unknown-classes": ["warn", { "allow": ["mapseek-workbench", "maputnik-code-editor"] }],
+    "shadcn/require-static-classes": "error"
+  },
+  "overrides": [
+    {
+      "files": ["src/workbench/ui/components/**"],
+      "rules": {
+        "shadcn/no-restyle": "off"
+      }
+    },
+    {
+      "files": ["src/DesignEditor.tsx", "src/InputLineChoice.tsx"],
+      "rules": {
+        "shadcn/no-unknown-classes": "off"
+      }
+    },
+    {
+      "files": ["src/**/*.test.*"],
+      "rules": {
+        "import/default": "off",
+        "shadcn/no-restyle": "off",
+        "shadcn/no-raw-colors": "off",
+        "shadcn/no-arbitrary-values": "off",
+        "shadcn/no-inline-styles": "off",
+        "shadcn/no-unknown-classes": "off",
+        "shadcn/require-static-classes": "off"
+      }
+    }
+  ]
+}

@@ -1,10 +1,10 @@
 import type * as ReactTypes from "react"
 import React from "react"
 import { IconMathFunction, IconPlaylistAdd } from "@tabler/icons-react"
-import { isEqual } from "lodash"
+import isEqual from "lodash.isequal"
 import { type ExpressionSpecification, type LegacyFilterSpecification } from "maplibre-gl"
 import { migrate, convertFilter } from "@maplibre/maplibre-gl-style-spec"
-import { maplibreStyleSpec as latest } from "../../index"
+import latest from "../../style-spec"
 
 import { combiningFilterOps } from "../lib/filterops"
 import InputSelect from "./InputSelect"
@@ -18,7 +18,6 @@ import {
   StyleFilterEditorInlineError,
   StyleFilterEditorUnsupported,
 } from "../ui/blocks/style-filter-editor/index"
-import Doc from "./Doc"
 import ExpressionProperty from "./_ExpressionProperty"
 import { type WithTranslation, withTranslation } from "react-i18next"
 import type { MappedLayerErrors, StyleSpecificationWithId } from "../lib/definitions"
@@ -32,7 +31,7 @@ function combiningFilter(
     return filter
   }
 
-  let combiningOp = filter[0]
+  let combiningOp = String(filter[0] ?? "all")
   let filters = filter.slice(1)
 
   if (combiningFilterOps.indexOf(combiningOp) < 0) {
@@ -43,9 +42,15 @@ function combiningFilter(
   return [combiningOp, ...filters] as LegacyFilterSpecification | ExpressionSpecification
 }
 
-function migrateFilter(filter: LegacyFilterSpecification | ExpressionSpecification) {
-  // This "any" can be removed in latest version of maplibre where maplibre re-exported types from style-spec
-  return (migrate(createStyleFromFilter(filter) as any).layers[0] as any).filter
+function migrateFilter(
+  filter: LegacyFilterSpecification | ExpressionSpecification,
+): LegacyFilterSpecification | ExpressionSpecification {
+  const migratedStyle = migrate(
+    createStyleFromFilter(filter) as unknown as Parameters<typeof migrate>[0],
+  )
+  const firstLayer = migratedStyle.layers[0]
+  return ((firstLayer && "filter" in firstLayer ? firstLayer.filter : undefined) ??
+    filter) as LegacyFilterSpecification | ExpressionSpecification
 }
 
 function createStyleFromFilter(
@@ -92,26 +97,20 @@ function hasCombiningFilter(filter: LegacyFilterSpecification | ExpressionSpecif
 
 function hasNestedCombiningFilter(filter: LegacyFilterSpecification | ExpressionSpecification) {
   if (hasCombiningFilter(filter)) {
-    return (
-      filter
-        .slice(1)
-        .map((f) => hasCombiningFilter(f as any))
-        .filter((f) => f == true).length > 0
-    )
+    return filter
+      .slice(1)
+      .some((f) => hasCombiningFilter(f as LegacyFilterSpecification | ExpressionSpecification))
   }
   return false
 }
 
 type FilterEditorInternalProps = {
-  /** Properties of the vector layer and the available fields */
-  properties?: { [key: string]: any }
-  filter?: any[]
+  filter?: LegacyFilterSpecification | ExpressionSpecification | unknown[]
   errors?: MappedLayerErrors
   onChange(value: LegacyFilterSpecification | ExpressionSpecification): void
 } & WithTranslation
 
 type FilterEditorState = {
-  showDoc: boolean
   displaySimpleFilter: boolean
   valueIsSimpleFilter?: boolean
 }
@@ -127,52 +126,43 @@ class FilterEditorInternal extends React.Component<FilterEditorInternalProps, Fi
   constructor(props: FilterEditorInternalProps) {
     super(props)
     this.state = {
-      showDoc: false,
       displaySimpleFilter: checkIfSimpleFilter(combiningFilter(props)),
     }
   }
 
   private getCombiningOptions(t: FilterEditorInternalProps["t"]) {
-    if (this.combiningOptionsT !== t) {
-      this.combiningOptionsT = t
-      this.combiningOptionsCache = [
+    if (this.combiningOptionsT !== t || !this.combiningOptionsCache) {
+      const options: [string, string][] = [
         ["all", t("every filter matches")],
         ["none", t("no filter matches")],
         ["any", t("any filter matches")],
       ]
+      this.combiningOptionsT = t
+      this.combiningOptionsCache = options
+      return options
     }
-    return this.combiningOptionsCache!
+    return this.combiningOptionsCache
   }
 
   // Convert filter to combining filter
-  onFilterPartChanged(filterIdx: number, newPart: any) {
-    const newFilter = combiningFilter(this.props).slice(0) as
-      | LegacyFilterSpecification
-      | ExpressionSpecification
+  onFilterPartChanged(filterIdx: number, newPart: unknown) {
+    const newFilter = [...(combiningFilter(this.props) as unknown[])]
     newFilter[filterIdx] = newPart
-    this.props.onChange(newFilter)
+    this.props.onChange(newFilter as LegacyFilterSpecification | ExpressionSpecification)
   }
 
   deleteFilterItem(filterIdx: number) {
-    const newFilter = combiningFilter(this.props).slice(0) as
-      | LegacyFilterSpecification
-      | ExpressionSpecification
+    const newFilter = [...(combiningFilter(this.props) as unknown[])]
     newFilter.splice(filterIdx + 1, 1)
-    this.props.onChange(newFilter)
+    this.props.onChange(newFilter as LegacyFilterSpecification | ExpressionSpecification)
   }
 
   addFilterItem = () => {
-    const newFilterItem = combiningFilter(this.props).slice(0) as
-      | LegacyFilterSpecification
-      | ExpressionSpecification
-    ;(newFilterItem as any[]).push(["==", "name", ""])
+    const newFilterItem = [
+      ...(combiningFilter(this.props) as unknown[]),
+      ["==", "name", ""],
+    ] as LegacyFilterSpecification | ExpressionSpecification
     this.props.onChange(newFilterItem)
-  }
-
-  onToggleDoc = (val: boolean) => {
-    this.setState({
-      showDoc: val,
-    })
   }
 
   makeFilter = () => {
@@ -232,7 +222,7 @@ class FilterEditorInternal extends React.Component<FilterEditorInternalProps, Fi
         <StyleFilterEditorUnsupported
           action={
             <Button type="button" onClick={this.makeExpression} title={t("Convert to expression")}>
-              <IconMathFunction stroke={1.75} />
+              <IconMathFunction data-icon="inline-start" stroke={1.75} />
               {t("Upgrade to expression")}
             </Button>
           }
@@ -260,14 +250,13 @@ class FilterEditorInternal extends React.Component<FilterEditorInternalProps, Fi
       )
 
       const editorBlocks = filters.map((f, idx) => {
-        const error = errors![`filter[${idx + 1}]`]
+        const error = errors?.[`filter[${idx + 1}]`]
 
         return (
           <div key={`block-${idx}`} className="mt-2">
             <FilterEditorBlock key={idx} onDelete={this.deleteFilterItem.bind(this, idx)}>
               <SingleFilterEditor
-                properties={this.props.properties}
-                filter={f}
+                filter={Array.isArray(f) ? f : [f]}
                 onChange={this.onFilterPartChanged.bind(this, idx + 1)}
               />
             </FilterEditorBlock>
@@ -312,13 +301,10 @@ class FilterEditorInternal extends React.Component<FilterEditorInternalProps, Fi
               variant="outline"
               size="sm"
             >
-              <IconPlaylistAdd stroke={1.75} />
+              <IconPlaylistAdd data-icon="inline-start" stroke={1.75} />
               {t("Add filter")}
             </Button>
           </StyleFilterEditorActions>
-          <div key="doc" style={{ display: this.state.showDoc ? "" : "none" }}>
-            <Doc fieldSpec={fieldSpec} />
-          </div>
         </>
       )
     } else {

@@ -1,15 +1,5 @@
 import type * as React from "react"
 
-export type StyleEditorModalProps = {
-  open: boolean
-  title: React.ReactNode
-  onOpenChange: (open: boolean) => void
-  children: React.ReactNode
-  disablePointerDismissal?: boolean
-  className?: string
-  dataWdKey?: string
-}
-
 export type StyleEditorModalSectionProps = {
   title?: React.ReactNode
   description?: React.ReactNode

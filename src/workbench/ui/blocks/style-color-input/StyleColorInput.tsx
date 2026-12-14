@@ -52,11 +52,12 @@ export function StyleColorInput({
   palette,
   paletteLabel = "Palette",
   emptyColor = false,
+  disabled = false,
   controlSize = "sm",
   renderPicker,
 }: StyleColorInputProps) {
   const swatchSizeClass =
-    controlSize === "lg" ? "h-9 w-9" : controlSize === "default" ? "h-8 w-8" : "h-7 w-7"
+    controlSize === "lg" ? "size-9" : controlSize === "default" ? "size-8" : "size-7"
   const inputSizeClass =
     controlSize === "lg" ? "h-9 px-3" : controlSize === "default" ? "h-8 px-2.5" : "h-7 px-2"
   const reactId = useId()
@@ -64,7 +65,8 @@ export function StyleColorInput({
   const [uncontrolledOpen, setUncontrolledOpen] = useState(false)
   const [textFocused, setTextFocused] = useState(false)
   const isUnset = emptyColor && !value
-  const displayValue = value || defaultValue || "#000000"
+  const swatchValue = value || defaultValue
+  const displayValue = swatchValue || "#000000"
   // 未聚焦时把 rgb()/hsl() 显示为 HEX，便于阅读；编辑时显示原始值，不改写样式中的格式
   const textValue = isUnset ? "" : textFocused ? displayValue : toHexDisplay(displayValue)
   const isControlled = open !== undefined
@@ -73,6 +75,9 @@ export function StyleColorInput({
   const hasInput = mode === "input" || mode === "button-input"
 
   const setOpen = (nextOpen: boolean, details?: StyleColorPopoverOpenChangeDetails) => {
+    if (disabled && nextOpen) {
+      return
+    }
     if (shouldKeepPopoverOpenForColorInput(nextOpen, details, inputRef.current)) {
       details?.cancel?.()
       return
@@ -111,7 +116,7 @@ export function StyleColorInput({
             <ColorPickerFormat />
           </ColorPicker>
           {palette && palette.length > 0 && (
-            <div className="w-64 space-y-1.5 border-t border-border pt-2">
+            <div className="flex w-64 flex-col gap-1.5 border-t border-border pt-2">
               <div className="text-body-sm text-muted-foreground">{paletteLabel}</div>
               <div role="group" aria-label={paletteLabel} className="flex flex-wrap gap-1">
                 {palette.map((color) => (
@@ -122,8 +127,8 @@ export function StyleColorInput({
                     aria-label={color}
                     aria-pressed={value === color}
                     onClick={() => handlePickerChange(undefined, color)}
-                    className="size-4 cursor-pointer border border-border transition-transform hover:scale-110 aria-pressed:outline-2 aria-pressed:outline-offset-1 aria-pressed:outline-primary"
-                    style={{ backgroundColor: color }}
+                    className="bg-(--palette-bg) size-4 cursor-pointer rounded-sm border border-border transition-transform hover:scale-110 aria-pressed:outline-2 aria-pressed:outline-offset-1 aria-pressed:outline-primary"
+                    style={{ "--palette-bg": color } as React.CSSProperties}
                   />
                 ))}
               </div>
@@ -138,19 +143,15 @@ export function StyleColorInput({
       render={
         <button
           type="button"
+          disabled={disabled}
           aria-label={swatchLabel ?? ariaLabel ?? "Open color picker"}
           className={cn(
-            "relative shrink-0 cursor-pointer border border-input bg-background transition-colors hover:border-border-strong",
+            "relative shrink-0 cursor-pointer rounded-md border border-input bg-background transition-colors hover:border-border-strong disabled:cursor-not-allowed disabled:opacity-50",
             swatchSizeClass,
-            isUnset && "overflow-hidden",
+            isUnset ? "bg-swatch-unset overflow-hidden" : swatchValue ? "bg-(--swatch-bg)" : "bg-foreground",
           )}
           style={
-            isUnset
-              ? {
-                  backgroundImage:
-                    "linear-gradient(135deg, transparent 46%, var(--border) 46%, var(--border) 54%, transparent 54%)",
-                }
-              : { backgroundColor: displayValue }
+            !isUnset && swatchValue ? ({ "--swatch-bg": swatchValue } as React.CSSProperties) : undefined
           }
         />
       }
@@ -161,11 +162,12 @@ export function StyleColorInput({
     <input
       id={reactId}
       ref={inputRef}
+      disabled={disabled}
       aria-label={ariaLabel}
       spellCheck="false"
       autoComplete="off"
       className={cn(
-        "w-full bg-input-surface text-body-sm transition-colors outline-none",
+        "w-full rounded-md bg-input-surface text-body-sm transition-colors outline-none disabled:cursor-not-allowed disabled:opacity-50",
         inputSizeClass,
         "border border-input hover:border-border-strong focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/20",
       )}
@@ -176,11 +178,13 @@ export function StyleColorInput({
       title={textValue !== displayValue ? displayValue : undefined}
       onChange={(event) => onTextChange?.(event.target.value)}
       onFocus={() => {
+        if (disabled) return
         setTextFocused(true)
         onTextFocus?.()
         if (openPickerOnInteract) setOpen(true)
       }}
       onClick={() => {
+        if (disabled) return
         if (openPickerOnInteract) setOpen(true)
       }}
       onBlur={() => {
@@ -201,7 +205,7 @@ export function StyleColorInput({
                   type="button"
                   aria-hidden="true"
                   tabIndex={-1}
-                  className="pointer-events-none absolute inset-0 h-full w-full opacity-0"
+                  className="pointer-events-none absolute inset-0 size-full opacity-0"
                 />
               }
             />
@@ -242,9 +246,11 @@ export function StyleColorInput({
   return <div className="flex w-full items-center gap-2">{controls}</div>
 }
 
+const COLOR_FUNCTION_RE = /^\s*(rgba?|hsla?)\(/i
+
 /** rgb()/rgba()/hsl() 转为大写 HEX（含透明度时为 8 位）；其他写法原样返回。 */
 export function toHexDisplay(value: string): string {
-  if (!/^\s*(rgba?|hsla?)\(/i.test(value)) return value
+  if (!COLOR_FUNCTION_RE.test(value)) return value
   try {
     const color = Color(value)
     return (color.alpha() < 1 ? color.hexa() : color.hex()).toUpperCase()

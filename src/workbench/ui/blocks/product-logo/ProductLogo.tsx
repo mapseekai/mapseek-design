@@ -12,8 +12,6 @@ export type ProductLogoProps = {
   className?: string
   imageClassName?: string
   textClassName?: string
-  style?: CSSProperties
-  imageStyle?: CSSProperties
 }
 
 export function ProductLogo({
@@ -27,23 +25,23 @@ export function ProductLogo({
   className,
   imageClassName,
   textClassName,
-  style,
-  imageStyle,
 }: ProductLogoProps) {
   const displayLabel = label ?? alt
+  const resolvedWidth = typeof width === "number" ? `${width}px` : (width ?? "auto")
+  const resolvedHeight = typeof height === "number" ? `${height}px` : (height ?? `${size}px`)
 
   return (
-    <span className={cn("inline-flex items-center gap-2.5", className)} style={style}>
+    <span className={cn("inline-flex items-center gap-2.5", className)}>
       <img
         src={src}
         alt={alt ?? ""}
-        style={{
-          width: width ?? "auto",
-          height: height ?? size,
-          objectFit: "contain",
-          ...imageStyle,
-        }}
-        className={cn("shrink-0", imageClassName)}
+        style={
+          {
+            "--logo-w": resolvedWidth,
+            "--logo-h": resolvedHeight,
+          } as React.CSSProperties
+        }
+        className={cn("h-(--logo-h) w-(--logo-w) shrink-0 object-contain", imageClassName)}
       />
       {showText && displayLabel && (
         <span

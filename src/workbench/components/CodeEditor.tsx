@@ -8,7 +8,6 @@ import { type StyleSpecificationWithId } from "../lib/definitions"
 export type CodeEditorProps = {
   value: StyleSpecification
   onChange: (value: StyleSpecificationWithId) => void
-  onClose: () => void
 } & WithTranslation
 
 const CodeEditorInternal: React.FC<CodeEditorProps> = (props) => {

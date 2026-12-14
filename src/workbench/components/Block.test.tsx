@@ -24,7 +24,7 @@ describe("Block", () => {
       </Block>,
     )
     // Label gets fixed 96px width
-    expect(markup).toContain("w-[96px]")
+    expect(markup).toContain("w-24")
     // No vertical stacking
     expect(markup).not.toContain("flex-col")
   })

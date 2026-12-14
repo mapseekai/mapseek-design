@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, renderHook } from "@testing-library/react"
+import { act, cleanup, renderHook } from "@testing-library/react"
 import type { StyleSpecification } from "maplibre-gl"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { useMapInstance } from "./use-map-instance"
@@ -73,4 +73,24 @@ import mapInstanceSource from "./use-map-instance.ts?raw"
 test("disables native attribution and logo for shared map chrome", () => {
   expect(mapInstanceSource).toContain("attributionControl: false")
   expect(mapInstanceSource).toContain("maplibreLogo: false")
+})
+
+it("notifies the owner on removal and ignores a late load from the removed renderer", () => {
+  const onMapLoaded = vi.fn()
+  const onMapRemoved = vi.fn()
+  const container = document.createElement("div")
+  const view = renderHook(() => useMapInstance({
+    container,
+    mapStyle: { version: 8, sources: {}, layers: [] },
+    onMapLoaded,
+    onMapRemoved,
+  }))
+  const load = map.on.mock.calls.find(([event]) => event === "style.load")?.[1]
+  act(() => load?.())
+  expect(onMapLoaded).toHaveBeenCalledExactlyOnceWith(map)
+  view.unmount()
+  expect(onMapRemoved).toHaveBeenCalledExactlyOnceWith(map)
+  expect(map.remove).toHaveBeenCalledOnce()
+  act(() => load?.())
+  expect(onMapLoaded).toHaveBeenCalledTimes(1)
 })

@@ -1,3 +1,4 @@
+import type { StyleFieldSpec } from "./style-spec-types.js"
 import { describe, expect, it } from "vitest"
 import latest from "./style-spec.js"
 import { validateSpecValue } from "./spec-validation.js"
@@ -12,7 +13,7 @@ import {
 
 const allLayerProperties = Object.entries(latest).flatMap(([group, values]) =>
   /^(layout|paint)_/.test(group)
-    ? Object.entries(values as Record<string, any>).map(([key, spec]) => ({
+    ? Object.entries(values as Record<string, StyleFieldSpec>).map(([key, spec]) => ({
         group,
         fieldType: group.split("_")[0],
         key,

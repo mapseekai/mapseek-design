@@ -8,13 +8,15 @@ function Input({
   className,
   type,
   controlSize = "default",
+  density = "default",
   font = "default",
   adornment,
   ...props
 }: React.ComponentProps<"input"> & {
   controlSize?: "sm" | "default" | "lg"
+  density?: "default" | "compact" | "tight"
   font?: "default" | "mono"
-  adornment?: "start" | "both"
+  adornment?: "start" | "end" | "both"
 }) {
   const accessibility = useFieldAccessibility(props)
   return (
@@ -26,9 +28,11 @@ function Input({
         type === "number" && "tabular-nums",
         controlSize === "sm" && "h-7 px-2",
         controlSize === "lg" && "h-9 px-3",
+        density === "compact" && "px-1.5",
+        density === "tight" && "px-1",
         font === "mono" && "font-mono",
-        adornment && "ps-8",
-        adornment === "both" && "pe-8",
+        (adornment === "start" || adornment === "both") && "ps-8",
+        (adornment === "end" || adornment === "both") && "pe-8",
         className,
       )}
       {...props}

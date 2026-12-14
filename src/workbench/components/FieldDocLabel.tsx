@@ -3,7 +3,13 @@ import { IconInfoCircle } from "@tabler/icons-react"
 import { useTranslation } from "react-i18next"
 import { Label } from "../ui/components/label"
 import { Popover, PopoverTrigger, PopoverContent } from "../ui/components/popover"
-import Doc from "./Doc"
+import { lazyPanel } from "./lazy-panel"
+
+const Doc = lazyPanel(
+  () => import("./Doc"),
+  "Loading documentation…",
+  "Could not open documentation.",
+)
 
 type FieldDocLabelProps = {
   label: ReactNode
@@ -43,7 +49,7 @@ const FieldDocLabel: React.FC<FieldDocLabelProps> = ({ label, fieldSpec }) => {
                   type="button"
                   aria-label={docAriaLabel}
                   data-wd-key={docWdKey}
-                  className="inline-flex h-4 w-4 shrink-0 items-center justify-center text-muted-foreground/55 hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none"
+                  className="inline-flex size-4 shrink-0 items-center justify-center text-muted-foreground/55 hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none"
                 >
                   <IconInfoCircle size={13} stroke={1.75} />
                 </button>
@@ -52,9 +58,9 @@ const FieldDocLabel: React.FC<FieldDocLabelProps> = ({ label, fieldSpec }) => {
             <PopoverContent
               side="right"
               align="start"
-              className="max-h-[70vh] w-80 max-w-[min(24rem,calc(100vw-2rem))] overflow-y-auto"
+              className="max-h-70vh max-w-doc-popover w-80 overflow-y-auto"
             >
-              <Doc fieldSpec={fieldSpec as React.ComponentProps<typeof Doc>["fieldSpec"]} />
+              {fieldSpec && <Doc fieldSpec={fieldSpec} />}
             </PopoverContent>
           </Popover>
         ) : (
@@ -63,7 +69,7 @@ const FieldDocLabel: React.FC<FieldDocLabelProps> = ({ label, fieldSpec }) => {
             aria-label={docAriaLabel}
             data-wd-key={docWdKey}
             onClick={() => setOpen(true)}
-            className="inline-flex h-4 w-4 shrink-0 items-center justify-center text-muted-foreground/55 hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none"
+            className="inline-flex size-4 shrink-0 items-center justify-center text-muted-foreground/55 hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none"
           >
             <IconInfoCircle size={13} stroke={1.75} />
           </button>

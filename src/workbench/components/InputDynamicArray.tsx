@@ -4,7 +4,7 @@ import React, { useCallback } from "react"
 import { useTranslation } from "react-i18next"
 
 import { InputNumber, InputString } from "../ui/blocks/form-inputs/index"
-import InputButton from "./InputButton"
+import { Button } from "../ui/components/button"
 import InputColor from "./InputColor"
 import InputEnum from "./InputEnum"
 import InputUrl from "./InputUrl"
@@ -19,7 +19,7 @@ export type InputDynamicArrayProps = {
     type?: string
     minimum?: number
     maximum?: number
-    values?: any
+    values?: Record<string, unknown> | unknown[]
   }
   "aria-label"?: string
   label: string
@@ -28,15 +28,16 @@ export type InputDynamicArrayProps = {
 const DeleteValueInputButton: React.FC<{ onClick?(): void }> = ({ onClick }) => {
   const { t } = useTranslation()
   return (
-    <InputButton
+    <Button
+      type="button"
       variant="destructive"
-      className="flex items-center justify-center"
+      size="icon-sm"
       onClick={onClick}
       title={t("Remove array item")}
       aria-label={t("Remove array item")}
     >
-      <IconTrash stroke={1.75} className="h-4 w-4" />
-    </InputButton>
+      <IconTrash stroke={1.75} />
+    </Button>
   )
 }
 
@@ -88,19 +89,24 @@ const InputDynamicArray: React.FC<InputDynamicArrayProps> = (props) => {
   )
 
   const inputs = values.map((v, i) => {
+    const ariaLabel = props["aria-label"] || props.label
+    const stringValue = v === undefined ? undefined : String(v)
     let input
-    const commonProps = {
-      value: v as any,
-      onChange: (next: any) => changeValue(i, next),
-      "aria-label": props["aria-label"] || props.label,
-    }
 
     if (props.type === "url") {
-      input = <InputUrl {...commonProps} />
+      input = (
+        <InputUrl
+          value={stringValue ?? ""}
+          onChange={(next) => changeValue(i, next)}
+          aria-label={ariaLabel}
+        />
+      )
     } else if (props.type === "number") {
       input = (
         <InputNumber
-          {...commonProps}
+          value={typeof v === "number" ? v : undefined}
+          onChange={(next) => changeValue(i, next)}
+          aria-label={ariaLabel}
           min={props.fieldSpec?.minimum}
           max={props.fieldSpec?.maximum}
           className="w-24"
@@ -111,11 +117,32 @@ const InputDynamicArray: React.FC<InputDynamicArrayProps> = (props) => {
         ov,
         t(capitalize(ov)),
       ]) as [string, string][]
-      input = <InputEnum options={options} {...commonProps} />
+      input = (
+        <InputEnum
+          options={options}
+          value={stringValue}
+          onChange={(next) => changeValue(i, next)}
+          aria-label={ariaLabel}
+        />
+      )
     } else if (props.type === "color") {
-      input = <InputColor {...commonProps} />
+      input = (
+        <InputColor
+          value={stringValue}
+          onChange={(next) =>
+            changeValue(i, typeof next === "string" || typeof next === "number" ? next : undefined)
+          }
+          aria-label={ariaLabel}
+        />
+      )
     } else {
-      input = <InputString {...commonProps} />
+      input = (
+        <InputString
+          value={stringValue}
+          onChange={(next) => changeValue(i, next)}
+          aria-label={ariaLabel}
+        />
+      )
     }
 
     return (
@@ -131,9 +158,9 @@ const InputDynamicArray: React.FC<InputDynamicArrayProps> = (props) => {
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-col gap-2">{inputs}</div>
-      <InputButton variant="outline" className="w-full justify-center" onClick={addValue}>
+      <Button type="button" variant="outline" size="sm" className="w-full justify-center" onClick={addValue}>
         {t("Add value")}
-      </InputButton>
+      </Button>
     </div>
   )
 }

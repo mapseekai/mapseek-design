@@ -1,7 +1,7 @@
 import React, { type JSX } from "react"
 import { Button } from "../ui/components/button"
-import { Input } from "../ui/components/input"
-import { IconSearch } from "@tabler/icons-react"
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "../ui/components/input-group"
+import { IconPlus, IconSearch, IconX } from "@tabler/icons-react"
 import {
   DndContext,
   PointerSensor,
@@ -14,17 +14,19 @@ import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable"
 
 import LayerListGroup from "./LayerListGroup"
 import LayerListItem from "./LayerListItem"
-import ModalAdd from "./modals/ModalAdd"
 import IconLayer from "./IconLayer"
+
+const ModalAdd = React.lazy(() => import("./modals/ModalAdd"))
 
 import type { LayerSpecification, SourceSpecification } from "maplibre-gl"
 import { layerPrefix } from "../lib/layer"
-import { friendlyGroupName, friendlyLayerName } from "../lib/layer-names"
+import { friendlyGroupName, friendlyLayerName, layerTypeLabelKey } from "../lib/layer-names"
 import { type WithTranslation, withTranslation } from "react-i18next"
 import { type MappedError, type OnMoveLayerCallback } from "../lib/definitions"
 
 type LayerListContainerProps = {
   layers: LayerSpecification[]
+  styleColors?: string[]
   selectedLayerIndex: number
   onLayersChange(layers: LayerSpecification[]): unknown
   onLayerSelect(index: number): void
@@ -39,6 +41,7 @@ type LayerListContainerInternalProps = LayerListContainerProps & WithTranslation
 // List of collapsible layer editors
 const LayerListContainerInternal: React.FC<LayerListContainerInternalProps> = ({
   layers,
+  styleColors,
   selectedLayerIndex,
   onLayersChange,
   onLayerSelect,
@@ -51,11 +54,11 @@ const LayerListContainerInternal: React.FC<LayerListContainerInternalProps> = ({
 }) => {
   const [collapsedGroups, setCollapsedGroups] = React.useState<Record<string, boolean>>({})
   const [areAllGroupsExpanded, setAreAllGroupsExpanded] = React.useState(false)
-  const [filter, setFilter] = React.useState("")
+  const [filter, setFilter] = React.useState<{ text: string; color?: boolean }>({ text: "" })
   const [typeFilter, setTypeFilter] = React.useState<string | null>(null)
   const [modalOpen, setModalOpen] = React.useState({ add: false })
 
-  const selectedItemRef = React.useRef<any>(null)
+  const selectedItemRef = React.useRef<HTMLLIElement | null>(null)
   const scrollContainerRef = React.useRef<HTMLElement | null>(null)
 
   const toggleModal = (modalName: string) => {
@@ -107,34 +110,42 @@ const LayerListContainerInternal: React.FC<LayerListContainerInternalProps> = ({
 
   const toggleLayerGroup = (groupPrefix: string, idx: number) => {
     const lookupKey = [groupPrefix, idx].join("-")
-    setCollapsedGroups((prev) => ({
-      ...prev,
-      [lookupKey]: !isCollapsed(groupPrefix, idx),
-    }))
+    setCollapsedGroups((prev) => {
+      const wasCollapsed = prev[lookupKey] ?? true
+      return {
+        ...prev,
+        [lookupKey]: !wasCollapsed,
+      }
+    })
   }
 
   React.useEffect(() => {
-    const selectedItemNode = selectedItemRef.current
-    if (selectedItemNode && selectedItemNode.node) {
-      const target = selectedItemNode.node
-      const options = {
-        root: scrollContainerRef.current,
-        threshold: 1.0,
-      }
-      const observer = new IntersectionObserver((entries) => {
+    const target = selectedItemRef.current
+    if (!target || typeof IntersectionObserver === "undefined") {
+      return undefined
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
         observer.unobserve(target)
         if (entries.length > 0 && entries[0].intersectionRatio < 1) {
-          target.scrollIntoView()
+          target.scrollIntoView({ block: "nearest" })
         }
-      }, options)
+      },
+      {
+        root: scrollContainerRef.current,
+        threshold: 1.0,
+      },
+    )
 
-      observer.observe(target)
+    observer.observe(target)
+    return () => {
+      observer.disconnect()
     }
   }, [selectedLayerIndex])
 
   const listItems: JSX.Element[] = []
   let globalIdx = 0
-  const needle = filter.trim().toLowerCase()
+  const needle = filter.text.trim().toLowerCase()
 
   const errorLayerIndices = React.useMemo(() => {
     const set = new Set<number>()
@@ -150,14 +161,15 @@ const LayerListContainerInternal: React.FC<LayerListContainerInternalProps> = ({
     const hasError = errorLayerIndices.has(currentIdx)
     return (
       <LayerListItem
-        className={hasError ? "text-destructive" : undefined}
+        hasError={hasError}
         key={layer.key}
         id={layer.key}
         layerId={layer.id}
+        paint={layer.paint}
         layerName={friendlyLayerName(layer)}
         layerIndex={currentIdx}
         layerType={layer.type}
-        visibility={(layer.layout as any)?.visibility}
+        visibility={layer.layout?.visibility}
         isSelected={currentIdx === selectedLayerIndex}
         onLayerSelect={onLayerSelect}
         onLayerDestroy={onLayerDestroy}
@@ -170,15 +182,28 @@ const LayerListContainerInternal: React.FC<LayerListContainerInternalProps> = ({
 
   // While filtering, show a flat list of matching layers (groups are irrelevant).
   const layerTypes = React.useMemo(() => [...new Set(layers.map((layer) => layer.type))], [layers])
-  const activeType = typeFilter && layerTypes.includes(typeFilter as any) ? typeFilter : null
+  const activeType =
+    typeFilter && layerTypes.some((layerType) => layerType === typeFilter) ? typeFilter : null
   const filtering = needle.length > 0 || activeType !== null
   if (filtering) {
     groupedLayers.flat().forEach((layer, index) => {
-      const source = "source-layer" in layer ? String(layer["source-layer"] ?? "") : ""
-      const haystack =
-        `${layer.id} ${friendlyLayerName(layer) ?? ""} ${layer.type} ${source}`.toLowerCase()
-      if (haystack.includes(needle) && (!activeType || layer.type === activeType))
-        listItems.push(renderItem(layer, index))
+      if (activeType && layer.type !== activeType) return
+      const source = "source" in layer ? layer.source : ""
+      const sourceLayer = "source-layer" in layer ? layer["source-layer"] ?? "" : ""
+      const matches = filter.color
+        ? Object.entries(layer.paint ?? {}).some(([key, value]) =>
+            key.endsWith("-color") && typeof value === "string" && value.toLowerCase() === needle,
+          )
+        : [
+            layer.id,
+            friendlyLayerName(layer),
+            layer.type,
+            t(layerTypeLabelKey(layer.type)),
+            source,
+            sourceLayer,
+            friendlyGroupName(sourceLayer),
+          ].some((term) => term?.toLowerCase().includes(needle))
+      if (matches) listItems.push(renderItem(layer, index))
     })
   }
 
@@ -194,9 +219,7 @@ const LayerListContainerInternal: React.FC<LayerListContainerInternalProps> = ({
           key={`group-${groupPrefix}-${firstIdxInGroup}`}
           title={friendlyGroupName(groupPrefix)}
           count={layersGrp.length}
-          isActive={
-            !isCollapsed(groupPrefix, firstIdxInGroup) || firstIdxInGroup === selectedLayerIndex
-          }
+          isActive={!isCollapsed(groupPrefix, firstIdxInGroup)}
           onActiveToggle={() => toggleLayerGroup(groupPrefix, firstIdxInGroup)}
         />,
       )
@@ -219,69 +242,80 @@ const LayerListContainerInternal: React.FC<LayerListContainerInternalProps> = ({
 
   return (
     <section
-      className="h-full overflow-y-auto overflow-x-hidden flex flex-col"
+      className="flex h-full min-h-0 flex-col"
       data-wd-key="layer-list"
       role="complementary"
       aria-label={t("Layers list")}
-      ref={scrollContainerRef}
     >
-      <ModalAdd
-        layers={layers}
-        sources={sources}
-        isOpen={modalOpen.add}
-        onOpenToggle={() => toggleModal("add")}
-        onLayersChange={onLayersChange}
-      />
+      {modalOpen.add && (
+        <React.Suspense fallback={null}>
+          <ModalAdd
+            layers={layers}
+            sources={sources}
+            isOpen={modalOpen.add}
+            onOpenToggle={() => toggleModal("add")}
+            onLayersChange={onLayersChange}
+          />
+        </React.Suspense>
+      )}
       <header
-        className="sticky top-0 z-20 flex h-10 flex-none flex-row items-center justify-between border-b border-border bg-card px-3"
+        className="flex h-10 shrink-0 items-center justify-between bg-card px-3"
         data-wd-key="layer-list.header"
       >
         <span className="text-body-md-strong leading-none text-card-foreground">{t("Layers")}</span>
+        <span className="ml-2 text-body-sm tabular-nums text-muted-foreground">
+          {filtering ? `${listItems.length} / ` : ""}{layers.length}
+        </span>
         <div className="grow" />
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1">
+          {!filtering && groupedLayers.some((group) => group.length > 1) && (
+            <Button
+              type="button"
+              variant="subtle"
+              size="xs"
+              id="skip-target-layer-list"
+              data-wd-key="skip-target-layer-list"
+              onClick={toggleLayers}
+            >
+              {areAllGroupsExpanded ? t("Collapse") : t("Expand")}
+            </Button>
+          )}
           <Button
             type="button"
-            variant="ghost"
-            size="xs"
-            id="skip-target-layer-list"
-            data-wd-key="skip-target-layer-list"
-            onClick={toggleLayers}
-          >
-            {areAllGroupsExpanded ? t("Collapse") : t("Expand")}
-          </Button>
-          <Button
-            type="button"
-            variant="secondary"
+            variant="ghost-primary"
             size="xs"
             onClick={() => toggleModal("add")}
             data-wd-key="layer-list:add-layer"
           >
+            <IconPlus stroke={2} />
             {t("Add Layer")}
           </Button>
         </div>
       </header>
-      <div className="sticky top-10 z-10 border-b border-border bg-card px-3 py-2">
-        <div className="relative">
-          <IconSearch
-            size={14}
-            stroke={1.75}
-            aria-hidden
-            className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-muted-foreground"
-          />
-          <Input
-            controlSize="sm"
-            value={filter}
-            onChange={(event) => setFilter(event.target.value)}
+      <div className="shrink-0 border-b border-border bg-card px-3 pb-2">
+        <InputGroup controlSize="sm">
+          <InputGroupAddon>
+            <IconSearch size={14} stroke={1.75} aria-hidden />
+          </InputGroupAddon>
+          <InputGroupInput
+            value={filter.text}
+            onChange={(event) => setFilter({ text: event.target.value })}
             placeholder={t("Search layers")}
             aria-label={t("Search layers")}
-            adornment="start"
           />
-        </div>
+          {filter.text && (
+            <InputGroupAddon align="inline-end">
+              <InputGroupButton size="icon-xs" aria-label={t("Clear search")} onClick={() => setFilter({ text: "" })}>
+                <IconX />
+              </InputGroupButton>
+            </InputGroupAddon>
+          )}
+        </InputGroup>
         {layerTypes.length > 1 && (
           <div
             role="group"
             aria-label={t("Filter by layer type")}
-            className="mt-2 flex flex-wrap items-center gap-1"
+            className="mt-2 flex flex-wrap items-center gap-0.5 xl:gap-1"
           >
             <Button
               type="button"
@@ -299,8 +333,8 @@ const LayerListContainerInternal: React.FC<LayerListContainerInternalProps> = ({
                 size="icon-xs"
                 variant={activeType === type ? "secondary" : "ghost"}
                 aria-pressed={activeType === type}
-                aria-label={type}
-                title={type}
+                aria-label={t(layerTypeLabelKey(type))}
+                title={t(layerTypeLabelKey(type))}
                 onClick={() => setTypeFilter(activeType === type ? null : type)}
               >
                 <IconLayer type={type} />
@@ -309,14 +343,57 @@ const LayerListContainerInternal: React.FC<LayerListContainerInternalProps> = ({
           </div>
         )}
       </div>
-      <div role="navigation" aria-label={t("Layers list")} className="flex min-h-0 flex-1 flex-col">
-        <ul className="m-0 space-y-px overflow-x-hidden p-0 pt-2 pb-6">{listItems}</ul>
+      <nav aria-label={t("Layers list")} ref={scrollContainerRef} className="min-h-0 flex-1 overflow-y-auto">
+        <ul className="m-0 flex flex-col gap-px p-0 pt-2 pb-6">{listItems}</ul>
         {filtering && listItems.length === 0 && (
-          <p className="p-6 text-center text-body-sm text-muted-foreground">
-            {t("No layers match the current filter")}
-          </p>
+          <div className="flex flex-col items-center gap-2 p-4 text-center">
+            <p>{t("No layers match the current filter")}</p>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                setFilter({ text: "" })
+                setTypeFilter(null)
+              }}
+            >
+              {t("Clear filters")}
+            </Button>
+          </div>
         )}
-      </div>
+      </nav>
+      {styleColors && styleColors.length > 0 && (
+        <div className="shrink-0 border-t border-border px-3 py-3" role="group" aria-label={t("Filter layers by color")}>
+          <div className="mb-2 flex items-center gap-2 text-body-sm font-medium text-muted-foreground">
+            {t("Filter layers by color")}
+          </div>
+          <div className="grid grid-cols-8 gap-1">
+            {styleColors.map((color) => {
+              const selected = filter.color === true && needle === color.toLowerCase()
+              return (
+                <button
+                  key={color}
+                  type="button"
+                  className="grid h-6 min-w-0 cursor-pointer place-items-center rounded-sm outline-ring hover:bg-muted focus-visible:outline-2"
+                  title={t("Layers using {{color}}", { color })}
+                  aria-label={t("Layers using {{color}}", { color })}
+                  aria-pressed={selected}
+                  onClick={() => {
+                    setTypeFilter(null)
+                    setFilter(selected ? { text: "" } : { text: color, color: true })
+                  }}
+                >
+                  <span
+                    className={selected
+                      ? "size-4 rounded-sm border border-foreground/15 bg-(--swatch-color) ring-1 ring-ring ring-offset-1 ring-offset-card"
+                      : "size-4 rounded-sm border border-foreground/15 bg-(--swatch-color)"}
+                    style={{ "--swatch-color": color } as React.CSSProperties}
+                  />
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      )}
     </section>
   )
 }

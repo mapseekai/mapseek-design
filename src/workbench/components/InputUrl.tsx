@@ -63,29 +63,31 @@ export type FieldUrlProps = InputUrlProps
 
 const InputUrl: FC<InputUrlProps> = (props) => {
   const { t } = useTranslation()
-  const [error, setError] = useState<UrlValidationError | undefined>(() => validateUrl(props.value))
+  const { onInput, onChange, value: propsValue } = props
+  const [draft, setDraft] = useState<{ baseValue: string; text: string } | null>(null)
+  const currentValue = draft && draft.baseValue === propsValue ? draft.text : propsValue
+  const error = validateUrl(currentValue)
 
   const handleInput = useCallback(
     (url: string | undefined) => {
-      const resolvedUrl = url || ""
-      const validationError = validateUrl(resolvedUrl)
-      setError(validationError)
-      props.onInput?.(resolvedUrl)
+      const resolvedUrl = url ?? ""
+      setDraft({ baseValue: propsValue, text: resolvedUrl })
+      onInput?.(resolvedUrl)
     },
-    [props],
+    [onInput, propsValue],
   )
 
   const handleChange = useCallback(
     (url: string | undefined) => {
-      const resolvedUrl = url || ""
-      setError(validateUrl(resolvedUrl))
-      props.onChange(resolvedUrl || undefined)
+      const resolvedUrl = url ?? ""
+      setDraft(null)
+      onChange(resolvedUrl || undefined)
     },
-    [props],
+    [onChange],
   )
 
   return (
-    <div className="space-y-1">
+    <div className="flex flex-col gap-1">
       <InputString
         {...props}
         onInput={handleInput}

@@ -1,11 +1,2 @@
-export {
-  StyleFunctionActions,
-  StyleFunctionIconButton,
-  StyleFunctionPanel,
-  StyleFunctionStopsTable,
-} from "./StyleFunctionEditor"
-export type {
-  StyleFunctionPanelProps,
-  StyleFunctionStopsTableColumn,
-  StyleFunctionStopsTableProps,
-} from "./types"
+export { StyleFunctionIconButton, StyleFunctionStopsTable } from "./StyleFunctionEditor"
+export type { StyleFunctionStopsTableColumn, StyleFunctionStopsTableProps } from "./types"

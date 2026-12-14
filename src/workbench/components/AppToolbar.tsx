@@ -4,18 +4,21 @@ import {
   IconCircleCheck,
   IconCircleX,
   IconClick,
-  IconCloudUpload,
+  IconDownload,
+  IconFolderOpen,
+  IconLayoutSidebar,
+  IconMaximize,
   IconDeviceFloppy,
   IconPointFilled,
   IconRefresh,
 } from "@tabler/icons-react"
 import { ProductLogo } from "../ui/blocks/product-logo/index"
-import { Badge } from "../ui/components/badge"
+import { useEditorUiStore } from "../lib/store/editor-ui-store"
+import { cn } from "../ui/lib/utils"
 import { Button } from "../ui/components/button"
 import { Input } from "../ui/components/input"
-import { Tooltip } from "../ui/components/tooltip"
+import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/components/tooltip"
 import type { FC, ReactNode } from "react"
-//@ts-ignore
 import { type WithTranslation, withTranslation } from "react-i18next"
 import { type StyleSpecificationWithId } from "../lib/definitions"
 
@@ -78,6 +81,8 @@ export const AppToolbarInternal: FC<AppToolbarInternalProps> = ({
     }
   }
 
+  const panelsVisible = useEditorUiStore((state) => state.panelsVisible)
+  const previewLabel = t(panelsVisible ? "Show map" : "Show panels")
   const currentName = mapStyle.name ?? ""
   const statusLabel =
     saveStatus === "saving"
@@ -89,84 +94,104 @@ export const AppToolbarInternal: FC<AppToolbarInternalProps> = ({
           : t("Unsaved")
 
   return (
-    <nav className="fixed top-0 left-0 z-30 h-12 w-full border-b border-border bg-background text-foreground">
-      <div className="flex h-full items-center justify-between gap-1 px-2 sm:gap-2 sm:px-4">
+    <nav className="fixed top-0 left-0 z-30 h-12 w-full border-b border-border bg-card text-foreground">
+      <div className="flex h-full items-center justify-between gap-1 px-1.5 sm:gap-3 sm:px-3">
         <div className="flex min-w-0 flex-1 items-center gap-1 sm:gap-2">
-          <Button size="sm" variant="outline" onClick={() => onToggleModal?.("open")}>
-            {t("Open Style")}
-          </Button>
-          <div className="hidden xl:block">
-            <ProductLogo src={logoUrl} alt="" label="Mapseek Design" size={28} />
+          <div className="hidden shrink-0 items-center gap-3 md:flex">
+            <ProductLogo src={logoUrl} alt="" label="Mapseek Design" textClassName="hidden lg:block" size={26} />
+            <div className="h-5 w-px bg-border" />
           </div>
-          <div className="hidden h-5 w-px bg-border xl:block" />
+          <Button
+            size="sm-compact"
+            variant="subtle"
+            aria-label={t("Open Style")}
+            title={t("Open Style")}
+            onClick={() => onToggleModal?.("open")}
+          >
+            <IconFolderOpen className="size-4" stroke={1.75} />
+            <span className="hidden xl:inline">{t("Open Style")}</span>
+          </Button>
           <Input
             controlSize="sm"
-            className="min-w-0 max-w-48 flex-1"
+            className="hidden min-w-0 max-w-36 flex-1 xs:block"
             value={currentName}
             onChange={(event) => onStyleNameChange?.(event.target.value)}
             placeholder={t("Style Name")}
             aria-label={t("Style Name")}
           />
-          <div className="ml-2 hidden items-center gap-2 lg:flex text-body-sm text-muted-foreground">
-            {saveStatus === "saving" ? (
-              <Badge variant="secondary">
-                <IconRefresh size={11} stroke={1.75} className="animate-spin" />
-                {statusLabel}
-              </Badge>
-            ) : saveStatus === "success" ? (
-              <Badge variant="default">
-                <IconCircleCheck size={11} stroke={1.75} />
-                {statusLabel}
-              </Badge>
-            ) : saveStatus === "error" ? (
-              <Badge variant="destructive">
-                <IconCircleX size={11} stroke={1.75} />
-                {statusLabel}
-              </Badge>
-            ) : (
-              <Badge variant="secondary">
-                <IconPointFilled size={11} />
-                {statusLabel}
-              </Badge>
+          <span
+            role="status"
+            className={cn(
+              "hidden shrink-0 items-center gap-1 text-body-sm whitespace-nowrap text-muted-foreground lg:flex",
+              saveStatus === "error" && "text-destructive",
             )}
-            {saveTime && <span className="tabular-nums">{saveTime}</span>}
-          </div>
+          >
+            {saveStatus === "saving" ? (
+              <IconRefresh size={14} stroke={1.75} className="animate-spin" />
+            ) : saveStatus === "success" ? (
+              <IconCircleCheck size={14} stroke={1.75} className="text-primary" />
+            ) : saveStatus === "error" ? (
+              <IconCircleX size={14} stroke={1.75} />
+            ) : (
+              <IconPointFilled size={11} className="text-warning" />
+            )}
+            {statusLabel}
+            {saveTime && <span className="hidden tabular-nums xl:inline">{saveTime}</span>}
+          </span>
         </div>
-
         {children}
-        <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+        <div className="flex shrink-0 items-center gap-0.5 sm:gap-1.5">
+          <Button
+            size="sm-compact"
+            variant="ghost"
+            aria-label={previewLabel}
+            title={previewLabel}
+            aria-pressed={!panelsVisible}
+            onClick={() => useEditorUiStore.getState().setPanelsVisible(!panelsVisible)}
+          >
+            {panelsVisible ? <IconMaximize stroke={1.75} /> : <IconLayoutSidebar stroke={1.75} />}
+            <span className="hidden xl:inline">{previewLabel}</span>
+          </Button>
+          <div className="mx-1 hidden h-4 w-px bg-border sm:block" />
           {renderer === "mlgljs" && setMapState && (
-            <Tooltip content={t("Inspect features")} side="bottom" asChild>
-              <Button
-                size="sm"
-                variant={inspectModeEnabled ? "secondary" : "outline"}
-                aria-label={t("Inspect features")}
-                aria-pressed={inspectModeEnabled}
-                onClick={() => setMapState(inspectModeEnabled ? "map" : "inspect")}
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    size="sm"
+                    variant={inspectModeEnabled ? "secondary" : "outline"}
+                    aria-label={t("Inspect features")}
+                    aria-pressed={inspectModeEnabled}
+                    onClick={() => setMapState(inspectModeEnabled ? "map" : "inspect")}
+                  />
+                }
               >
-                <IconClick size={14} stroke={1.75} />
-                <span className="hidden sm:inline">{t("Inspect features")}</span>
-              </Button>
+                <IconClick data-icon="inline-start" stroke={1.75} />
+                <span className="hidden md:inline">{t("Inspect features")}</span>
+              </TooltipTrigger>
+              <TooltipContent side="bottom">{t("Inspect features")}</TooltipContent>
             </Tooltip>
           )}
           <Button
             size="sm"
             aria-label={t("Save")}
+            title={t("Save")}
             onClick={handleSave}
             disabled={saveStatus === "saving" || saveDisabled}
           >
             <IconDeviceFloppy data-icon="inline-start" size={14} stroke={1.75} />
-            <span className="hidden sm:inline">{t("Save")}</span>
+            <span className="hidden md:inline">{t("Save")}</span>
           </Button>
           <Button
             size="sm"
             variant="outline"
             aria-label={t("Export")}
+            title={t("Export")}
             onClick={onExport}
             disabled={!onExport}
           >
-            <IconCloudUpload data-icon="inline-start" size={14} stroke={1.75} />
-            <span className="hidden sm:inline">{t("Export")}</span>
+            <IconDownload data-icon="inline-start" size={14} stroke={1.75} />
+            <span className="hidden md:inline">{t("Export")}</span>
           </Button>
         </div>
       </div>

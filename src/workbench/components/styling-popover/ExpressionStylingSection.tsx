@@ -2,14 +2,15 @@ import React, { useMemo } from "react"
 import { IconWand } from "@tabler/icons-react"
 import { useTranslation } from "react-i18next"
 import { Button } from "../../ui/components/button"
-import { parsePropertyStyle, type StyleModeId } from "../../../index"
+import { parsePropertyStyle, type StyleModeId } from "../../../style-property-mode"
+import type { StyleFieldSpec } from "../../../style-spec-types"
 import FieldJson from "../FieldJson"
 import { StructuredExpressionEditor } from "../StructuredValueEditor"
 
 type ExpressionStylingSectionProps = {
   fieldName: string
   fieldType: string
-  fieldSpec: any
+  fieldSpec: StyleFieldSpec | undefined
   value: unknown
   onChange(next: unknown): void
   onSwitchVisualMode?(mode: StyleModeId): void
@@ -43,10 +44,11 @@ export const ExpressionStylingSection: React.FC<ExpressionStylingSectionProps> =
     (outputType === "resolvedImage" &&
       Array.isArray(value) &&
       (value[0] === "image" ||
-        (value[0] === "coalesce" && value.slice(1).every((item: any) => item?.[0] === "image"))))
+        (value[0] === "coalesce" &&
+          value.slice(1).every((item) => Array.isArray(item) && item[0] === "image"))))
 
   return (
-    <div className="space-y-3">
+    <div className="flex flex-col gap-3">
       {detectedVisualMode && onSwitchVisualMode && (
         <div className="flex items-center justify-between gap-2 border border-border bg-muted/30 px-2.5 py-1.5">
           <span className="text-body-sm text-muted-foreground">
@@ -58,7 +60,7 @@ export const ExpressionStylingSection: React.FC<ExpressionStylingSectionProps> =
             variant="outline"
             onClick={() => onSwitchVisualMode(detectedVisualMode)}
           >
-            <IconWand size={13} stroke={1.75} />
+            <IconWand data-icon="inline-start" stroke={1.75} />
             {t("Edit visually")}
           </Button>
         </div>

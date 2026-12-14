@@ -2,7 +2,7 @@ import type * as ReactTypes from "react"
 import React from "react"
 import { withTranslation, type WithTranslation } from "react-i18next"
 import { IconTrash, IconPlaylistAdd } from "@tabler/icons-react"
-import { maplibreStyleSpec as latest } from "../../index"
+import latest from "../../style-spec"
 
 import InputJson from "./InputJson"
 import { useEditorUiStore } from "../lib/store/editor-ui-store"
@@ -22,11 +22,12 @@ import Doc from "./Doc"
 type GlobalStatePanelProps = {
   mapStyle: StyleSpecificationWithId
   onStyleChanged(style: StyleSpecificationWithId): void
+  embedded?: boolean
 } & WithTranslation
 
 type GlobalStateVariable = {
   key: string
-  value: any
+  value: unknown
   schema?: SchemaSpecification
 }
 
@@ -129,40 +130,50 @@ const GlobalStatePanelInternal: React.FC<GlobalStatePanelProps> = (props) => {
     </TableRow>
   ))
 
+  const body = (
+    <>
+      {variables.length === 0 && (
+        <StyleEditorPanelSection>
+          <p>
+            {props.t(
+              "No global state variables defined. Add variables to create reusable values in your style.",
+            )}
+          </p>
+          <div key="doc">
+            <Doc fieldSpec={latest.$root.state} />
+          </div>
+        </StyleEditorPanelSection>
+      )}
+      {variables.length > 0 && (
+        <Table>
+          <TableBody>{variableFields}</TableBody>
+        </Table>
+      )}
+      <StyleEditorPanelSection>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          onClick={onAddVariable}
+          data-wd-key="global-state-add-variable"
+        >
+          <IconPlaylistAdd data-icon="inline-start" stroke={1.75} />
+          {props.t("Add Variable")}
+        </Button>
+      </StyleEditorPanelSection>
+    </>
+  )
+
+  if (props.embedded) {
+    return (
+      <StyleEditorPanelSection title={props.t("Global State")}>{body}</StyleEditorPanelSection>
+    )
+  }
+
   return (
     <StyleEditorPanelRoot>
       <StyleEditorPanelHeader title={props.t("Global State")} />
-      <StyleEditorPanelContent>
-        {variables.length === 0 && (
-          <StyleEditorPanelSection>
-            <p>
-              {props.t(
-                "No global state variables defined. Add variables to create reusable values in your style.",
-              )}
-            </p>
-            <div key="doc">
-              <Doc fieldSpec={latest.$root.state} />
-            </div>
-          </StyleEditorPanelSection>
-        )}
-        {variables.length > 0 && (
-          <Table>
-            <TableBody>{variableFields}</TableBody>
-          </Table>
-        )}
-        <StyleEditorPanelSection>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={onAddVariable}
-            data-wd-key="global-state-add-variable"
-          >
-            <IconPlaylistAdd stroke={1.75} />
-            {props.t("Add Variable")}
-          </Button>
-        </StyleEditorPanelSection>
-      </StyleEditorPanelContent>
+      <StyleEditorPanelContent>{body}</StyleEditorPanelContent>
     </StyleEditorPanelRoot>
   )
 }

@@ -1,5 +1,5 @@
 import React, { useId } from "react"
-import { maplibreStyleSpec as latest } from "../../index"
+import latest from "../../style-spec"
 import { useTranslation } from "react-i18next"
 import { Input } from "../ui/components/input"
 import Block from "./Block"
@@ -7,7 +7,7 @@ import Block from "./Block"
 type FieldSourceLayerProps = {
   value?: string
   onChange?(...args: unknown[]): void
-  sourceLayerIds?: any[]
+  sourceLayerIds?: string[]
   wideMode?: boolean
   error?: { message: string }
 }

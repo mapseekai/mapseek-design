@@ -157,7 +157,8 @@ export const MAP_STYLE_CONTROLS = Object.fromEntries(
       type,
       properties.map((property) => {
         const section = Object.hasOwn(paint, property) ? "paint" : "layout"
-        const spec = (section === "paint" ? paint : layout)[property]!
+        const spec = (section === "paint" ? paint : layout)[property]
+        if (!spec) throw new Error(`Missing style spec for ${type}.${property}`)
         return {
           property,
           label: property,
@@ -329,16 +330,18 @@ export function buildMapStyleEditPatch(
     getMapStyleControls(layer.type).map((control) => [control.property, control]),
   )
   const patch: MapStyleEditPatch = { paint: {}, layout: {} }
-  const predicate =
-    input.scope === "feature"
-      ? ["==", ["id"], input.target.featureId]
-      : input.scope === "similar"
-        ? [
-            "all",
-            ["has", input.match!.property],
-            ["==", ["get", input.match!.property], input.match!.value],
-          ]
-        : null
+  const predicate = (() => {
+    if (input.scope === "feature") return ["==", ["id"], input.target.featureId]
+    if (input.scope === "similar") {
+      if (!input.match) throw new TypeError("Similar scope requires a match criterion.")
+      return [
+        "all",
+        ["has", input.match.property],
+        ["==", ["get", input.match.property], input.match.value],
+      ]
+    }
+    return null
+  })()
   for (const [property, next] of Object.entries(input.changes) as Array<
     [MapStyleEditProperty, MapStyleEditChangeValue]
   >) {
@@ -349,24 +352,23 @@ export function buildMapStyleEditPatch(
       throw new TypeError(`The ${property} property requires layer scope.`)
     const bucket = patch[control.section]
     let current = layer[control.section]?.[property] ?? mapStyleControlFallback(layer, control)
-    if (predicate && isFunction(current)) {
-      const specification = v8[`${control.section}_${layer.type}` as keyof typeof v8] as Record<
-        string,
-        StylePropertySpecification
-      >
-      current = convertFunction(current, specification[property]!)
+    const propertySpec = predicate
+      ? (
+          v8[`${control.section}_${layer.type}` as keyof typeof v8] as Record<
+            string,
+            StylePropertySpecification
+          >
+        )[property]
+      : undefined
+    if (predicate && !propertySpec) {
+      throw new TypeError(`Missing style spec for ${layer.type}.${property}`)
+    }
+    if (propertySpec && isFunction(current)) {
+      current = convertFunction(current, propertySpec)
     }
     bucket[property] = predicate ? scopeValue(predicate, next, current) : next
-    if (predicate) {
-      const specification = v8[`${control.section}_${layer.type}` as keyof typeof v8] as Record<
-        string,
-        StylePropertySpecification
-      >
-      const compiled = createPropertyExpression(
-        bucket[property],
-        property,
-        specification[property]!,
-      )
+    if (propertySpec) {
+      const compiled = createPropertyExpression(bucket[property], property, propertySpec)
       if (compiled.result === "error")
         throw new TypeError(`The ${property} expression cannot be applied to this scope.`)
     }

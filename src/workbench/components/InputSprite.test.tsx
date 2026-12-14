@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import type { ComponentType, ReactNode } from "react"
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { downloadSpriteMetadata } from "../lib/metadata"
@@ -18,14 +19,30 @@ vi.mock("react-i18next", () => ({
       dir: () => "ltr",
     },
   }),
-  Trans: ({ children }: any) => children,
-  withTranslation: () => (C: any) => (props: any) => <C {...props} t={(key: string) => key} />,
+  Trans: ({ children }: { children?: ReactNode }) => children,
+  withTranslation:
+    () =>
+    <P extends object>(C: ComponentType<P & { t: (key: string) => string }>) =>
+    (props: P) => <C {...props} t={(key: string) => key} />,
 }))
 describe("spec-alignment", () => {
   afterEach(() => {
     cleanup()
     useEditorUiStore.setState(useEditorUiStore.getInitialState(), true)
   })
+  it("opens icon management from an empty picker without changing the current layer", async () => {
+    const onChange = vi.fn()
+    useEditorUiStore.getState().setSelectedLayer(4, "stations")
+    render(<InputSprite names={[]} onChange={onChange} />)
+    fireEvent.click(screen.getByRole("button", { name: "Choose sprite icon" }))
+    fireEvent.click(await screen.findByRole("button", { name: "Manage icons" }))
+    expect(useEditorUiStore.getState()).toMatchObject({
+      activeSideView: "icons",
+      selectedLayerIndex: 4,
+    })
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
   it("loads sprite atlas previews and selects the namespaced icon", async () => {
     const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async (url) =>
       String(url).includes(".json")

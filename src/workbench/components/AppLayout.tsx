@@ -1,4 +1,3 @@
-import { Button } from "../ui/components/button"
 import { useEditorUiStore } from "../lib/store/editor-ui-store"
 import React from "react"
 import { useTranslation } from "react-i18next"
@@ -8,6 +7,7 @@ type AppLayoutInternalProps = {
   toolbar: React.ReactElement
   iconRail?: React.ReactElement
   layerList: React.ReactElement
+  listWidth?: "default" | "wide" | "extra-wide"
   listClassName?: string
   layerEditor?: React.ReactElement
   codeEditor?: React.ReactElement
@@ -20,6 +20,7 @@ const AppLayout: React.FC<AppLayoutInternalProps> = ({
   toolbar,
   iconRail,
   layerList,
+  listWidth = "default",
   listClassName = "",
   layerEditor,
   codeEditor,
@@ -27,74 +28,45 @@ const AppLayout: React.FC<AppLayoutInternalProps> = ({
   modals,
   assistant,
 }) => {
-  const { t, i18n } = useTranslation()
-  const { panelsVisible, setPanelsVisible } = useEditorUiStore()
-  const [narrowNoticeDismissed, setNarrowNoticeDismissed] = React.useState(false)
-  document.body.dir = i18n.dir()
+  const { i18n } = useTranslation()
+  const panelsVisible = useEditorUiStore((state) => state.panelsVisible)
+  const showingLayers = useEditorUiStore((state) => state.activeSideView === "layers")
+  const dir = i18n.dir()
+  React.useEffect(() => {
+    document.body.dir = dir
+  }, [dir])
   return (
-    <div className="font-sans text-body-md text-foreground">
+    <div className="mapseek-workbench font-sans text-body-md text-foreground">
       {toolbar}
-      <div className="fixed inset-x-0 top-12 bottom-0 z-10 flex overflow-hidden bg-background">
-        {iconRail}
-        <div
-          className={cn(
-            "absolute inset-y-0 left-16 z-20 flex max-w-[calc(100vw-4rem)] bg-card xl:static xl:max-w-none",
-            !panelsVisible && "hidden xl:flex",
-          )}
-        >
-          <div className="flex min-h-0">
-            {codeEditor ? (
-              <div className="flex w-[min(640px,calc(100vw-4rem))] flex-col border-r border-border">
-                {codeEditor}
-              </div>
-            ) : (
-              <>
-                <div
-                  className={cn(
-                    "flex min-h-0 w-[240px] shrink-0 flex-col border-r border-border",
-                    layerEditor && "hidden xl:flex xl:w-[208px]",
-                    listClassName === "maputnik-layout-list--wide" &&
-                      "w-[min(360px,calc(100vw-4rem))]",
-                    listClassName === "maputnik-layout-list--extra-wide" &&
-                      "w-[min(640px,calc(100vw-4rem))]",
-                    listClassName,
-                  )}
-                >
-                  {layerList}
-                </div>
-                {layerEditor && (
-                  <div className="relative flex w-[min(304px,calc(100vw-4rem))] shrink-0 flex-col border-r border-border">
-                    {layerEditor}
-                  </div>
-                )}
-              </>
+      <div className="fixed inset-x-0 top-12 bottom-0 z-10 flex flex-col overflow-hidden bg-background sm:flex-row">
+        <div className={panelsVisible ? "flex h-3/5 min-h-72 border-t border-border sm:contents" : "hidden"}>
+          {iconRail}
+          <div
+            className={cn(
+              "flex min-h-0 min-w-0 flex-1 flex-col border-e border-border bg-card sm:flex-none",
+              listWidth === "default" && "sm:w-60",
+              listWidth === "wide" && "sm:w-panel-wide",
+              (codeEditor || listWidth === "extra-wide") && "sm:w-panel-code sm:max-w-1/2",
+              layerEditor && showingLayers && !codeEditor && "hidden lg:flex lg:w-52 xl:w-56",
+              listClassName,
             )}
-          </div>
-        </div>
-        {map}
-        <div className="absolute right-3 top-3 z-30 xl:hidden">
-          <Button
-            size="sm"
-            variant="outline"
-            aria-expanded={panelsVisible}
-            onClick={() => setPanelsVisible(!panelsVisible)}
           >
-            {t(panelsVisible ? "Show map" : "Show panels")}
-          </Button>
+            {codeEditor ?? layerList}
+          </div>
+          {layerEditor && !codeEditor && (
+            <div
+              className={cn(
+                "flex min-h-0 min-w-0 flex-1 flex-col border-border bg-card sm:w-panel-editor sm:flex-none sm:border-e",
+                !showingLayers && "hidden lg:flex",
+              )}
+            >
+              {layerEditor}
+            </div>
+          )}
         </div>
+        <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden max-sm:order-first">{map}</div>
       </div>
-      {!narrowNoticeDismissed && (
-        <div
-          role="status"
-          className="fixed inset-x-3 bottom-3 z-40 flex items-center gap-2 rounded-md border border-border bg-card px-3 py-2 font-sans text-body-sm shadow-map-float md:hidden"
-        >
-          <span className="min-w-0 flex-1">{t("Best edited on a larger screen")}</span>
-          <Button size="sm" variant="ghost" onClick={() => setNarrowNoticeDismissed(true)}>
-            {t("Dismiss")}
-          </Button>
-        </div>
-      )}
-      {assistant}
+      <div hidden={!panelsVisible}>{assistant}</div>
       {modals}
     </div>
   )

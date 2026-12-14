@@ -36,14 +36,14 @@ export const InputEnum: React.FC<InputEnumProps> = ({
   placeholder,
   controlSize = "sm",
 }) => {
-  const currentValue = value || defaultValue
+  const currentValue = value || defaultValue || ""
 
   if (options.length <= 3 && optionsLabelLength(options) <= 20) {
     return (
       <InputMultiInput
         name={name}
         options={options}
-        value={currentValue!}
+        value={currentValue}
         onChange={onChange}
         aria-label={ariaLabel || label}
         controlSize={controlSize}
@@ -53,7 +53,7 @@ export const InputEnum: React.FC<InputEnumProps> = ({
     return (
       <InputSelect
         options={options}
-        value={currentValue!}
+        value={currentValue}
         onChange={onChange}
         aria-label={ariaLabel || label}
         placeholder={placeholder}

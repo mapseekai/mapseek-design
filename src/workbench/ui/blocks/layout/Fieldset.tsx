@@ -30,7 +30,7 @@ export const Fieldset: React.FC<FieldsetProps> = (props) => {
       <div ref={rootRef} className="w-full" data-invalid={props.error ? true : undefined}>
         <div
           className={cn(
-            "space-y-2 border-t border-border/60 pt-3 first:border-t-0 first:pt-0",
+            "flex flex-col gap-2 border-t border-border/60 pt-3 first:border-t-0 first:pt-0",
             { "text-destructive": props.error },
             props.className,
           )}
@@ -47,7 +47,7 @@ export const Fieldset: React.FC<FieldsetProps> = (props) => {
             {props.action && <div className="shrink-0">{props.action}</div>}
           </div>
 
-          <div className="space-y-2">{props.children}</div>
+          <div className="flex flex-col gap-2">{props.children}</div>
         </div>
         {props.error && (
           <p id={errorId} role="alert" className="text-body-sm text-destructive">

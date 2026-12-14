@@ -142,18 +142,18 @@ export function MapCoordinateStatus({
     <div
       data-slot="map-coordinate-status"
       className={cn(
-        "flex h-7 items-stretch border border-border bg-card font-mono text-body-sm-medium text-foreground",
+        "flex h-7 items-stretch rounded-lg border border-border/80 bg-card/95 font-mono text-body-xs text-foreground shadow-xs",
         className,
       )}
     >
-      <div className="flex items-center px-1.5">
+      <div className="flex items-center px-0.5">
         <Popover open={open} onOpenChange={setOpen}>
           <PopoverTrigger
             render={
-              <Button variant="ghost" aria-label={labels.switchCrs} className={"h-5"}>
+              <Button variant="ghost" aria-label={labels.switchCrs} size="xs">
                 <CrsIcon size={11} stroke={1.75} className="shrink-0" />
                 {crs}
-                <IconChevronDown size={10} className="opacity-70" />
+                <IconChevronDown size={10} data-icon="inline-end" className="opacity-70" />
               </Button>
             }
           />
@@ -171,9 +171,12 @@ export function MapCoordinateStatus({
       {displayReadouts.map((item) => (
         <div
           key={item.key}
-          className="flex items-center border-l border-border px-2.5 whitespace-nowrap"
+          className={cn(
+            "flex items-center border-l border-border px-2 whitespace-nowrap",
+            !readouts && item.key !== "zoom" && item.key !== "scale" && "hidden @xl:flex",
+          )}
         >
-          <span className="mr-1.5 text-label-md tracking-label text-muted-foreground uppercase">
+          <span className="mr-1 text-body-xs tracking-label text-muted-foreground uppercase">
             {item.label}
           </span>
           {item.value}

@@ -1,0 +1,68 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen } from "@testing-library/react"
+import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { App } from "./App"
+import FieldDocLabel from "./FieldDocLabel"
+import { lazyPanel } from "./lazy-panel"
+import { useEditorUiStore } from "../lib/store/editor-ui-store"
+import i18n from "../i18n"
+
+vi.mock("./MapMaplibreGl", () => ({ default: () => null }))
+vi.mock("./Doc", () => { throw new Error("Offline") })
+vi.mock("./MapDesignTools", () => { throw new Error("Offline") })
+vi.mock("../lib/ai-style", () => { throw new Error("Offline") })
+
+beforeEach(async () => {
+  useEditorUiStore.setState(useEditorUiStore.getInitialState(), true)
+  await i18n.changeLanguage("en")
+})
+afterEach(cleanup)
+
+it("keeps the editor usable when documentation cannot load", async () => {
+  render(
+    <>
+      <input aria-label="Draft" defaultValue="My map" />
+      <FieldDocLabel label="Width" fieldSpec={{ doc: "Line width" }} />
+    </>,
+    { onCaughtError: vi.fn() },
+  )
+  fireEvent.click(screen.getByLabelText("Width documentation"))
+  expect((await screen.findByRole("alert")).textContent).toContain("Could not open documentation")
+  const input = screen.getByLabelText<HTMLInputElement>("Draft")
+  expect(input.value).toBe("My map")
+  fireEvent.change(input, { target: { value: "Another map" } })
+  expect(input.value).toBe("Another map")
+})
+
+it("shows an error inside the tools panel when its module cannot load", async () => {
+  const app = new App({ confirm: async () => true })
+  app.state = { ...app.state, loaded: true, toolsOpen: true, editingMode: "tools" }
+  render(app.render().props.assistant.props.children, { onCaughtError: vi.fn() })
+  expect((await screen.findByRole("alert")).textContent).toContain("Could not open map design tools")
+  expect(screen.getByRole("button", { name: "Retry" })).toBeTruthy()
+})
+
+it("retries a failed module with the latest props", async () => {
+  function Content({ name }: { name: string }) {
+    return <p>{name}</p>
+  }
+  const load = vi.fn(async () => ({ default: Content })).mockRejectedValueOnce(new Error("Offline"))
+  const Panel = lazyPanel(load, "Loading documentation…", "Could not open documentation.")
+  const view = render(<Panel name="Old layer" />, { onCaughtError: vi.fn() })
+  const retry = await screen.findByRole("button", { name: "Retry" })
+  view.rerender(<Panel name="Current layer" />)
+  fireEvent.click(retry)
+  expect(await screen.findByText("Current layer")).toBeTruthy()
+  expect(screen.queryByRole("alert")).toBeNull()
+  expect(load).toHaveBeenCalledTimes(2)
+})
+
+it("keeps the draft untouched when a tool transaction cannot load", async () => {
+  const app = new App({ confirm: async () => true })
+  app.state = { ...app.state, loaded: true, editingMode: "tools" }
+  const before = app.getDesignSnapshot()
+  await expect(app.applyCartography({
+    expectedRevision: before.revision, intentSummary: "Edit a layer", transaction: {},
+  })).rejects.toThrow("Could not load the style editor. Please retry.")
+  expect(app.getDesignSnapshot()).toEqual(before)
+})

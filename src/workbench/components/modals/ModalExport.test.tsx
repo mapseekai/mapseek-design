@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
-import { cleanup, fireEvent, render, screen } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { TooltipProvider } from "../../ui/components/tooltip"
+import type { Map as MapLibreMap } from "maplibre-gl"
 import ModalExport from "./ModalExport"
 import type { StyleSpecificationWithId } from "../../lib/definitions"
 
@@ -51,4 +52,38 @@ it("downloads the style using a JSON filename", () => {
   } finally {
     click.mockRestore()
   }
+})
+
+it("keeps JSON available and explains the disabled PNG option in OpenLayers", () => {
+  const repaint = vi.fn()
+  const unsupportedMap = { triggerRepaint: repaint } as unknown as MapLibreMap
+  view({ getMap: () => unsupportedMap, pngSupported: false })
+  const png = screen.getByRole("button", { name: "Map image (PNG)" })
+  expect(png.hasAttribute("disabled") || png.getAttribute("aria-disabled") === "true").toBe(true)
+  expect(screen.getByText("PNG export is unavailable in OpenLayers.")).toBeTruthy()
+  fireEvent.click(png)
+  expect(screen.getByRole("button", { name: "Download JSON" })).toBeTruthy()
+  expect(repaint).not.toHaveBeenCalled()
+})
+
+it("cancels a capture when its MapLibre renderer is removed before rendering", async () => {
+  const listeners = new Map<string, () => void>()
+  const repaint = vi.fn()
+  const map = {
+    once: (event: string, listener: () => void) => listeners.set(event, listener),
+    off: (event: string) => listeners.delete(event),
+    triggerRepaint: repaint,
+  } as unknown as MapLibreMap
+  view({ getMap: () => map })
+  fireEvent.click(screen.getByRole("button", { name: "Map image (PNG)" }))
+  const download = screen.getByRole<HTMLButtonElement>("button", { name: "Download PNG" })
+  fireEvent.click(download)
+  expect(repaint).toHaveBeenCalledOnce()
+  expect(download.disabled).toBe(true)
+
+  await act(async () => listeners.get("remove")?.())
+  expect(listeners.has("render")).toBe(false)
+  expect(download.disabled).toBe(false)
+  expect(screen.getByRole("status").textContent).toBe("Map image could not be exported.")
+  expect(URL.createObjectURL).not.toHaveBeenCalled()
 })

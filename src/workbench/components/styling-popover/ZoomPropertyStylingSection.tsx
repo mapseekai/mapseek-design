@@ -1,4 +1,4 @@
-import React, { useState } from "react"
+import React, { useMemo, useState } from "react"
 import { IconChevronDown, IconChevronUp, IconPlus, IconSparkles, IconTrash } from "@tabler/icons-react"
 import { useTranslation } from "react-i18next"
 import { isExpression } from "@maplibre/maplibre-gl-style-spec"
@@ -10,7 +10,8 @@ import {
   getExpressionDefaultValue,
   type ColorSpaceMode,
   type PropertyStyleModel,
-} from "../../../index"
+} from "../../../style-property-mode"
+import type { StyleFieldSpec } from "../../../style-spec-types"
 import { ExpressionForm, description } from "../ExpressionForm"
 import InputColor from "../InputColor"
 import InputSelect from "../InputSelect"
@@ -23,7 +24,7 @@ type ZoomPropertyModel = Extract<PropertyStyleModel, { mode: "zoom_property" }>
 
 type ZoomPropertyStylingSectionProps = {
   fieldName: string
-  fieldSpec: any
+  fieldSpec: StyleFieldSpec | undefined
   palette?: string[]
   layerFields: LayerFieldMetadata[]
   model: ZoomPropertyModel
@@ -125,9 +126,29 @@ export const ZoomPropertyStylingSection: React.FC<ZoomPropertyStylingSectionProp
     })
   }
 
+  const isNumericGrid = model.variant === "numeric_grid"
+
+  // Build Surface2DPreview grid inputs for both numeric_grid and categorical matrix.
+  const surfaceXLabels = useMemo(
+    () =>
+      isNumericGrid
+        ? model.propertyStops.map(String)
+        : model.matrixRows.map((r) => r.keys.map(String).join(",")),
+    [isNumericGrid, model.propertyStops, model.matrixRows],
+  )
+  const surfaceValues: unknown[][] = useMemo(
+    () =>
+      isNumericGrid
+        ? model.gridValues
+        : model.zoomLevels.map((_, zIdx) =>
+            model.matrixRows.map((row) => row.values[zIdx]),
+          ),
+    [isNumericGrid, model.gridValues, model.zoomLevels, model.matrixRows],
+  )
+
   if (model.variant === "per_zoom") {
     return (
-      <div className="space-y-3">
+      <div className="flex flex-col gap-3">
         <div className="flex items-center justify-between gap-2 border border-border bg-muted/40 px-2.5 py-2">
           <span className="text-body-sm text-muted-foreground">
             {t("Per-zoom rule mode (preserves nested conditions)")}
@@ -150,7 +171,7 @@ export const ZoomPropertyStylingSection: React.FC<ZoomPropertyStylingSectionProp
         </div>
 
         <div className="grid grid-cols-2 gap-2">
-          <div className="space-y-1">
+          <div className="flex flex-col gap-1">
             <span className="block text-body-sm text-muted-foreground">{t("Change method")}</span>
             <InputSelect
               aria-label={t("Interpolation")}
@@ -165,7 +186,7 @@ export const ZoomPropertyStylingSection: React.FC<ZoomPropertyStylingSectionProp
             />
           </div>
           {model.zoomMethod === "exponential" && (
-            <div className="space-y-1">
+            <div className="flex flex-col gap-1">
               <span className="block text-body-sm text-muted-foreground">
                 {t("Exponent base")}
               </span>
@@ -180,11 +201,11 @@ export const ZoomPropertyStylingSection: React.FC<ZoomPropertyStylingSectionProp
           )}
         </div>
 
-        <div className="space-y-2">
+        <div className="flex flex-col gap-2">
           {model.perZoomStops.map((stop, idx) => {
             const nested = isExpression(stop.value)
             return (
-              <div key={idx} className="space-y-2 border border-border bg-card p-2.5">
+              <div key={idx} className="flex flex-col gap-2 border border-border bg-card p-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5">
                     <span className="font-mono text-body-sm font-medium">Z</span>
@@ -274,14 +295,13 @@ export const ZoomPropertyStylingSection: React.FC<ZoomPropertyStylingSectionProp
             })
           }}
         >
-          <IconPlus size={14} stroke={1.75} />
+          <IconPlus data-icon="inline-start" stroke={1.75} />
           {t("Add stop")}
         </Button>
       </div>
     )
   }
 
-  const isNumericGrid = model.variant === "numeric_grid"
   const isColorField = fieldSpec?.type === "color"
 
   const renderMatrixCell = (
@@ -311,16 +331,6 @@ export const ZoomPropertyStylingSection: React.FC<ZoomPropertyStylingSectionProp
       />
     )
   }
-
-  // Build Surface2DPreview grid inputs for both numeric_grid and categorical matrix.
-  const surfaceXLabels = isNumericGrid
-    ? model.propertyStops.map(String)
-    : model.matrixRows.map((r) => r.keys.map(String).join(","))
-  const surfaceValues: unknown[][] = isNumericGrid
-    ? model.gridValues
-    : model.zoomLevels.map((_, zIdx) =>
-        model.matrixRows.map((row) => row.values[zIdx]),
-      )
 
   const handleSurfaceCellChange = (zIdx: number, pIdx: number, next: unknown) => {
     if (isNumericGrid) {
@@ -425,10 +435,10 @@ export const ZoomPropertyStylingSection: React.FC<ZoomPropertyStylingSectionProp
   }
 
   return (
-    <div className="space-y-3.5">
+    <div className="flex flex-col gap-3.5">
       {/* 1. 属性字段（单行水平，对齐参考图） */}
       <div className="flex items-center gap-2.5">
-        <span className="w-[64px] shrink-0 text-body-sm font-medium text-muted-foreground">
+        <span className="w-16 shrink-0 text-body-sm font-medium text-muted-foreground">
           {t("Attribute field")}
         </span>
         <div className="min-w-0 flex-1">
@@ -455,11 +465,11 @@ export const ZoomPropertyStylingSection: React.FC<ZoomPropertyStylingSectionProp
       </div>
 
       {/* 3. 插值方式（双行整齐排列） */}
-      <div className="space-y-2 border-t border-border/60 pt-3">
+      <div className="flex flex-col gap-2 border-t border-border/60 pt-3">
         <div className="text-body-sm font-medium text-foreground">{t("Interpolation")}</div>
 
         <div className="flex items-center gap-2.5">
-          <span className="w-[64px] shrink-0 text-body-sm text-muted-foreground">
+          <span className="w-16 shrink-0 text-body-sm text-muted-foreground">
             {t("Zoom level")}
           </span>
           <div className="min-w-0 flex-1">
@@ -478,7 +488,7 @@ export const ZoomPropertyStylingSection: React.FC<ZoomPropertyStylingSectionProp
         </div>
 
         <div className="flex items-center gap-2.5">
-          <span className="w-[64px] shrink-0 text-body-sm text-muted-foreground">
+          <span className="w-16 shrink-0 text-body-sm text-muted-foreground">
             {t("Property value")}
           </span>
           <div className="min-w-0 flex-1">
@@ -512,8 +522,8 @@ export const ZoomPropertyStylingSection: React.FC<ZoomPropertyStylingSectionProp
           <div className="grid grid-cols-2 gap-2 pt-1">
             {(model.zoomMethod === "exponential" ||
               (isNumericGrid && model.propertyMethod === "exponential")) && (
-              <label className="space-y-1">
-                <span className="block text-[11px] text-muted-foreground">
+              <label className="flex flex-col gap-1">
+                <span className="block text-body-xs text-muted-foreground">
                   {t("Exponent base")}
                 </span>
                 <InputNumber
@@ -532,8 +542,8 @@ export const ZoomPropertyStylingSection: React.FC<ZoomPropertyStylingSectionProp
               </label>
             )}
             {fieldSpec?.type === "color" && model.zoomMethod !== "step" && (
-              <label className="space-y-1">
-                <span className="block text-[11px] text-muted-foreground">{t("Color space")}</span>
+              <label className="flex flex-col gap-1">
+                <span className="block text-body-xs text-muted-foreground">{t("Color space")}</span>
                 <InputSelect
                   aria-label={t("Color space")}
                   value={model.colorSpace}
@@ -568,14 +578,14 @@ export const ZoomPropertyStylingSection: React.FC<ZoomPropertyStylingSectionProp
         </div>
 
         {tableOpen && (
-          <div className="mt-2.5 space-y-2.5">
+          <div className="mt-2.5 flex flex-col gap-2.5">
             {isNumericGrid ? (
               <>
                 <div className="overflow-x-auto border border-border">
                   <table className="w-full border-collapse text-body-sm">
                     <thead>
                       <tr className="border-b border-border bg-muted/40">
-                        <th className="min-w-[58px] p-1 text-left font-mono text-[11px] font-medium text-muted-foreground">
+                        <th className="min-w-14.5 p-1 text-left font-mono text-body-xs font-medium text-muted-foreground">
                           Z \ X
                         </th>
                         {model.propertyStops.map((x, pIdx) => (
@@ -583,16 +593,17 @@ export const ZoomPropertyStylingSection: React.FC<ZoomPropertyStylingSectionProp
                             key={pIdx}
                             className={
                               isColorField
-                                ? "min-w-[64px] p-1 text-left"
-                                : "min-w-[82px] p-1.5 text-left"
+                                ? "min-w-16 p-1 text-left"
+                                : "min-w-20.5 p-1.5 text-left"
                             }
                           >
                             <div className="flex items-center gap-1">
                               <InputNumber
                                 aria-label={`${t("Input value")} ${pIdx + 1}`}
                                 controlSize="sm"
+                                density={isColorField ? "tight" : "compact"}
                                 value={x}
-                                className={isColorField ? "h-7 w-11 px-1" : "h-7 w-14 px-1.5"}
+                                className={isColorField ? "h-7 w-11" : "h-7 w-14"}
                                 onChange={(next) => {
                                   const propertyStops = model.propertyStops.map((v, i) =>
                                     i === pIdx ? (next ?? 0) : v,
@@ -649,14 +660,15 @@ export const ZoomPropertyStylingSection: React.FC<ZoomPropertyStylingSectionProp
                         <tr key={zIdx} className="border-b border-border/60 last:border-0">
                           <td className={isColorField ? "p-1 align-middle" : "p-1.5 align-middle"}>
                             <div className="flex items-center gap-1">
-                              <span className="font-mono text-[11px] text-muted-foreground">Z</span>
+                              <span className="font-mono text-body-xs text-muted-foreground">Z</span>
                               <InputNumber
                                 aria-label={`${t("Zoom")} ${zIdx + 1}`}
                                 controlSize="sm"
+                                density={isColorField ? "tight" : "compact"}
                                 min={0}
                                 max={24}
                                 value={z}
-                                className={isColorField ? "h-7 w-10 px-1" : "h-7 w-11 px-1.5"}
+                                className={isColorField ? "h-7 w-10" : "h-7 w-11"}
                                 onChange={(next) => {
                                   const zoomLevels = model.zoomLevels.map((lvl, i) =>
                                     i === zIdx ? (next ?? 0) : lvl,
@@ -701,7 +713,7 @@ export const ZoomPropertyStylingSection: React.FC<ZoomPropertyStylingSectionProp
                   variant="outline"
                   onClick={addZoomCol}
                 >
-                  <IconPlus size={14} stroke={1.75} />
+                  <IconPlus data-icon="inline-start" stroke={1.75} />
                   {t("Add zoom stop")}
                 </Button>
               </>
@@ -711,7 +723,7 @@ export const ZoomPropertyStylingSection: React.FC<ZoomPropertyStylingSectionProp
                   <table className="w-full border-collapse text-body-sm">
                     <thead>
                       <tr className="border-b border-border bg-muted/40">
-                        <th className="min-w-[78px] p-1 text-left font-medium text-muted-foreground">
+                        <th className="min-w-19.5 p-1 text-left font-medium text-muted-foreground">
                           {t("Category")}
                         </th>
                         {model.zoomLevels.map((z, colIdx) => (
@@ -719,8 +731,8 @@ export const ZoomPropertyStylingSection: React.FC<ZoomPropertyStylingSectionProp
                             key={colIdx}
                             className={
                               isColorField
-                                ? "min-w-[64px] p-1 text-left font-medium"
-                                : "min-w-[84px] p-1.5 text-left font-medium"
+                                ? "min-w-16 p-1 text-left font-medium"
+                                : "min-w-21 p-1.5 text-left font-medium"
                             }
                           >
                             <div className="flex items-center gap-1">
@@ -728,10 +740,11 @@ export const ZoomPropertyStylingSection: React.FC<ZoomPropertyStylingSectionProp
                               <InputNumber
                                 aria-label={`${t("Zoom")} ${colIdx + 1}`}
                                 controlSize="sm"
+                                density={isColorField ? "tight" : "compact"}
                                 min={0}
                                 max={24}
                                 value={z}
-                                className={isColorField ? "h-7 w-10 px-1" : "h-7 w-12 px-1.5"}
+                                className={isColorField ? "h-7 w-10" : "h-7 w-12"}
                                 onChange={(next) => {
                                   const zoomLevels = model.zoomLevels.map((lvl, i) =>
                                     i === colIdx ? (next ?? 0) : lvl,
@@ -865,7 +878,7 @@ export const ZoomPropertyStylingSection: React.FC<ZoomPropertyStylingSectionProp
                     variant="outline"
                     onClick={addCategoryRow}
                   >
-                    <IconPlus size={14} stroke={1.75} />
+                    <IconPlus data-icon="inline-start" stroke={1.75} />
                     {t("Add category")}
                   </Button>
                   {sampleValues.length > 0 && (
@@ -875,7 +888,7 @@ export const ZoomPropertyStylingSection: React.FC<ZoomPropertyStylingSectionProp
                       variant="ghost"
                       onClick={importSampleRows}
                     >
-                      <IconSparkles size={13} stroke={1.75} />
+                      <IconSparkles data-icon="inline-start" stroke={1.75} />
                       {t("Import categories ({{count}})", {
                         count: Math.min(sampleValues.length, 8),
                       })}

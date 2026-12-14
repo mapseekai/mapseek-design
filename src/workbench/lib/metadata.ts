@@ -10,7 +10,7 @@ async function loadJSON<T>(url: string, defaultValue: T): Promise<T> {
     }
     return await response.json()
   } catch (error) {
-    console.warn("Can not load metadata for " + url + ", using default value " + defaultValue)
+    console.warn("Can not load metadata for " + url + ", using default value " + defaultValue, error)
     return defaultValue
   }
 }
@@ -26,7 +26,7 @@ export async function downloadGlyphsMetadata(urlTemplate: string): Promise<strin
   if (urlObj.pathname === normPathPart) {
     urlObj.pathname = "/fontstacks.json"
   } else {
-    urlObj.pathname = urlObj.pathname!.replace(normPathPart, ".json")
+    urlObj.pathname = urlObj.pathname.replace(normPathPart, ".json")
   }
   const url = urlObj.toString()
   const fonts = await loadJSON(url, [] as string[])

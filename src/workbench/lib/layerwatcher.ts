@@ -1,44 +1,46 @@
 import throttle from "lodash.throttle"
 import isEqual from "lodash.isequal"
-import { type Map } from "maplibre-gl"
+import type { Map as MapLibreMap, SourceSpecification } from "maplibre-gl"
+import {
+  FIELD_SAMPLE_LIMIT,
+  vectorLayerKey,
+  type VectorLayerProperties,
+  type VectorLayers,
+} from "./layer-fields"
 
 export type LayerWatcherOptions = {
   onGeometryTypesChange?: (types: Record<string, string[]>) => void
-  onSourcesChange?: (sources: { [sourceId: string]: string[] }) => void
-  onVectorLayersChange?: (vectorLayers: {
-    [vectorLayerId: string]: { [propertyName: string]: { [propertyValue: string]: {} } }
-  }) => void
+  onSourcesChange?: (sources: Record<string, string[]>) => void
+  onVectorLayersChange?: (vectorLayers: VectorLayers) => void
 }
 
-/** Listens to map events to build up a store of available vector
- * layers contained in the tiles */
+type SampledLayer = {
+  samples: Map<string, Set<string>>
+  properties: VectorLayerProperties
+  geometryTypes: string[]
+}
+
+type SampledSource = {
+  runtime: object
+  definition?: SourceSpecification
+  layers: Map<string, SampledLayer>
+}
+
 export default class LayerWatcher {
-  onGeometryTypesChange: (types: Record<string, string[]>) => void
-  onSourcesChange: (sources: { [sourceId: string]: string[] }) => void
-  onVectorLayersChange: (vectorLayers: {
-    [vectorLayerId: string]: { [propertyName: string]: { [propertyValue: string]: {} } }
-  }) => void
-  throttledAnalyzeVectorLayerFields: ((map: Map) => void) & { cancel?: () => void }
+  private throttledAnalyzeVectorLayerFields
   private idleHandle: ReturnType<typeof setTimeout> | number | null = null
   private idleHandleType: "idle" | "timeout" | null = null
-  private pendingIdleMap: Map | null = null
-  _geometryTypes: Record<string, string[]> = {}
-  _sources: { [sourceId: string]: string[] }
-  _vectorLayers: {
-    [vectorLayerId: string]: { [propertyName: string]: { [propertyValue: string]: {} } }
-  }
+  private pendingIdleMap: MapLibreMap | null = null
+  private sourceDefinitions?: Record<string, SourceSpecification>
+  private sampledSources = new Map<string, SampledSource>()
+  private geometryTypes: Record<string, string[]> = {}
+  private sourceLayers: Record<string, string[]> = {}
+  private fields: VectorLayers = {}
 
-  constructor(opts: LayerWatcherOptions = {}) {
-    this.onGeometryTypesChange = opts.onGeometryTypesChange || (() => {})
-    this.onSourcesChange = opts.onSourcesChange || (() => {})
-    this.onVectorLayersChange = opts.onVectorLayersChange || (() => {})
-
-    this._sources = {}
-    this._vectorLayers = {}
-
+  constructor(private opts: LayerWatcherOptions = {}) {
     // Avoid running full querySourceFeatures scans synchronously during style edits or tile bursts.
     this.throttledAnalyzeVectorLayerFields = throttle(
-      (map: Map) => this.scheduleAnalyzeVectorLayerFields(map),
+      (map: MapLibreMap) => this.scheduleAnalyzeVectorLayerFields(map),
       5000,
       { leading: false, trailing: true },
     )
@@ -64,7 +66,7 @@ export default class LayerWatcher {
     this.pendingIdleMap = null
   }
 
-  private scheduleAnalyzeVectorLayerFields(map: Map) {
+  private scheduleAnalyzeVectorLayerFields(map: MapLibreMap) {
     this.clearIdleAnalysis()
     this.pendingIdleMap = map
     const run = () => {
@@ -90,68 +92,116 @@ export default class LayerWatcher {
     this.clearIdleAnalysis()
   }
 
-  analyzeMap(map: Map) {
-    const previousSources = { ...this._sources }
-
-    for (const sourceId of Object.keys(map.style.tileManagers)) {
-      //NOTE: This heavily depends on the internal API of Maplibre GL
-      //so this breaks between Maplibre GL JS releases
-      this._sources[sourceId] = map.style.tileManagers[sourceId]._source.vectorLayerIds as string[]
+  setSourceDefinitions(definitions: Record<string, SourceSpecification>) {
+    this.sourceDefinitions = definitions
+    let removed = false
+    for (const [id, source] of this.sampledSources) {
+      if (!isEqual(definitions[id], source.definition)) {
+        this.sampledSources.delete(id)
+        removed = true
+      }
     }
+    if (removed) this.publish()
+  }
 
-    if (!isEqual(previousSources, this._sources)) {
-      this.onSourcesChange(this._sources)
-    }
-
+  analyzeMap(map: MapLibreMap) {
     this.throttledAnalyzeVectorLayerFields(map)
   }
 
-  analyzeVectorLayerFields(map: Map) {
-    const previousVectorLayers = this._vectorLayers
-    this._vectorLayers = { ...previousVectorLayers }
+  analyzeVectorLayerFields(map: MapLibreMap) {
+    const sources = new Map<string, SampledSource>()
+    for (const [id, manager] of Object.entries(map.style?.tileManagers ?? {})) {
+      const runtime = manager._source
+      const layerIds = runtime.vectorLayerIds
+      if (!layerIds?.length) continue
+      const definition = runtime.serialize?.() as SourceSpecification | undefined
+      if (this.sourceDefinitions && !isEqual(this.sourceDefinitions[id], definition)) continue
 
-    const geometryTypes: Record<string, string[]> = {}
-    Object.keys(this._sources).forEach((sourceId) => {
-      ;(this._sources[sourceId] || []).forEach((vectorLayerId) => {
-        const key = JSON.stringify([sourceId, vectorLayerId])
-        const knownProperties = Object.fromEntries(
-          Object.entries(this._vectorLayers[key] ?? {}).map(([name, values]) => [
-            name,
-            { ...values },
-          ]),
-        )
-        const params = { sourceLayer: vectorLayerId }
-        map.querySourceFeatures(sourceId, params as any).forEach((feature) => {
-          const types = (geometryTypes[key] ??= [])
+      const previous = this.sampledSources.get(id)
+      const previousLayers =
+        previous?.runtime === runtime && isEqual(previous.definition, definition)
+          ? previous.layers
+          : undefined
+      const layers = new Map<string, SampledLayer>()
+      for (const sourceLayer of layerIds) {
+        const layer = previousLayers?.get(sourceLayer) ?? {
+          samples: new Map<string, Set<string>>(),
+          properties: {},
+          geometryTypes: [],
+        }
+        const types = new Set<string>()
+        let changed = false
+        for (const feature of map.querySourceFeatures(id, { sourceLayer })) {
           const type = feature.geometry?.type.replace(/^Multi/, "")
-          if (type && !types.includes(type)) types.push(type)
-          Object.keys(feature.properties).forEach((propertyName) => {
-            const knownPropertyValues = (knownProperties[propertyName] ??= {})
-            knownPropertyValues[feature.properties[propertyName]] = {}
-            knownProperties[propertyName] = knownPropertyValues
-          })
-        })
-
-        this._vectorLayers[key] = knownProperties
-        this._vectorLayers[vectorLayerId] = knownProperties
-      })
-    })
-
-    if (!isEqual(this._geometryTypes, geometryTypes)) {
-      this._geometryTypes = geometryTypes
-      this.onGeometryTypesChange(geometryTypes)
+          if (type) types.add(type)
+          const properties = feature.properties ?? {}
+          for (const name of Object.keys(properties)) {
+            let samples = layer.samples.get(name)
+            if (!samples) {
+              samples = new Set()
+              layer.samples.set(name, samples)
+              changed = true
+            }
+            if (samples.size >= FIELD_SAMPLE_LIMIT) continue
+            const value = properties[name]
+            if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
+              const previousCount = samples.size
+              samples.add(String(value))
+              changed ||= samples.size !== previousCount
+            }
+          }
+        }
+        if (changed) {
+          layer.properties = Object.fromEntries(
+            Array.from(layer.samples, ([name, samples]) => [
+              name,
+              Object.fromEntries(Array.from(samples, (value) => [value, {}])),
+            ]),
+          )
+        }
+        layer.geometryTypes = [...types]
+        layers.set(sourceLayer, layer)
+      }
+      sources.set(id, { runtime, definition, layers })
     }
-    if (!isEqual(previousVectorLayers, this._vectorLayers)) {
-      this.onVectorLayersChange(this._vectorLayers)
+    this.sampledSources = sources
+    this.publish()
+  }
+
+  private publish() {
+    const sources: Record<string, string[]> = Object.create(null)
+    const types: Record<string, string[]> = {}
+    const fields: VectorLayers = {}
+    for (const [id, source] of this.sampledSources) {
+      sources[id] = [...source.layers.keys()]
+      for (const [layerId, layer] of source.layers) {
+        const key = vectorLayerKey(id, layerId)
+        if (layer.geometryTypes.length) types[key] = layer.geometryTypes
+        fields[key] = layer.properties
+      }
+    }
+    if (!isEqual(this.sourceLayers, sources)) {
+      this.sourceLayers = sources
+      this.opts.onSourcesChange?.(sources)
+    }
+    if (!isEqual(this.geometryTypes, types)) {
+      this.geometryTypes = types
+      this.opts.onGeometryTypesChange?.(types)
+    }
+    if (
+      Object.keys(this.fields).length !== Object.keys(fields).length ||
+      Object.entries(fields).some(([key, value]) => this.fields[key] !== value)
+    ) {
+      this.fields = fields
+      this.opts.onVectorLayersChange?.(fields)
     }
   }
 
-  /** Access all known sources and their vector tile ids */
   get sources() {
-    return this._sources
+    return this.sourceLayers
   }
 
   get vectorLayers() {
-    return this._vectorLayers
+    return this.fields
   }
 }

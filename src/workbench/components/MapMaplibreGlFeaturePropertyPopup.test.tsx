@@ -6,7 +6,7 @@ import FeaturePropertyPopup, { type InspectFeature } from "./MapMaplibreGlFeatur
 afterEach(cleanup)
 
 const feature = (
-  id: number | undefined,
+  id: string | number | undefined,
   source = "survey-a",
   sourceLayer: string | null = "roads",
 ) =>
@@ -74,8 +74,31 @@ it("preserves scalar and structured values in the attribute table", () => {
     details: '{"zone":"A","count":2}',
     tags: '["a","b"]',
   })) {
-    const row = screen.getByRole("cell", { name: key }).closest("tr")!
+    const row = screen.getByRole("cell", { name: key }).closest("tr")
+    if (!row) throw new Error(`Expected row for ${key}`)
     expect(within(row).getAllByRole("cell")[1].textContent).toBe(expected)
   }
   expect(container.querySelector("building")).toBeNull()
+})
+
+it("indexes mixed feature identities and group attributes without comparing unrelated hits", () => {
+  const different = feature(1)
+  different.properties = { class: "primary" }
+  let idReads = 0
+  const many = Array.from({ length: 120 }, (_, index) =>
+    Object.defineProperty(feature(index + 2), "id", {
+      get() {
+        idReads += 1
+        return index + 2
+      },
+    }),
+  )
+  const features = [
+    feature(1), feature("1"), feature(1, "survey-a", "buildings"),
+    different, feature(1), feature(1, "survey-b"), ...many,
+  ]
+  render(<FeaturePropertyPopup features={features} />)
+  expect(screen.getByText("× 2")).toBeTruthy()
+  expect(screen.getAllByText("$id", { selector: "td" })).toHaveLength(features.length - 1)
+  expect(idReads).toBeLessThanOrEqual(many.length * 3)
 })

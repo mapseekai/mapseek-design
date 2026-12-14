@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import type { ComponentType, ReactNode } from "react"
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { useEditorUiStore } from "../lib/store/editor-ui-store"
@@ -17,8 +18,11 @@ vi.mock("react-i18next", () => ({
       dir: () => "ltr",
     },
   }),
-  Trans: ({ children }: any) => children,
-  withTranslation: () => (C: any) => (props: any) => <C {...props} t={(key: string) => key} />,
+  Trans: ({ children }: { children?: ReactNode }) => children,
+  withTranslation:
+    () =>
+    <P extends object>(C: ComponentType<P & { t: (key: string) => string }>) =>
+    (props: P) => <C {...props} t={(key: string) => key} />,
 }))
 describe("spec-alignment", () => {
   afterEach(() => {
@@ -53,10 +57,10 @@ describe("spec-alignment", () => {
     expect(onChange).toHaveBeenLastCalledWith(["Noto Sans"])
     fireEvent.click(
       screen.getByRole("button", {
-        name: "Data sources",
+        name: "Manage fonts",
       }),
     )
-    expect(useEditorUiStore.getState().activeSideView).toBe("sources")
+    expect(useEditorUiStore.getState().activeSideView).toBe("fonts")
   })
   it("selects fonts from the added glyph source by name and saves their IDs", async () => {
     useEditorUiStore.setState({

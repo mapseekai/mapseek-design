@@ -1,10 +1,11 @@
 import { v8 } from "@maplibre/maplibre-gl-style-spec"
 import { InputString } from "../ui/blocks/form-inputs/index"
-import { startCase } from "lodash"
 import React from "react"
 import { useTranslation } from "react-i18next"
 import Block from "./Block"
 import InputSelect from "./InputSelect"
+
+import { layerTypeLabelKey } from "../lib/layer-names"
 
 type FieldTypeProps = {
   value: string
@@ -28,7 +29,7 @@ const FieldType: React.FC<FieldTypeProps> = ({
   const { t } = useTranslation()
   const layersTypes: [string, string][] = (
     allowedTypes ?? Object.keys(v8.layer.type.values || {})
-  ).map((v) => [v, t(startCase(v.replace(/-/g, " ")))])
+  ).map((v) => [v, t(layerTypeLabelKey(v))])
 
   return (
     <Block
@@ -39,13 +40,13 @@ const FieldType: React.FC<FieldTypeProps> = ({
       error={error}
     >
       {disabled ? (
-        <InputString value={value} disabled={true} />
+        <InputString value={t(layerTypeLabelKey(value))} disabled={true} />
       ) : (
         <InputSelect
           options={layersTypes}
           onChange={onChange}
           value={value}
-          data-wd-key={wdKey + ".select"}
+          data-wd-key={wdKey ? `${wdKey}.select` : undefined}
         />
       )}
     </Block>

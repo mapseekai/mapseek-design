@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
-import { useState } from "react"
+import { useState, type ComponentType, type ReactNode } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { useEditorUiStore } from "../lib/store/editor-ui-store"
 import InputArray from "./InputArray"
@@ -18,10 +18,11 @@ vi.mock("react-i18next", () => ({
       dir: () => "ltr",
     },
   }),
-  Trans: ({ children }: any) => children,
-  withTranslation: () => (Component: any) => (props: any) => (
-    <Component {...props} t={(key: string) => key} />
-  ),
+  Trans: ({ children }: { children?: ReactNode }) => children,
+  withTranslation:
+    () =>
+    <P extends object>(Component: ComponentType<P & { t: (key: string) => string }>) =>
+    (props: P) => <Component {...props} t={(key: string) => key} />,
 }))
 describe("muse-regressions", () => {
   afterEach(() => {
@@ -33,7 +34,7 @@ describe("muse-regressions", () => {
     (length) => {
       const onChange = vi.fn()
       function Fixture() {
-        const [value, setValue] = useState<any>(undefined)
+        const [value, setValue] = useState<(string | number | undefined)[] | undefined>(undefined)
         return (
           <InputArray
             label="offset"

@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next"
 import React, { useState, useMemo, useEffect, useId, useRef } from "react"
-import lodash from "lodash"
+import throttle from "lodash.throttle"
 import { useActiveColorStore } from "../lib/store/active-color-store"
 import { StyleColorInput, type StyleColorInputMode } from "../ui/blocks/style-color-input/index"
 
@@ -59,7 +59,7 @@ const InputColor: React.FC<InputColorProps> = ({
 
   // Throttle updates to prevent lag during drag — created once
   const throttledOnChange = useMemo(
-    () => lodash.throttle((v: string | undefined) => onChangeRef.current(v), 1000 / 30),
+    () => throttle((v: string | undefined) => onChangeRef.current(v), 1000 / 30),
     [],
   )
 

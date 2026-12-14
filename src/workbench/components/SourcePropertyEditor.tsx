@@ -14,18 +14,18 @@ export default function SourcePropertyEditor({
   validate,
 }: {
   name: "promoteId" | "clusterProperties"
-  value: any
-  onChange(value: any): void
+  value: unknown
+  onChange(value: unknown): void
   validate(value: unknown): string[]
 }) {
   const { t } = useTranslation()
-  const mapping = value && typeof value === "object" && !Array.isArray(value)
+  const mapping = value !== null && typeof value === "object" && !Array.isArray(value)
   if (name === "promoteId" && !mapping)
     return (
       <div className="flex flex-col gap-2">
         <InputString
           aria-label={t("ID property")}
-          value={value ?? ""}
+          value={typeof value === "string" ? value : ""}
           onChange={(next) => onChange(next ?? "")}
         />
         <Button size="sm" variant="outline" onClick={() => onChange({})}>
@@ -34,9 +34,10 @@ export default function SourcePropertyEditor({
       </div>
     )
   if (!mapping) return null
-  const entries = Object.entries(value)
+  const record = value as Record<string, unknown>
+  const entries = Object.entries(record)
   const rename = (old: string, next: string | undefined) => {
-    if (!next || (next !== old && Object.hasOwn(value, next))) {
+    if (!next || (next !== old && Object.hasOwn(record, next))) {
       useEditorUiStore.getState().setInfos([t("Names must be non-empty and unique.")])
       return
     }
@@ -44,7 +45,7 @@ export default function SourcePropertyEditor({
   }
   return (
     <div className="flex flex-col gap-3">
-      {entries.map(([key, item]: [string, any]) => (
+      {entries.map(([key, item]) => (
         <div key={key} className="flex flex-col gap-2 border-b border-border pb-2">
           <InputString
             aria-label={t(name === "promoteId" ? "Source Layer" : "Cluster property")}
@@ -54,8 +55,8 @@ export default function SourcePropertyEditor({
           {name === "promoteId" ? (
             <InputString
               aria-label={t("ID property")}
-              value={item}
-              onChange={(next) => onChange({ ...value, [key]: next ?? "" })}
+              value={typeof item === "string" ? item : ""}
+              onChange={(next) => onChange({ ...record, [key]: next ?? "" })}
             />
           ) : Array.isArray(item) && item.length === 2 ? (
             <>
@@ -67,14 +68,14 @@ export default function SourcePropertyEditor({
                       aria-label={t("Reduce operator")}
                       value={item[0]}
                       options={["+", "*", "min", "max", "all", "any"]}
-                      onChange={(next) => onChange({ ...value, [key]: [next, item[1]] })}
+                      onChange={(next) => onChange({ ...record, [key]: [next, item[1]] })}
                     />
                     <Button
                       size="sm"
                       variant="outline"
                       onClick={() =>
                         onChange({
-                          ...value,
+                          ...record,
                           [key]: [[item[0], ["accumulated"], ["get", key]], item[1]],
                         })
                       }
@@ -86,8 +87,8 @@ export default function SourcePropertyEditor({
                   <InputJson
                     lintType="json"
                     value={item[0]}
-                    validateValue={(next) => validate({ ...value, [key]: [next, item[1]] })}
-                    onChange={(next) => onChange({ ...value, [key]: [next, item[1]] })}
+                    validateValue={(next) => validate({ ...record, [key]: [next, item[1]] })}
+                    onChange={(next) => onChange({ ...record, [key]: [next, item[1]] })}
                   />
                 )}
               </Block>
@@ -95,8 +96,8 @@ export default function SourcePropertyEditor({
                 <InputJson
                   lintType="json"
                   value={item[1]}
-                  validateValue={(next) => validate({ ...value, [key]: [item[0], next] })}
-                  onChange={(next) => onChange({ ...value, [key]: [item[0], next] })}
+                  validateValue={(next) => validate({ ...record, [key]: [item[0], next] })}
+                  onChange={(next) => onChange({ ...record, [key]: [item[0], next] })}
                 />
               </Block>
             </>
@@ -104,8 +105,8 @@ export default function SourcePropertyEditor({
             <InputJson
               lintType="json"
               value={item}
-              validateValue={(next) => validate({ ...value, [key]: next })}
-              onChange={(next) => onChange({ ...value, [key]: next })}
+              validateValue={(next) => validate({ ...record, [key]: next })}
+              onChange={(next) => onChange({ ...record, [key]: next })}
             />
           )}
           <Button
@@ -122,8 +123,8 @@ export default function SourcePropertyEditor({
         variant="outline"
         onClick={() => {
           let key = name === "promoteId" ? "layer" : "sum"
-          while (Object.hasOwn(value, key)) key += "1"
-          onChange({ ...value, [key]: name === "promoteId" ? "id" : ["+", 1] })
+          while (Object.hasOwn(record, key)) key += "1"
+          onChange({ ...record, [key]: name === "promoteId" ? "id" : ["+", 1] })
         }}
       >
         {t("Add property")}
@@ -132,7 +133,7 @@ export default function SourcePropertyEditor({
         <Button
           size="sm"
           variant="outline"
-          onClick={() => onChange(Object.values(value)[0] ?? "id")}
+          onClick={() => onChange(Object.values(record)[0] ?? "id")}
         >
           {t("Use one ID property")}
         </Button>

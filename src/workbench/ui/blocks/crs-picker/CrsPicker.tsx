@@ -1,6 +1,7 @@
 import * as React from "react"
 import { IconMap2, IconSearch, IconWorld, type Icon as TablerIcon } from "@tabler/icons-react"
 import { cn } from "../../lib/utils"
+import { InputGroup, InputGroupAddon, InputGroupInput } from "../../components/input-group"
 import { buildCrsList } from "./built-in-crs"
 import type { CrsItem, CrsPickerProps } from "./types"
 
@@ -50,7 +51,7 @@ export function CrsPicker({
   return (
     <div
       data-slot="crs-picker"
-      className={cn("w-[280px] border border-border bg-background text-body-md", className)}
+      className={cn("w-70 border border-border bg-background text-body-md", className)}
     >
       {/* Header */}
       <div className="flex items-center gap-2 border-b border-border px-3 py-2">
@@ -59,25 +60,21 @@ export function CrsPicker({
       </div>
 
       {/* Search */}
-      <div
-        className={cn(
-          "flex items-center gap-2 border-b border-border px-2.5",
-          hasQuery ? "bg-background" : "bg-muted",
-        )}
-      >
-        <IconSearch
-          size={12}
-          strokeWidth={2}
-          className={cn("shrink-0", hasQuery ? "text-primary" : "text-muted-foreground")}
-        />
-        <input
+      <InputGroup variant="flush">
+        <InputGroupAddon>
+          <IconSearch
+            size={12}
+            strokeWidth={2}
+            className={cn("shrink-0", hasQuery ? "text-primary" : "text-muted-foreground")}
+          />
+        </InputGroupAddon>
+        <InputGroupInput
           type="text"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="搜索 EPSG 或名称…"
-          className="h-8 w-full border-0 bg-transparent text-body-md text-foreground placeholder:text-muted-foreground outline-none"
         />
-      </div>
+      </InputGroup>
 
       {/* Items */}
       <div role="listbox" aria-label="坐标参考系" className="p-1.5">

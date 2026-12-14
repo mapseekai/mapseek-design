@@ -23,12 +23,18 @@ export function compatibleLayerTypes(
   if (["raster", "image", "video"].includes(source.type)) return ["raster"]
   if (source.type === "raster-dem") return ["hillshade", "color-relief"]
   const geometries = new Set<string>(observedTypes)
-  function collect(data: any) {
+  function collect(data: unknown) {
     if (!data || typeof data !== "object") return
-    if (data.type === "FeatureCollection") data.features?.forEach(collect)
-    else if (data.type === "Feature") collect(data.geometry)
-    else if (data.type === "GeometryCollection") data.geometries?.forEach(collect)
-    else if (typeof data.type === "string") geometries.add(data.type.replace(/^Multi/, ""))
+    const item = data as {
+      type?: unknown
+      features?: unknown[]
+      geometry?: unknown
+      geometries?: unknown[]
+    }
+    if (item.type === "FeatureCollection") item.features?.forEach(collect)
+    else if (item.type === "Feature") collect(item.geometry)
+    else if (item.type === "GeometryCollection") item.geometries?.forEach(collect)
+    else if (typeof item.type === "string") geometries.add(item.type.replace(/^Multi/, ""))
   }
   if (source.type === "geojson") collect(source.data)
   if (!geometries.size) {

@@ -36,7 +36,44 @@ function getSystemTheme(): ResolvedTheme {
   return "light"
 }
 
-function disableTransitionsTemporarily() {
+function getLocalStorageSafe(): Storage | null {
+  if (typeof window === "undefined") {
+    return null
+  }
+  try {
+    return window.localStorage
+  } catch {
+    // Restricted environments (private browsing / sandboxed iframes) deny storage access.
+    return null
+  }
+}
+
+function readStoredTheme(storageKey: string): string | null {
+  const storage = getLocalStorageSafe()
+  if (!storage) {
+    return null
+  }
+  try {
+    return storage.getItem(storageKey)
+  } catch {
+    // Ignore storage read failures in restricted contexts.
+    return null
+  }
+}
+
+function writeStoredTheme(storageKey: string, nextTheme: Theme): void {
+  const storage = getLocalStorageSafe()
+  if (!storage) {
+    return
+  }
+  try {
+    storage.setItem(storageKey, nextTheme)
+  } catch {
+    // Ignore storage quota or permission errors.
+  }
+}
+
+function disableTransitionsTemporarily(): () => void {
   const style = document.createElement("style")
   style.appendChild(
     document.createTextNode(
@@ -44,14 +81,24 @@ function disableTransitionsTemporarily() {
     ),
   )
   document.head.appendChild(style)
+  window.getComputedStyle(document.body)
+
+  let outerFrameId = 0
+  let innerFrameId = 0
+  outerFrameId = requestAnimationFrame(() => {
+    innerFrameId = requestAnimationFrame(() => {
+      style.remove()
+    })
+  })
 
   return () => {
-    window.getComputedStyle(document.body)
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        style.remove()
-      })
-    })
+    if (outerFrameId !== 0) {
+      cancelAnimationFrame(outerFrameId)
+    }
+    if (innerFrameId !== 0) {
+      cancelAnimationFrame(innerFrameId)
+    }
+    style.remove()
   }
 }
 
@@ -77,56 +124,62 @@ export function ThemeProvider({
   defaultTheme = "system",
   storageKey = "theme",
   disableTransitionOnChange = true,
-  ...props
 }: ThemeProviderProps) {
   const [theme, setThemeState] = React.useState<Theme>(() => {
-    const storedTheme = localStorage.getItem(storageKey)
+    const storedTheme = readStoredTheme(storageKey)
     if (isTheme(storedTheme)) {
       return storedTheme
     }
 
     return defaultTheme
   })
+  const themeRef = React.useRef<Theme>(theme)
+
+  React.useEffect(() => {
+    themeRef.current = theme
+  }, [theme])
 
   const setTheme = React.useCallback(
     (nextTheme: Theme) => {
-      localStorage.setItem(storageKey, nextTheme)
+      writeStoredTheme(storageKey, nextTheme)
       setThemeState(nextTheme)
     },
     [storageKey],
   )
 
   const applyTheme = React.useCallback(
-    (nextTheme: Theme) => {
+    (nextTheme: Theme): (() => void) | undefined => {
       const root = document.documentElement
       const resolvedTheme = nextTheme === "system" ? getSystemTheme() : nextTheme
-      const restoreTransitions = disableTransitionOnChange ? disableTransitionsTemporarily() : null
+      const cancelRestore = disableTransitionOnChange ? disableTransitionsTemporarily() : undefined
 
       root.classList.remove("light", "dark")
       root.classList.add(resolvedTheme)
 
-      if (restoreTransitions) {
-        restoreTransitions()
-      }
+      return cancelRestore
     },
     [disableTransitionOnChange],
   )
 
   React.useEffect(() => {
-    applyTheme(theme)
+    let cancelTransitionCleanup = applyTheme(theme)
 
     if (theme !== "system") {
-      return undefined
+      return () => {
+        cancelTransitionCleanup?.()
+      }
     }
 
     const mediaQuery = window.matchMedia(COLOR_SCHEME_QUERY)
     const handleChange = () => {
-      applyTheme("system")
+      cancelTransitionCleanup?.()
+      cancelTransitionCleanup = applyTheme("system")
     }
 
     mediaQuery.addEventListener("change", handleChange)
 
     return () => {
+      cancelTransitionCleanup?.()
       mediaQuery.removeEventListener("change", handleChange)
     }
   }, [theme, applyTheme])
@@ -149,19 +202,17 @@ export function ThemeProvider({
         return
       }
 
-      setThemeState((currentTheme) => {
-        const nextTheme =
-          currentTheme === "dark"
-            ? "light"
-            : currentTheme === "light"
-              ? "dark"
-              : getSystemTheme() === "dark"
-                ? "light"
-                : "dark"
+      const currentTheme = themeRef.current
+      const nextTheme: Theme =
+        currentTheme === "dark"
+          ? "light"
+          : currentTheme === "light"
+            ? "dark"
+            : getSystemTheme() === "dark"
+              ? "light"
+              : "dark"
 
-        localStorage.setItem(storageKey, nextTheme)
-        return nextTheme
-      })
+      setTheme(nextTheme)
     }
 
     window.addEventListener("keydown", handleKeyDown)
@@ -169,11 +220,12 @@ export function ThemeProvider({
     return () => {
       window.removeEventListener("keydown", handleKeyDown)
     }
-  }, [storageKey])
+  }, [setTheme])
 
   React.useEffect(() => {
     const handleStorageChange = (event: StorageEvent) => {
-      if (event.storageArea !== localStorage) {
+      const storage = getLocalStorageSafe()
+      if (!storage || event.storageArea !== storage) {
         return
       }
 
@@ -204,11 +256,7 @@ export function ThemeProvider({
     [theme, setTheme],
   )
 
-  return (
-    <ThemeProviderContext.Provider {...props} value={value}>
-      {children}
-    </ThemeProviderContext.Provider>
-  )
+  return <ThemeProviderContext.Provider value={value}>{children}</ThemeProviderContext.Provider>
 }
 
 export const useTheme = () => {

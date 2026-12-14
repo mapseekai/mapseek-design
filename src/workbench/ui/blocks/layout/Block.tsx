@@ -1,5 +1,5 @@
 import { FieldAccessibilityContext } from "../../lib/field-accessibility"
-import React, { useRef, type CSSProperties, type PropsWithChildren, type ReactNode } from "react"
+import React, { useRef, type PropsWithChildren, type ReactNode } from "react"
 import { cn } from "../../lib/utils"
 import { Label } from "../../components/label"
 
@@ -11,7 +11,6 @@ export type BlockProps = PropsWithChildren & {
   action?: React.ReactElement
   /** `after`: single-row `label | control | action`; `before` (default) keeps the legacy order. */
   actionPosition?: "before" | "after"
-  style?: CSSProperties
   wideMode?: boolean
   inline?: boolean
   error?: { message: string }
@@ -58,21 +57,32 @@ export const Block: React.FC<BlockProps> = (props) => {
       value={{ labelId, errorId: props.error ? errorId : undefined }}
     >
       <div ref={rootRef} className="w-full" data-invalid={props.error ? true : undefined}>
-        <div style={props.style} data-wd-key={props["data-wd-key"]} className={containerClasses}>
+        <div data-wd-key={props["data-wd-key"]} className={containerClasses}>
           {props.wideMode ? (
             <>
               {/* wideMode: label + action share a header row, content below */}
               <div className="flex items-center justify-between gap-2 overflow-visible">
-                <div id={labelId} className="maputnik-input-block-label min-w-0 flex-1">
+                <div
+                  id={labelId}
+                  data-slot="input-block-label"
+                  className="min-w-0 flex-1 select-none self-center text-body-md-medium text-foreground"
+                >
                   {labelNode}
                 </div>
                 {props.action && (
-                  <div className="maputnik-input-block-action !w-auto !flex-none !basis-auto overflow-visible">
+                  <div
+                    data-slot="input-block-action"
+                    className="w-auto flex-none basis-auto overflow-visible text-right text-body-sm text-muted-foreground select-none self-center"
+                  >
                     {props.action}
                   </div>
                 )}
               </div>
-              <div className="maputnik-input-block-content w-full min-w-0" ref={blockElRef}>
+              <div
+                data-slot="input-block-content"
+                className="w-full min-w-0 flex-1"
+                ref={blockElRef}
+              >
                 {props.children}
               </div>
             </>
@@ -81,11 +91,11 @@ export const Block: React.FC<BlockProps> = (props) => {
               {/* inline / default: three-column horizontal */}
               <div
                 id={labelId}
-                className={cn("maputnik-input-block-label shrink-0", {
-                  "w-[100px] leading-tight": trailing,
-                  "w-auto min-w-[72px]": props.inline && !trailing,
-                  "w-[96px]": !props.inline && !trailing,
-                  "pt-0.5": !props.inline && !trailing,
+                data-slot="input-block-label"
+                className={cn("shrink-0 select-none self-center text-body-md-medium text-foreground", {
+                  "w-25 leading-tight": trailing,
+                  "w-auto min-w-18": props.inline && !trailing,
+                  "w-24 pt-0.5": !props.inline && !trailing,
                 })}
               >
                 {labelNode}
@@ -93,26 +103,32 @@ export const Block: React.FC<BlockProps> = (props) => {
 
               {props.action && !trailing ? (
                 <div
-                  className={cn("maputnik-input-block-action shrink-0 text-right", {
-                    "self-center": props.inline,
-                    "self-start pt-0.5": !props.inline,
-                  })}
+                  data-slot="input-block-action"
+                  className={cn(
+                    "w-16 flex-none select-none text-right text-body-sm text-muted-foreground",
+                    {
+                      "self-center": props.inline,
+                      "self-start pt-0.5": !props.inline,
+                    },
+                  )}
                 >
                   {props.action}
                 </div>
               ) : null}
 
               <div
-                className={cn("maputnik-input-block-content", {
-                  "min-w-0 flex-1": true,
-                })}
+                data-slot="input-block-content"
+                className="w-auto min-w-0 flex-1"
                 ref={blockElRef}
               >
                 {props.children}
               </div>
 
               {props.action && trailing ? (
-                <div className="maputnik-input-block-action flex shrink-0 items-center justify-end gap-0.5 self-center">
+                <div
+                  data-slot="input-block-action"
+                  className="flex w-16 flex-none items-center justify-end gap-0.5 self-center text-right text-body-sm text-muted-foreground select-none"
+                >
                   {props.action}
                 </div>
               ) : null}

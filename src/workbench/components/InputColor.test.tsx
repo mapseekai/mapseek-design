@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { Children, cloneElement, isValidElement, type ReactElement, type ReactNode } from "react"
+import { Children, cloneElement, isValidElement, type ReactElement, type ReactNode, useState } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
@@ -95,6 +95,46 @@ describe("InputColor", () => {
 })
 
 describe("color edit lifecycle", () => {
+  it("flushes the latest opacity on close and restores it on reopen", () => {
+    vi.useFakeTimers()
+    try {
+      const onChange = vi.fn()
+      function Controlled() {
+        const [value, setValue] = useState("#000000")
+        return (
+          <InputColor
+            aria-label="Layer color"
+            value={value}
+            onChange={(next) => {
+              onChange(next)
+              if (typeof next === "string") setValue(next)
+            }}
+          />
+        )
+      }
+
+      render(<Controlled />)
+      const input = screen.getByLabelText<HTMLInputElement>("Layer color", { selector: "input" })
+      fireEvent.focus(input)
+      const alpha = screen.getAllByRole("slider")[1]
+      fireEvent.keyDown(alpha, { key: "PageDown" })
+      fireEvent.keyDown(alpha, { key: "PageDown" })
+
+      fireEvent.blur(input)
+      fireEvent.click(screen.getByText("Close test picker", { selector: "button" }))
+      expect(input.value).toBe("#000000CC")
+      expect(onChange.mock.calls).toEqual([
+        ["rgba(0, 0, 0, 0.9)"],
+        ["rgba(0, 0, 0, 0.8)"],
+      ])
+
+      fireEvent.focus(input)
+      expect(screen.getAllByRole("slider")[1].getAttribute("aria-valuenow")).toBe("80")
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it("closes the color editor without a duplicate commit and accepts external undo", () => {
     const onChange = vi.fn()
     const view = render(
@@ -105,7 +145,7 @@ describe("color edit lifecycle", () => {
     fireEvent.change(input, { target: { value: "#224466" } })
     view.rerender(<InputColor aria-label="History color" value="#224466" onChange={onChange} />)
     fireEvent.blur(input)
-    fireEvent.click(screen.getByRole("button", { name: "Close test picker" }))
+    fireEvent.click(screen.getByText("Close test picker", { selector: "button" }))
     view.rerender(<InputColor aria-label="History color" value="#ecf2f0" onChange={onChange} />)
     expect((input as HTMLInputElement).value).toBe("#ecf2f0")
     expect(onChange).toHaveBeenCalledTimes(1)

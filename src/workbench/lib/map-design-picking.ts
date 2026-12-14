@@ -88,7 +88,7 @@ export function featureScopeAvailable(
     | undefined
   if (
     source?.type !== "geojson" ||
-    source.promoteId != null ||
+    (source.promoteId !== undefined && source.promoteId !== null) ||
     typeof source.data !== "object" ||
     source.data === null
   )

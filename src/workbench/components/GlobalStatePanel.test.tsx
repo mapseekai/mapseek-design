@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 
-import { EditorView } from "@codemirror/view"
+import type { ComponentType, ReactNode } from "react"
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
+import { waitForJsonEditor } from "../test/wait-for-json-editor"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { useEditorUiStore } from "../lib/store/editor-ui-store"
 import GlobalStatePanel from "./GlobalStatePanel"
@@ -18,17 +19,18 @@ vi.mock("react-i18next", () => ({
       dir: () => "ltr",
     },
   }),
-  Trans: ({ children }: any) => children,
-  withTranslation: () => (Component: any) => (props: any) => (
-    <Component {...props} t={(key: string) => key} />
-  ),
+  Trans: ({ children }: { children?: ReactNode }) => children,
+  withTranslation:
+    () =>
+    <P extends object>(Component: ComponentType<P & { t: (key: string) => string }>) =>
+    (props: P) => <Component {...props} t={(key: string) => key} />,
 }))
 describe("muse-regressions", () => {
   afterEach(() => {
     cleanup()
     useEditorUiStore.setState(useEditorUiStore.getInitialState(), true)
   })
-  it("preserves global-state types and rejects duplicate variable names", () => {
+  it("preserves global-state types and rejects duplicate variable names", async () => {
     const onStyleChanged = vi.fn()
     render(
       <GlobalStatePanel
@@ -60,7 +62,8 @@ describe("muse-regressions", () => {
     fireEvent.blur(names[0])
     expect(onStyleChanged).not.toHaveBeenCalled()
     expect(useEditorUiStore.getState().infos.join()).toContain("unique")
-    const view = EditorView.findFromDOM(document.querySelectorAll<HTMLElement>(".cm-editor")[1])!
+    const view = await waitForJsonEditor(1)
+    expect(view.state.doc.toString()).toBe("false")
     act(() =>
       view.dispatch({
         changes: {
@@ -78,5 +81,5 @@ describe("muse-regressions", () => {
         default: true,
       },
     })
-  })
+  }, 15_000)
 })

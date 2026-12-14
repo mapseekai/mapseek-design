@@ -15,6 +15,7 @@ import {
   maplibreStyleSpec as latest,
 } from "../../index"
 import { useEditorUiStore } from "../lib/store/editor-ui-store"
+import type { StyleFieldSpec, StyleSpecRoot } from "../../style-spec-types"
 import ExpressionProperty from "./_ExpressionProperty"
 import { ExpressionForm } from "./ExpressionForm"
 
@@ -26,7 +27,18 @@ afterEach(cleanup)
 
 const spec = latest.paint_hillshade["hillshade-exaggeration"]
 const original = ["interpolate", ["linear"], ["zoom"], 12, 0.5, 17, 0.3]
-function fixture(value: any, fieldSpec: any = spec, fieldName = "hillshade-exaggeration") {
+function lastCallArray(commit: ReturnType<typeof vi.fn>): unknown[] {
+  const call = commit.mock.calls.at(-1)
+  if (!call || !Array.isArray(call[0])) {
+    throw new Error("Expected array commit payload")
+  }
+  return call[0]
+}
+function fixture(
+  value: unknown,
+  fieldSpec: StyleFieldSpec = spec,
+  fieldName = "hillshade-exaggeration",
+) {
   const commit = vi.fn()
   function Fixture() {
     const [current, setCurrent] = useState(value)
@@ -49,12 +61,16 @@ function fixture(value: any, fieldSpec: any = spec, fieldName = "hillshade-exagg
 it("edits imported zoom interpolation without converting or mutating it", () => {
   const commit = fixture(original)
   expect(commit).not.toHaveBeenCalled()
-  expect((screen.getByRole("textbox", { name: "阈值 1" }) as HTMLInputElement).value).toBe("12")
-  fireEvent.change(screen.getByRole("textbox", { name: "输出值 1" }), { target: { value: "0.7" } })
-  const result = commit.mock.calls.at(-1)![0]
+  expect(screen.getByLabelText<HTMLInputElement>("阈值 1", { selector: "input" }).value).toBe("12")
+  fireEvent.change(screen.getByLabelText("输出值 1", { selector: "input" }), { target: { value: "0.7" } })
+  const result = commit.mock.calls.at(-1)?.[0]
   expect(result).toEqual(["interpolate", ["linear"], ["zoom"], 12, 0.7, 17, 0.3])
   expect(original[4]).toBe(0.5)
-  const parsed = createPropertyExpression(result, "hillshade-exaggeration", spec as any)
+  const parsed = createPropertyExpression(
+    result,
+    "hillshade-exaggeration",
+    spec as unknown as Parameters<typeof createPropertyExpression>[2],
+  )
   expect(parsed.result).toBe("success")
   if (parsed.result === "success") expect(parsed.value.evaluate({ zoom: 14.5 })).toBeCloseTo(0.5)
   expect(document.querySelector("details")?.open).toBe(false)
@@ -75,12 +91,12 @@ it.each([10, 12])(
       /ascending/,
     )
     fireEvent.change(screen.getByRole("textbox", { name: "阈值 2" }), { target: { value: "18" } })
-    expect(commit.mock.calls.at(-1)![0][5]).toBe(18)
+    expect(lastCallArray(commit)[5]).toBe(18)
     expect(screen.queryByRole("alert")).toBeNull()
     fireEvent.click(screen.getByRole("button", { name: "添加分段" }))
-    expect(commit.mock.calls.at(-1)![0].slice(-2)).toEqual([19, 0.3])
+    expect(lastCallArray(commit).slice(-2)).toEqual([19, 0.3])
     fireEvent.click(screen.getAllByRole("button", { name: "删除分段" })[2])
-    expect(commit.mock.calls.at(-1)![0]).toHaveLength(7)
+    expect(lastCallArray(commit)).toHaveLength(7)
   },
 )
 it.each([
@@ -92,7 +108,7 @@ it.each([
   fireEvent.change(screen.getByRole("textbox", { name: label as string }), {
     target: { value: String(next) },
   })
-  const expected = structuredClone(value) as any[]
+  const expected = structuredClone(value) as unknown[]
   expected[index as number] = next
   expect(commit).toHaveBeenLastCalledWith(expected)
 })
@@ -109,19 +125,22 @@ it("keeps literal arrays literal even when their first element names an operator
   fireEvent.blur(screen.getByRole("textbox", { name: "固定值 2" }))
   expect(commit).toHaveBeenCalledWith(["literal", ["get", "font"]])
 })
-it("renders modern expressions for every supported layer property without emitting changes", () => {
-  let total = 0,
-    modern = 0
+type PropertyExample = { key: string; field: StyleFieldSpec; value: unknown }
+
+function expressionExamples() {
+  let total = 0
+  const groups: { group: string; entries: PropertyExample[] }[] = []
   const types = new Set<string>()
   for (const [group, fields] of Object.entries(latest)) {
     if (!/^(paint|layout)_/.test(group)) continue
     types.add(group.replace(/^(paint|layout)_/, ""))
-    for (const [key, field] of Object.entries(fields as any) as [string, any][]) {
+    const entries: PropertyExample[] = []
+    for (const [key, field] of Object.entries(fields as Record<string, StyleFieldSpec>)) {
       total++
       if (!field.expression) continue
       const fallback = findDefaultFromSpec(field)
-      let value: any = field.default
-      if (field.expression.parameters.includes("zoom")) {
+      let value: unknown = field.default
+      if (field.expression.parameters?.includes("zoom")) {
         try {
           value = styleFunction.convertFunction(
             {
@@ -130,26 +149,37 @@ it("renders modern expressions for every supported layer property without emitti
                 [10, fallback],
               ],
             },
-            field,
+            field as unknown as Parameters<typeof styleFunction.convertFunction>[1],
           )
         } catch {
           continue
         }
       } else value = ["literal", fallback]
       if (validateSpecValue(value, field, key, group.split("_")[0]).length) continue
-      const commit = vi.fn()
-      const markup = renderToStaticMarkup(
-        <ExpressionForm value={value} spec={field} onChange={commit} />,
-      )
-      expect(markup, key).not.toContain("<textarea")
-      expect(markup.length, key).toBeGreaterThan(0)
-      expect(commit).not.toHaveBeenCalled()
-      modern++
+      entries.push({ key, field, value })
     }
+    if (entries.length) groups.push({ group, entries })
   }
-  expect(total).toBe(146)
-  expect(types.size).toBeGreaterThanOrEqual(9)
-  expect(modern).toBeGreaterThan(90)
+  return { total, types, groups }
+}
+
+const examples = expressionExamples()
+it("covers the supported layer properties and modern expressions", () => {
+  expect(examples.total).toBe(146)
+  expect(examples.types.size).toBeGreaterThanOrEqual(9)
+  expect(examples.groups.reduce((sum, group) => sum + group.entries.length, 0)).toBeGreaterThan(90)
+})
+
+it.each(examples.groups)("renders modern expressions for $group without emitting changes", ({ entries }) => {
+  for (const { key, field, value } of entries) {
+    const commit = vi.fn()
+    const markup = renderToStaticMarkup(
+      <ExpressionForm value={value} spec={field} onChange={commit} />,
+    )
+    expect(markup, key).not.toContain("<textarea")
+    expect(markup.length, key).toBeGreaterThan(0)
+    expect(commit).not.toHaveBeenCalled()
+  }
 })
 
 it("validates nested variable expressions in the full property context", async () => {
@@ -160,7 +190,8 @@ it("validates nested variable expressions in the full property context", async (
     ["interpolate", ["exponential", 1.5], ["var", "size"], 0, 2, 100, 10],
   ]
   const commit = fixture(value, latest.paint_circle["circle-radius"], "circle-radius")
-  const details = screen.getByText("设置规则 · 定义变量").closest("details")!
+  const details = screen.getByText("设置规则 · 定义变量").closest("details")
+  if (!details) throw new Error("Expected details element")
   details.open = true
   fireEvent(details, new Event("toggle"))
   await screen.findByRole("textbox", { name: "输出值 1" })
@@ -176,7 +207,7 @@ it("edits literal array values inside step outputs and preserves their wrappers"
   const value = ["step", ["zoom"], ["literal", [1, 2]], 10, ["literal", [2, 3]]]
   const commit = fixture(value, latest.paint_line["line-dasharray"], "line-dasharray")
   fireEvent.click(screen.getAllByRole("button", { name: "添加值" })[0])
-  expect(commit.mock.calls.at(-1)![0][2]).toEqual(["literal", [1, 2, 2]])
+  expect(lastCallArray(commit)[2]).toEqual(["literal", [1, 2, 2]])
 })
 it("does not offer resizing for fixed-length arrays", () => {
   render(
@@ -200,14 +231,15 @@ it("edits conditions as typed fields without changing the remaining rule or fall
   const controls = screen.getAllByRole("textbox", { name: "Value" })
   fireEvent.change(controls[0], { target: { value: "2" } })
   const result = structuredClone(value)
-  ;(result[1] as any[])[1][2] = 2
+  const anyBranches = result[1] as [string, [string, unknown, unknown], [string, unknown, unknown]]
+  anyBranches[1][2] = 2
   expect(commit).toHaveBeenLastCalledWith(result)
   fireEvent.change(controls[1], { target: { value: "bridge" } })
   fireEvent.blur(controls[1])
-  ;(result[1] as any[])[2][2] = "bridge"
+  anyBranches[2][2] = "bridge"
   expect(commit).toHaveBeenLastCalledWith(result)
   fireEvent.click(screen.getByRole("button", { name: "添加条件" }))
-  expect(commit.mock.calls.at(-1)![0][1]).toHaveLength(4)
+  expect(lastCallArray(commit)[1]).toHaveLength(4)
   fireEvent.click(screen.getByRole("button", { name: "删除条件 3" }))
   expect(commit).toHaveBeenLastCalledWith(result)
 })
@@ -223,9 +255,9 @@ it("adds conditions to a single rule and changes rule priority without losing ou
   fireEvent.click(screen.getAllByRole("button", { name: "下移规则" })[0])
   expect(commit).toHaveBeenLastCalledWith(["case", second, 0.8, first, 0.5, 0.1])
   fireEvent.click(screen.getAllByRole("button", { name: "添加条件" })[1])
-  expect(commit.mock.calls.at(-1)![0][3]).toEqual(["all", first, ["==", ["get", "class"], ""]])
+  expect(lastCallArray(commit)[3]).toEqual(["all", first, ["==", ["get", "class"], ""]])
   fireEvent.click(screen.getAllByRole("button", { name: "删除规则" })[0])
-  expect(commit.mock.calls.at(-1)![0]).toHaveLength(4)
+  expect(lastCallArray(commit)).toHaveLength(4)
 })
 
 it("keeps nested styles collapsed until opened and preserves the surrounding match", async () => {
@@ -275,7 +307,10 @@ it("preserves unknown geometry comparison values in the advanced form", () => {
   expect(onChange).not.toHaveBeenCalled()
 })
 
-const paths = ((globalThis as any).process.env.MUSE_EXPRESSION_AUDIT_FILES ?? "")
+const paths = (
+  (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env
+    ?.MUSE_EXPRESSION_AUDIT_FILES ?? ""
+)
   .split(":")
   .filter(Boolean)
 it.skipIf(!paths.length)(
@@ -287,13 +322,17 @@ it.skipIf(!paths.length)(
       const counts: Record<string, number> = {}
       let fields = 0
       let expressions = 0
+      const specRoot = latest as StyleSpecRoot
       for (const layer of style.layers) {
         counts[layer.type] = (counts[layer.type] ?? 0) + 1
         for (const kind of ["paint", "layout"]) {
           for (const [key, value] of Object.entries(layer[kind] ?? {})) {
             fields++
             if (!isExpression(value)) continue
-            const spec = (latest as any)[`${kind}_${layer.type}`]?.[key]
+            const groupSpec = specRoot[`${kind}_${layer.type}`] as
+              | Record<string, StyleFieldSpec>
+              | undefined
+            const spec = groupSpec?.[key]
             expect(spec, `${layer.id}/${key}`).toBeTruthy()
             const commit = vi.fn()
             const markup = renderToStaticMarkup(

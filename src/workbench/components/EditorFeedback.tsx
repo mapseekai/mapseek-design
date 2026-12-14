@@ -12,7 +12,11 @@ export default function EditorFeedback({
   saveFailed: boolean
 }) {
   const { t } = useTranslation()
-  const { infos, errors, draftErrors, loadFailed, setInfos } = useEditorUiStore()
+  const recoveryText = useEditorUiStore((state) => state.recoveryText)
+  const infos = useEditorUiStore((state) => state.infos)
+  const errors = useEditorUiStore((state) => state.errors)
+  const draftErrors = useEditorUiStore((state) => state.draftErrors)
+  const loadFailed = useEditorUiStore((state) => state.loadFailed)
   const messages = [
     ...new Set([...infos, ...errors.map((e) => e.message), ...Object.values(draftErrors).flat()]),
   ]
@@ -22,7 +26,7 @@ export default function EditorFeedback({
   const details = messages[0].length > 180 ? messages : messages.slice(1)
   return (
     <aside
-      className="fixed left-20 top-16 z-40 max-h-[35vh] w-[min(28rem,calc(100vw-6rem))] overflow-auto bg-card"
+      className="max-h-35vh w-feedback-toast fixed left-20 top-16 z-40 overflow-auto bg-card"
       aria-live="polite"
     >
       <StyleEditorModalAlert dismissLabel={t("Dismiss")} onDismiss={() => setDismissed(signature)}>
@@ -31,11 +35,23 @@ export default function EditorFeedback({
           {details.length > 0 && (
             <details>
               <summary className="cursor-pointer text-body-sm">{t("Error details")}</summary>
-              <div className="mt-2 space-y-1 break-words text-body-sm">
+              <div className="mt-2 flex flex-col gap-1 break-words text-body-sm">
                 {details.map((message, index) => (
                   <p key={index}>{message}</p>
                 ))}
               </div>
+            </details>
+          )}
+          {recoveryText !== undefined && (
+            <details>
+              <summary className="cursor-pointer text-body-sm">{t("Recover original draft")}</summary>
+              <textarea
+                className="mt-1 w-full font-mono text-body-sm"
+                readOnly
+                aria-label={t("Original draft")}
+                value={recoveryText}
+                onFocus={event => event.currentTarget.select()}
+              />
             </details>
           )}
           <div className="flex gap-2">
@@ -46,7 +62,9 @@ export default function EditorFeedback({
                 try {
                   await navigator.clipboard.writeText(messages.join("\n"))
                 } catch {
-                  setInfos([t("Clipboard unavailable. Select and copy the error text.")])
+                  useEditorUiStore
+                    .getState()
+                    .setInfos([t("Clipboard unavailable. Select and copy the error text.")])
                 }
               }}
             >

@@ -81,13 +81,19 @@ export function FloatingAssistant({
         "fixed right-4 bottom-4 z-40 flex flex-col overflow-hidden border border-border-strong bg-background text-foreground shadow-lg",
         open
           ? large
-            ? "h-[calc(100dvh-88px)] w-[min(880px,calc(100vw-32px))]"
-            : "h-[min(720px,calc(100dvh-88px))] w-[min(480px,calc(100vw-32px))]"
-          : "w-[min(180px,calc(100vw-32px))]",
+            ? "h-assistant-max w-assistant-max"
+            : "h-assistant-compact w-assistant-compact"
+          : "w-assistant-min",
+        position && "top-(--assistant-y) left-(--assistant-x) right-auto bottom-auto",
         className,
       )}
       style={
-        position ? { left: position.x, top: position.y, right: "auto", bottom: "auto" } : undefined
+        position
+          ? ({
+              "--assistant-x": `${position.x}px`,
+              "--assistant-y": `${position.y}px`,
+            } as React.CSSProperties)
+          : undefined
       }
       onKeyDown={(event) => {
         if (event.key === "Escape" && !event.defaultPrevented) {
@@ -109,8 +115,8 @@ export function FloatingAssistant({
           title="拖动移动，方向键微调"
           className="flex h-8 w-5 shrink-0 cursor-grab touch-none items-center justify-center text-muted-foreground focus-visible:outline focus-visible:outline-ring active:cursor-grabbing"
           onPointerDown={(event) => {
-            if (event.button !== 0) return
-            const rect = panel.current!.getBoundingClientRect()
+            if (event.button !== 0 || !panel.current) return
+            const rect = panel.current.getBoundingClientRect()
             drag.current = { x: event.clientX, y: event.clientY, left: rect.left, top: rect.top }
             event.currentTarget.setPointerCapture(event.pointerId)
           }}
@@ -135,9 +141,9 @@ export function FloatingAssistant({
               ArrowDown: [0, 20],
             }
             const step = delta[event.key]
-            if (!step) return
+            if (!step || !panel.current) return
             event.preventDefault()
-            const rect = panel.current!.getBoundingClientRect()
+            const rect = panel.current.getBoundingClientRect()
             move(rect.left + step[0], rect.top + step[1])
           }}
         >

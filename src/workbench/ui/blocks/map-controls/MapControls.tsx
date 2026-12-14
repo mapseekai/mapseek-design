@@ -32,7 +32,7 @@ function MapControlButton({
       </Button>
       <span
         role="tooltip"
-        className="pointer-events-none absolute top-1/2 right-[calc(100%+6px)] z-50 -translate-y-1/2 whitespace-nowrap bg-foreground px-2 py-1 text-body-md text-background opacity-0 transition-opacity after:absolute after:top-1/2 after:right-[-4px] after:size-2 after:-translate-y-1/2 after:rotate-45 after:bg-foreground group-hover:opacity-100 group-focus-within:opacity-100"
+        className="pointer-events-none absolute top-1/2 right-full z-50 mr-1.5 -translate-y-1/2 rounded-md whitespace-nowrap bg-foreground px-2 py-1 text-body-md text-background opacity-0 transition-opacity after:absolute after:top-1/2 after:-right-1 after:size-2 after:-translate-y-1/2 after:rotate-45 after:bg-foreground group-hover:opacity-100 group-focus-within:opacity-100"
       >
         {label}
       </span>
@@ -50,21 +50,21 @@ export function MapControls({
   className,
 }: MapControlsProps) {
   return (
-    <div className={cn("flex flex-col border border-border bg-card", className)}>
+    <div className={cn("flex flex-col rounded-lg border border-border bg-card shadow-map-float", className)}>
       <MapControlButton label={labels.zoomIn} onClick={onZoomIn}>
-        <IconPlus size={14} stroke={1.5} />
+        <IconPlus className="size-4" stroke={1.75} />
       </MapControlButton>
       <MapControlButton label={labels.zoomOut} onClick={onZoomOut} divider>
-        <IconMinus size={14} stroke={1.5} />
+        <IconMinus className="size-4" stroke={1.75} />
       </MapControlButton>
       {onLocate && (
         <MapControlButton label={labels.locate} onClick={onLocate} divider>
-          <IconCurrentLocation size={14} stroke={1.5} />
+          <IconCurrentLocation className="size-4" stroke={1.75} />
         </MapControlButton>
       )}
       {onHome && (
         <MapControlButton label={labels.home} onClick={onHome} divider>
-          <IconHome size={14} stroke={1.5} />
+          <IconHome className="size-4" stroke={1.75} />
         </MapControlButton>
       )}
     </div>

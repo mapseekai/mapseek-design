@@ -4,6 +4,7 @@ import {
   function as styleFunction,
 } from "@maplibre/maplibre-gl-style-spec"
 import { convertTokenString, findDefaultFromSpec } from "./spec-helper.js"
+import type { StyleFieldSpec } from "./style-spec-types.js"
 import { validateSpecValue } from "./spec-validation.js"
 
 export type StyleModeId =
@@ -121,7 +122,7 @@ function opFromColorSpace(colorSpace: ColorSpaceMode): string {
   return "interpolate"
 }
 
-function isTokenStringLiteral(value: unknown, fieldSpec: any): boolean {
+function isTokenStringLiteral(value: unknown, fieldSpec: StyleFieldSpec | undefined): boolean {
   return (
     Array.isArray(value) &&
     value.length === 2 &&
@@ -143,7 +144,7 @@ export function isLegacyStyleFunction(value: unknown): boolean {
  * Derive dynamic styling capabilities strictly from the MapLibre field spec.
  */
 export function getSupportedStyleModes(
-  fieldSpec: any,
+  fieldSpec: StyleFieldSpec | undefined,
   fieldName?: string,
 ): SupportedStyleModes {
   const expr = fieldSpec?.expression
@@ -160,7 +161,8 @@ export function getSupportedStyleModes(
     }
   }
   const params: string[] = Array.isArray(expr.parameters) ? expr.parameters : []
-  const propertyType: string = fieldSpec?.["property-type"] ?? ""
+  const propertyType =
+    typeof fieldSpec?.["property-type"] === "string" ? fieldSpec["property-type"] : ""
   const dataDriven =
     propertyType === "data-driven" ||
     propertyType === "cross-faded-data-driven" ||
@@ -182,7 +184,7 @@ export function getSupportedStyleModes(
 }
 
 export function supportsAdvancedStyling(
-  fieldSpec: any,
+  fieldSpec: StyleFieldSpec | undefined,
   fieldName?: string,
   options?: { hasTransitionHandler?: boolean },
 ): boolean {
@@ -194,7 +196,7 @@ export function supportsAdvancedStyling(
   return hasVisualModes || isColorRamp || hasTransition
 }
 
-export function getExpressionDefaultValue(fieldSpec: any, fieldName?: string): unknown {
+export function getExpressionDefaultValue(fieldSpec: StyleFieldSpec | undefined, fieldName?: string): unknown {
   if (fieldName === "line-dasharray") return [2, 2]
   if (fieldSpec?.type === "resolvedImage") return ""
   if (fieldSpec?.type === "formatted") return ""
@@ -212,7 +214,7 @@ export function getExpressionDefaultValue(fieldSpec: any, fieldName?: string): u
   return fallback
 }
 
-function unwrapOutputLiteral(val: unknown, fieldSpec: any): unknown {
+function unwrapOutputLiteral(val: unknown, fieldSpec: StyleFieldSpec | undefined): unknown {
   if (Array.isArray(val) && val.length === 2 && val[0] === "literal") {
     if (isTokenStringLiteral(val, fieldSpec)) return val
     return val[1]
@@ -220,7 +222,7 @@ function unwrapOutputLiteral(val: unknown, fieldSpec: any): unknown {
   return val
 }
 
-function wrapOutputValue(val: unknown, fieldSpec: any): unknown {
+function wrapOutputValue(val: unknown, fieldSpec: StyleFieldSpec | undefined): unknown {
   if (val === undefined) {
     return wrapOutputValue(getExpressionDefaultValue(fieldSpec), fieldSpec)
   }
@@ -241,7 +243,7 @@ function wrapOutputValue(val: unknown, fieldSpec: any): unknown {
   return val
 }
 
-function isStaticOutput(val: unknown, fieldSpec: any): boolean {
+function isStaticOutput(val: unknown, fieldSpec: StyleFieldSpec | undefined): boolean {
   if (!isExpression(val)) return true
   if (Array.isArray(val) && val.length === 2 && val[0] === "literal") {
     return !isTokenStringLiteral(val, fieldSpec)
@@ -260,7 +262,7 @@ function isGetFieldExpr(val: unknown): val is ["get", string] {
 
 function parseMatchOutput(
   expr: unknown,
-  fieldSpec: any,
+  fieldSpec: StyleFieldSpec | undefined,
 ): { property: string; rows: PropertyCategoryRow[]; fallback: unknown } | null {
   if (!Array.isArray(expr) || expr[0] !== "match" || expr.length < 5) return null
   if (!isGetFieldExpr(expr[1])) return null
@@ -366,7 +368,7 @@ function sameNumberList(a: number[], b: number[]): boolean {
 
 function parseNumericPropertyOutput(
   expr: unknown,
-  fieldSpec: any,
+  fieldSpec: StyleFieldSpec | undefined,
 ): {
   property: string
   method: "linear" | "exponential" | "step"
@@ -431,27 +433,32 @@ function parseNumericPropertyOutput(
 function tryParseZoomPropertyNumericGrid(
   zoomSpec: NonNullable<ReturnType<typeof parseZoomSpec>>,
   rawStops: Array<{ zoom: number; value: unknown }>,
-  fieldSpec: any,
+  fieldSpec: StyleFieldSpec | undefined,
 ): PropertyStyleModel | null {
   if (zoomSpec.method === "cubic-bezier" || zoomSpec.kind === "step") return null
-  const parsedOutputs = rawStops.map((stop) => ({
-    zoom: stop.zoom,
-    parsed: parseNumericPropertyOutput(stop.value, fieldSpec),
-  }))
-  if (!parsedOutputs.every((item) => item.parsed !== null)) return null
-  const first = parsedOutputs[0].parsed!
+  const validOutputs: Array<{
+    zoom: number
+    parsed: NonNullable<ReturnType<typeof parseNumericPropertyOutput>>
+  }> = []
+  for (const stop of rawStops) {
+    const parsed = parseNumericPropertyOutput(stop.value, fieldSpec)
+    if (parsed === null) return null
+    validOutputs.push({ zoom: stop.zoom, parsed })
+  }
+  if (validOutputs.length === 0) return null
+  const first = validOutputs[0].parsed
   if (
-    !parsedOutputs.every(
+    !validOutputs.every(
       (item) =>
-        item.parsed!.property === first.property &&
-        item.parsed!.method === first.method &&
-        sameNumberList(item.parsed!.stops, first.stops),
+        item.parsed.property === first.property &&
+        item.parsed.method === first.method &&
+        sameNumberList(item.parsed.stops, first.stops),
     )
   ) {
     return null
   }
-  const zoomLevels = parsedOutputs.map((item) => item.zoom)
-  const gridValues = parsedOutputs.map((item) => item.parsed!.values)
+  const zoomLevels = validOutputs.map((item) => item.zoom)
+  const gridValues = validOutputs.map((item) => item.parsed.values)
   const fallback = getExpressionDefaultValue(fieldSpec)
   return {
     mode: "zoom_property",
@@ -483,7 +490,7 @@ function tryParseZoomPropertyNumericGrid(
 function tryParseZoomPropertyMatrix(
   zoomSpec: NonNullable<ReturnType<typeof parseZoomSpec>>,
   rawStops: Array<{ zoom: number; value: unknown }>,
-  fieldSpec: any,
+  fieldSpec: StyleFieldSpec | undefined,
 ): PropertyStyleModel | null {
   if (zoomSpec.method === "cubic-bezier") return null
   const parsedMatches = rawStops.map((stop) => ({
@@ -492,13 +499,19 @@ function tryParseZoomPropertyMatrix(
     match: parseMatchOutput(stop.value, fieldSpec),
   }))
 
-  const matchEntries = parsedMatches.filter((item) => item.match !== null)
+  const matchEntries = parsedMatches.filter(
+    (
+      item,
+    ): item is (typeof parsedMatches)[number] & {
+      match: NonNullable<(typeof parsedMatches)[number]["match"]>
+    } => item.match !== null,
+  )
   if (matchEntries.length === 0) return null
 
-  const property = matchEntries[0].match!.property
-  if (!matchEntries.every((item) => item.match!.property === property)) return null
+  const property = matchEntries[0].match.property
+  if (!matchEntries.every((item) => item.match.property === property)) return null
 
-  const templateRows = matchEntries[0].match!.rows
+  const templateRows = matchEntries[0].match.rows
   const compatible = parsedMatches.every((item) => {
     if (item.match) {
       if (item.match.rows.length !== templateRows.length) return false
@@ -561,7 +574,7 @@ function tryParseZoomPropertyMatrix(
   }
 }
 
-function parsePropertyExpression(expr: unknown[], fieldSpec: any): PropertyStyleModel | null {
+function parsePropertyExpression(expr: unknown[], fieldSpec: StyleFieldSpec | undefined): PropertyStyleModel | null {
   const op = expr[0]
   if (isGetFieldExpr(expr)) {
     return {
@@ -754,7 +767,7 @@ function parseLineGradientExpression(expr: unknown[]): PropertyStyleModel | null
  */
 export function parsePropertyStyle(
   value: unknown,
-  fieldSpec: any,
+  fieldSpec: StyleFieldSpec | undefined,
   fieldName?: string,
 ): PropertyStyleModel {
   if (value === undefined) {
@@ -765,7 +778,10 @@ export function parsePropertyStyle(
   let normalized = value
   if (isLegacyStyleFunction(value)) {
     try {
-      normalized = styleFunction.convertFunction(value as any, fieldSpec)
+      normalized = styleFunction.convertFunction(
+        value as Parameters<typeof styleFunction.convertFunction>[0],
+        fieldSpec as Parameters<typeof styleFunction.convertFunction>[1],
+      )
     } catch {
       return { mode: "expression", raw: value }
     }
@@ -878,7 +894,7 @@ function serializeMatch(
   property: string,
   rows: PropertyCategoryRow[],
   fallback: unknown,
-  fieldSpec: any,
+  fieldSpec: StyleFieldSpec | undefined,
 ): unknown[] {
   const safeProp = property.trim() || "class"
   const seen = new Set<string>()
@@ -925,7 +941,7 @@ function dedupeAndSortNumericStops<T extends { zoom?: number; input?: number }>(
 /**
  * Serialize a PropertyStyleModel back into a valid MapLibre property value / expression.
  */
-export function serializePropertyStyle(model: PropertyStyleModel, fieldSpec: any): unknown {
+export function serializePropertyStyle(model: PropertyStyleModel, fieldSpec: StyleFieldSpec | undefined): unknown {
   switch (model.mode) {
     case "fixed":
       return model.value
@@ -1017,8 +1033,11 @@ export function serializePropertyStyle(model: PropertyStyleModel, fieldSpec: any
             wrapOutputValue(fallback, fieldSpec),
           ]
         }
+        default: {
+          const _exhaustive: never = model.strategy
+          throw new Error(`Unsupported property strategy: ${String(_exhaustive)}`)
+        }
       }
-      break
     }
 
     case "zoom_property": {
@@ -1215,6 +1234,10 @@ export function serializePropertyStyle(model: PropertyStyleModel, fieldSpec: any
 
     case "expression":
       return model.raw
+    default: {
+      const _exhaustive: never = model
+      throw new Error(`Unsupported property style mode: ${String(_exhaustive)}`)
+    }
   }
 }
 
@@ -1227,7 +1250,7 @@ export type DefaultModelOptions = {
 }
 
 export function createDefaultNumericGrid(
-  fieldSpec: any,
+  fieldSpec: StyleFieldSpec | undefined,
   fieldName?: string,
   baseVal?: unknown,
 ): { zoomLevels: number[]; propertyStops: number[]; gridValues: unknown[][] } {
@@ -1282,7 +1305,7 @@ export function createDefaultNumericGrid(
 export function createDefaultModelForMode(
   targetMode: StyleModeId,
   currentValue: unknown,
-  fieldSpec: any,
+  fieldSpec: StyleFieldSpec | undefined,
   options: DefaultModelOptions = {},
 ): PropertyStyleModel {
   const supported = getSupportedStyleModes(fieldSpec, options.fieldName)
@@ -1467,14 +1490,17 @@ export function createDefaultModelForMode(
       if (currentValue !== undefined && isExpression(currentValue)) {
         return { mode: "expression", raw: currentValue }
       }
-      if (currentValue === undefined && isExpression(fieldSpec?.default)) {
+      if (currentValue === undefined && fieldSpec && isExpression(fieldSpec.default)) {
         return { mode: "expression", raw: fieldSpec.default }
       }
       if (isLegacyStyleFunction(currentValue)) {
         try {
           return {
             mode: "expression",
-            raw: styleFunction.convertFunction(currentValue as any, fieldSpec),
+            raw: styleFunction.convertFunction(
+              currentValue as Parameters<typeof styleFunction.convertFunction>[0],
+              fieldSpec as Parameters<typeof styleFunction.convertFunction>[1],
+            ),
           }
         } catch {
           return { mode: "expression", raw: currentValue }
@@ -1492,6 +1518,10 @@ export function createDefaultModelForMode(
         raw: ["literal", currentValue ?? getExpressionDefaultValue(fieldSpec, options.fieldName)],
       }
     }
+    default: {
+      const _exhaustive: never = targetMode
+      throw new Error(`Unsupported target property mode: ${String(_exhaustive)}`)
+    }
   }
 }
 
@@ -1501,7 +1531,7 @@ export function createDefaultModelForMode(
  */
 export function collapseToFixedValue(
   value: unknown,
-  fieldSpec: any,
+  fieldSpec: StyleFieldSpec | undefined,
   currentZoom?: number,
 ): unknown {
   if (value === undefined) return undefined
@@ -1522,11 +1552,17 @@ export function collapseToFixedValue(
   // Try evaluating zoom-only expressions at currentZoom for seamless visual continuity.
   if (typeof currentZoom === "number" && isExpression(value)) {
     try {
-      const compiled = createPropertyExpression(value, "property", fieldSpec)
+      const compiled = createPropertyExpression(
+        value,
+        "property",
+        fieldSpec as Parameters<typeof createPropertyExpression>[2],
+      )
       if (compiled.result === "success" && compiled.value.kind === "camera") {
         const evaluated = compiled.value.evaluate(
           { zoom: currentZoom },
-          { type: "LineString", properties: {} } as any,
+          { type: "LineString", properties: {} } as unknown as NonNullable<
+            Parameters<typeof compiled.value.evaluate>[1]
+          >,
         )
         if (evaluated !== undefined && evaluated !== null) {
           if (fieldSpec?.type === "color" && typeof evaluated?.toString === "function") {
@@ -1563,7 +1599,7 @@ export function collapseToFixedValue(
 
 export function validateStyleModel(
   model: PropertyStyleModel,
-  fieldSpec: any,
+  fieldSpec: StyleFieldSpec | undefined,
   fieldName: string,
   fieldType: string,
 ): string[] {

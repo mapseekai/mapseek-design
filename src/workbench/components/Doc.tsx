@@ -47,15 +47,20 @@ const Doc: React.FC<DocProps> = ({ fieldSpec }) => {
   )
 
   return (
-    <div className="space-y-3 text-body-sm text-muted-foreground">
+    <div className="flex flex-col gap-3 text-body-sm text-muted-foreground">
       {doc && (
         <div className="max-w-none">
           <div data-wd-key="spec-field-doc" className="leading-snug [&_p]:my-0">
             <Markdown components={markdownComponents}>{t(doc)}</Markdown>
           </div>
           {renderValues && (
-            <ul className="mt-2 list-none space-y-2">
-              {Object.entries(values as any).map(([key, value]: [string, any]) => (
+            <ul className="mt-2 flex list-none flex-col gap-2">
+              {Object.entries(
+                (values && typeof values === "object" ? values : {}) as Record<
+                  string,
+                  { doc?: string }
+                >,
+              ).map(([key, value]) => (
                 <li key={key} className="flex flex-col gap-1">
                   <code className="w-fit rounded-none bg-muted px-1.5 py-0.5 font-mono text-body-sm font-semibold">
                     {JSON.stringify(key)}

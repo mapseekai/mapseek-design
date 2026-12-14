@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 
+import type { ComponentType, ReactNode } from "react"
+import type { LayerSpecification } from "maplibre-gl"
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { useEditorUiStore } from "../lib/store/editor-ui-store"
@@ -17,8 +19,11 @@ vi.mock("react-i18next", () => ({
       dir: () => "ltr",
     },
   }),
-  Trans: ({ children }: any) => children,
-  withTranslation: () => (C: any) => (props: any) => <C {...props} t={(key: string) => key} />,
+  Trans: ({ children }: { children?: ReactNode }) => children,
+  withTranslation:
+    () =>
+    <P extends object>(C: ComponentType<P & { t: (key: string) => string }>) =>
+    (props: P) => <C {...props} t={(key: string) => key} />,
 }))
 describe("spec-alignment", () => {
   function chooseOption(label: string, value: string) {
@@ -53,7 +58,7 @@ describe("spec-alignment", () => {
       },
     })
     const onChange = vi.fn()
-    const layer: any = {
+    const layer: LayerSpecification = {
       id: "labels",
       type: "symbol",
       source: "data",

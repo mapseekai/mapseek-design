@@ -1,65 +1,54 @@
-import type { FC, ReactNode } from "react"
+import type { FC } from "react"
 import { useTranslation } from "react-i18next"
-import { IconStack2, IconBraces, IconDatabase, IconSettings } from "@tabler/icons-react"
+import {
+  IconBraces,
+  IconDatabase,
+  IconIcons,
+  IconSettings,
+  IconStack2,
+  IconTypography,
+} from "@tabler/icons-react"
+import { type AppSideView, useEditorUiStore } from "../lib/store/editor-ui-store"
 import { Button } from "../ui/components/button"
-import { useEditorUiStore } from "../lib/store/editor-ui-store"
 
 type IconRailProps = {
-  onViewChange: (view: "layers" | "settings" | "sources" | "codeEditor") => void
+  onViewChange: (view: AppSideView) => void
 }
-
-const IconRailItem: FC<{
-  active: boolean
-  onClick: () => void
-  icon: ReactNode
-  label: string
-}> = ({ active, onClick, icon, label }) => (
-  <Button
-    type="button"
-    variant="navigation"
-    aria-pressed={active}
-    size="rail"
-    className="relative"
-    onClick={onClick}
-    title={label}
-  >
-    {icon}
-    <span className="text-body-sm leading-none font-medium">{label}</span>
-  </Button>
-)
 
 const AppIconRail: FC<IconRailProps> = ({ onViewChange }) => {
   const { t } = useTranslation()
   const activeView = useEditorUiStore((state) => state.activeSideView)
+  const items: [AppSideView, typeof IconStack2, string][] = [
+    ["layers", IconStack2, t("Layers")],
+    ["sources", IconDatabase, t("Data Sources")],
+    ["fonts", IconTypography, t("Fonts")],
+    ["icons", IconIcons, t("Icons")],
+    ["codeEditor", IconBraces, t("Code")],
+    ["settings", IconSettings, t("Settings")],
+  ]
   return (
-    <div className="relative z-10 flex h-full w-16 shrink-0 flex-col items-center border-r border-border bg-card py-2">
-      <div className="flex w-full flex-col gap-2 px-2">
-        <IconRailItem
-          active={activeView === "layers"}
-          onClick={() => onViewChange("layers")}
-          icon={<IconStack2 stroke={1.75} size={20} />}
-          label={t("Layers")}
-        />
-        <IconRailItem
-          active={activeView === "sources"}
-          onClick={() => onViewChange("sources")}
-          icon={<IconDatabase stroke={1.75} size={20} />}
-          label={t("Data Sources")}
-        />
-        <IconRailItem
-          active={activeView === "codeEditor"}
-          onClick={() => onViewChange("codeEditor")}
-          icon={<IconBraces stroke={1.75} size={20} />}
-          label={t("Code")}
-        />
-        <IconRailItem
-          active={activeView === "settings"}
-          onClick={() => onViewChange("settings")}
-          icon={<IconSettings stroke={1.75} size={20} />}
-          label={t("Settings")}
-        />
-      </div>
-    </div>
+    <nav
+      aria-label={t("Editor panels")}
+      className="relative z-10 flex h-full w-14 shrink-0 flex-col gap-1 overflow-y-auto border-e border-border bg-background px-1.5 py-2"
+    >
+      {items.map(([view, Icon, label]) => (
+        <Button
+          key={view}
+          type="button"
+          variant="navigation"
+          aria-pressed={activeView === view}
+          size="rail"
+          className="max-sm:h-10"
+          onClick={() => onViewChange(view)}
+          title={label}
+        >
+          <Icon aria-hidden="true" stroke={1.75} className="size-4.5" />
+          <span className="max-w-full shrink-0 truncate text-body-xs leading-tight font-medium">
+            {label}
+          </span>
+        </Button>
+      ))}
+    </nav>
   )
 }
 

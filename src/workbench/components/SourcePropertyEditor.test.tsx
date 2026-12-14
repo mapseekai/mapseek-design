@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 
-import { EditorView } from "@codemirror/view"
+import type { ComponentType, ReactNode } from "react"
 import { validateStyleMin } from "@maplibre/maplibre-gl-style-spec"
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
+import { waitForJsonEditor } from "../test/wait-for-json-editor"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { useEditorUiStore } from "../lib/store/editor-ui-store"
 import SourcePropertyEditor from "./SourcePropertyEditor"
@@ -19,14 +20,15 @@ vi.mock("react-i18next", () => ({
       dir: () => "ltr",
     },
   }),
-  Trans: ({ children }: any) => children,
-  withTranslation: () => (C: any) => (props: any) => <C {...props} t={(key: string) => key} />,
+  Trans: ({ children }: { children?: ReactNode }) => children,
+  withTranslation:
+    () =>
+    <P extends object>(C: ComponentType<P & { t: (key: string) => string }>) =>
+    (props: P) => <C {...props} t={(key: string) => key} />,
 }))
 describe("spec-alignment", () => {
-  function changeJson(value: unknown, index = 0) {
-    const view = EditorView.findFromDOM(
-      document.querySelectorAll<HTMLElement>(".cm-editor")[index],
-    )!
+  async function changeJson(value: unknown, index = 0) {
+    const view = await waitForJsonEditor(index)
     act(() =>
       view.dispatch({
         changes: {
@@ -78,7 +80,7 @@ describe("spec-alignment", () => {
       water: "fid",
     })
   })
-  it("validates cluster map expressions in source context", () => {
+  it("validates cluster map expressions in source context", async () => {
     const onChange = vi.fn()
     const validate = (clusterProperties: unknown) =>
       validateStyleMin({
@@ -95,7 +97,7 @@ describe("spec-alignment", () => {
           },
         },
         layers: [],
-      } as any).map((e) => e.message)
+      } as unknown as Parameters<typeof validateStyleMin>[0]).map((e) => e.message)
     render(
       <SourcePropertyEditor
         name="clusterProperties"
@@ -106,7 +108,7 @@ describe("spec-alignment", () => {
         validate={validate}
       />,
     )
-    changeJson(["zoom"])
+    await changeJson(["zoom"])
     expect(onChange).not.toHaveBeenCalled()
     expect(Object.values(useEditorUiStore.getState().draftErrors).flat().join()).toContain("zoom")
   })

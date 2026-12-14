@@ -1,53 +1,13 @@
 import type * as React from "react"
 
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../../components/dialog"
 import { cn } from "../../lib/utils"
 import type {
   StyleEditorModalActionsProps,
   StyleEditorModalAlertProps,
-  StyleEditorModalProps,
   StyleEditorModalSectionProps,
   StyleEditorModalSourceCardProps,
   StyleEditorModalTileProps,
 } from "./types"
-
-export function StyleEditorModal({
-  open,
-  title,
-  onOpenChange,
-  children,
-  disablePointerDismissal,
-  className,
-  dataWdKey,
-}: StyleEditorModalProps) {
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={onOpenChange}
-      disablePointerDismissal={disablePointerDismissal}
-    >
-      <DialogContent
-        hideClose
-        className={cn("flex max-h-[90vh] max-w-2xl flex-col overflow-hidden", className)}
-        data-wd-key={dataWdKey}
-      >
-        <DialogHeader className="shrink-0">
-          <DialogTitle data-wd-key={dataWdKey ? `${dataWdKey}.title` : undefined}>
-            {title}
-          </DialogTitle>
-        </DialogHeader>
-        <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
-          <div
-            className="flex flex-col"
-            data-wd-key={dataWdKey ? `${dataWdKey}.content` : undefined}
-          >
-            {children}
-          </div>
-        </div>
-      </DialogContent>
-    </Dialog>
-  )
-}
 
 export function StyleEditorModalSection({
   title,
@@ -56,7 +16,7 @@ export function StyleEditorModalSection({
   className,
 }: StyleEditorModalSectionProps) {
   return (
-    <section className={cn("space-y-4 not-last:mb-8", className)}>
+    <section className={cn("flex flex-col gap-4 not-last:mb-8", className)}>
       {title ? (
         <h1 className="m-0 border-b border-border pb-1 text-headline-lg font-semibold">{title}</h1>
       ) : null}
@@ -122,8 +82,13 @@ export function StyleEditorModalTile({
         ) : null}
       </span>
       <span
-        className="aspect-video w-full bg-muted bg-cover bg-center"
-        style={imageUrl ? { backgroundImage: `url(${imageUrl})` } : undefined}
+        className={cn(
+          "aspect-video w-full bg-muted bg-cover bg-center",
+          imageUrl && "bg-image-dynamic",
+        )}
+        style={
+          imageUrl ? ({ "--bg-image-dynamic": `url(${imageUrl})` } as React.CSSProperties) : undefined
+        }
       />
     </button>
   )

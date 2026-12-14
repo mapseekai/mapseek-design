@@ -16,6 +16,7 @@ export default function SpriteEditor({
     return (
       <div className="flex flex-col gap-2">
         <FieldUrl
+          wideMode
           label={t("Sprite URL")}
           value={value ?? ""}
           onChange={(url) => onChange(url || undefined)}
@@ -41,6 +42,7 @@ export default function SpriteEditor({
             }
           />
           <FieldUrl
+            wideMode
             label={t("Sprite URL")}
             value={sprite.url}
             onChange={(url) =>

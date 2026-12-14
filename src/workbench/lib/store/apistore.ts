@@ -1,82 +1,77 @@
-import style from "../style"
+import style, { parseImportedStyle } from "../style"
 import { format } from "@maplibre/maplibre-gl-style-spec"
 import ReconnectingWebSocket from "reconnecting-websocket"
 import type { StyleStorage, OnStyleChangedCallback, StyleSpecificationWithId } from "../definitions"
 
 export type ApiStyleStoreOptions = {
   onLocalStyleChange?: OnStyleChangedCallback
+  onError?: (error: unknown) => void
 }
 
 export class ApiStyleStore implements StyleStorage {
-  localUrl: string
-  websocketUrl: string
-  latestStyleId: string | undefined = undefined
-  onLocalStyleChange: OnStyleChangedCallback
+  private readonly localUrl = `http://localhost:${window.location.port}`
+  private readonly websocketUrl = `ws://localhost:${window.location.port}/ws`
+  private latestStyleId?: string
+  private connection?: ReconnectingWebSocket
+  private writes = Promise.resolve()
 
-  constructor(opts: ApiStyleStoreOptions) {
-    this.onLocalStyleChange = opts.onLocalStyleChange || (() => {})
-    const port = window.location.port
-    const host = "localhost"
-    this.localUrl = `http://${host}:${port}`
-    this.websocketUrl = `ws://${host}:${port}/ws`
-    this.init = this.init.bind(this)
-  }
+  constructor(private readonly opts: ApiStyleStoreOptions) {}
 
   async init(): Promise<void> {
-    try {
-      const response = await fetch(this.localUrl + "/styles", { mode: "cors" })
-      const body = await response.json()
-      const styleIds = body
-      this.latestStyleId = styleIds[0]
-      this.notifyLocalChanges()
-    } catch {
-      throw new Error("Can not connect to style API")
+    const response = await fetch(this.localUrl + "/styles", { mode: "cors" })
+    if (!response.ok) throw new Error(`HTTP ${response.status}`)
+    const ids: unknown = await response.json()
+    if (!Array.isArray(ids) || typeof ids[0] !== "string" || !ids[0]) {
+      throw new Error("No latest style available.")
     }
+    this.latestStyleId = ids[0]
   }
 
   notifyLocalChanges() {
+    this.dispose()
     const connection = new ReconnectingWebSocket(this.websocketUrl)
-    connection.onmessage = (e) => {
-      if (!e.data) return
-      console.log("Received style update from API")
-      let parsedStyle = style.emptyStyle
+    this.connection = connection
+    connection.onmessage = (event) => {
+      if (this.connection !== connection) return
+      let incoming: StyleSpecificationWithId
       try {
-        parsedStyle = JSON.parse(e.data)
-      } catch (err) {
-        console.error(err)
+        incoming = parseImportedStyle(JSON.parse(event.data))
+      } catch (error) {
+        this.opts.onError?.(error)
+        return
       }
-      const updatedStyle = style.ensureStyleValidity(parsedStyle)
-      this.onLocalStyleChange(updatedStyle)
+      this.opts.onLocalStyleChange?.(incoming)
     }
+  }
+
+  dispose() {
+    if (!this.connection) return
+    this.connection.onmessage = null
+    this.connection.close()
+    this.connection = undefined
   }
 
   async getLatestStyle(): Promise<StyleSpecificationWithId> {
-    if (this.latestStyleId) {
-      const response = await fetch(this.localUrl + "/styles/" + this.latestStyleId, {
-        mode: "cors",
-      })
-      const body = await response.json()
-      return style.ensureStyleValidity(body)
-    } else {
-      throw new Error("No latest style available. You need to init the api backend first.")
-    }
+    if (!this.latestStyleId) throw new Error("No latest style available.")
+    const response = await fetch(this.localUrl + "/styles/" + encodeURIComponent(this.latestStyleId), {
+      mode: "cors",
+    })
+    if (!response.ok) throw new Error(`HTTP ${response.status}`)
+    return parseImportedStyle(await response.json())
   }
 
-  // Save current style replacing previous version
-  save(mapStyle: StyleSpecificationWithId) {
-    const styleJSON = format(style.stripAccessTokens(style.replaceAccessTokens(mapStyle)))
-
-    const id = mapStyle.id
-    fetch(this.localUrl + "/styles/" + id, {
-      method: "PUT",
-      mode: "cors",
-      headers: {
-        "Content-Type": "application/json; charset=utf-8",
-      },
-      body: styleJSON,
-    }).catch(function (error) {
-      if (error) console.error(error)
+  save(mapStyle: StyleSpecificationWithId): Promise<StyleSpecificationWithId> {
+    const body = format(style.stripAccessTokens(style.replaceAccessTokens(mapStyle)))
+    const write = this.writes.then(async () => {
+      const response = await fetch(this.localUrl + "/styles/" + encodeURIComponent(mapStyle.id), {
+        method: "PUT",
+        mode: "cors",
+        headers: { "Content-Type": "application/json; charset=utf-8" },
+        body,
+      })
+      if (!response.ok) throw new Error(`HTTP ${response.status}`)
     })
-    return mapStyle
+    this.writes = write.catch(() => {})
+    return write.then(() => mapStyle)
   }
 }

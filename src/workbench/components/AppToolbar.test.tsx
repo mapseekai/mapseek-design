@@ -3,6 +3,7 @@ import type { TFunction } from "i18next"
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, expect, it, vi } from "vitest"
 import { AppToolbarInternal } from "./AppToolbar"
+import { useEditorUiStore } from "../lib/store/editor-ui-store"
 
 const props = {
   t: ((key: string) => key) as unknown as TFunction,
@@ -11,8 +12,20 @@ const props = {
   mapStyle: { version: 8 as const, id: "style-id", name: "Sample Style", sources: {}, layers: [] },
 }
 afterEach(() => {
+  useEditorUiStore.setState(useEditorUiStore.getInitialState())
   vi.unstubAllGlobals()
   cleanup()
+})
+
+it("previews the map and returns to the same selected layer without modifying the style", () => {
+  const onStyleChanged = vi.fn()
+  useEditorUiStore.setState({ panelsVisible: true, selectedLayerIndex: 2 })
+  render(<AppToolbarInternal {...props} onStyleChanged={onStyleChanged} />)
+  fireEvent.click(screen.getByRole("button", { name: "Show map" }))
+  expect(useEditorUiStore.getState().panelsVisible).toBe(false)
+  fireEvent.click(screen.getByRole("button", { name: "Show panels" }))
+  expect(useEditorUiStore.getState()).toMatchObject({ panelsVisible: true, selectedLayerIndex: 2 })
+  expect(onStyleChanged).not.toHaveBeenCalled()
 })
 
 it("renders the compact toolbar, open action and map tools", () => {

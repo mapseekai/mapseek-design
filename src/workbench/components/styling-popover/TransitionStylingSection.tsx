@@ -9,13 +9,15 @@ type TransitionValue = {
   delay?: number
 }
 
+export type TransitionSpec = {
+  duration?: { minimum?: number; default?: number }
+  delay?: { minimum?: number; default?: number }
+}
+
 type TransitionStylingSectionProps = {
   fieldName: string
   transitionValue?: TransitionValue
-  transitionSpec?: {
-    duration?: { minimum?: number; default?: number }
-    delay?: { minimum?: number; default?: number }
-  }
+  transitionSpec?: TransitionSpec
   onChange(next: TransitionValue | undefined): void
 }
 
@@ -40,12 +42,12 @@ export const TransitionStylingSection: React.FC<TransitionStylingSectionProps> =
   }
 
   return (
-    <div className="space-y-2 border-t border-border/60 pt-3">
+    <div className="flex flex-col gap-2 border-t border-border/60 pt-3">
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0">
           <div className="text-body-sm font-medium text-foreground">{t("Transition styling")}</div>
           {!enabled && (
-            <div className="text-[11px] text-muted-foreground">
+            <div className="text-body-xs text-muted-foreground">
               {t("Default {{duration}}ms", { duration: durationDefault })}
             </div>
           )}
@@ -77,7 +79,7 @@ export const TransitionStylingSection: React.FC<TransitionStylingSectionProps> =
 
       {enabled && (
         <div className="grid grid-cols-2 gap-2">
-          <label className="space-y-1">
+          <label className="flex flex-col gap-1">
             <span className="block text-body-sm text-muted-foreground">{t("Duration")} (ms)</span>
             <InputNumber
               aria-label={`${t("Duration")} · ${fieldName}`}
@@ -87,7 +89,7 @@ export const TransitionStylingSection: React.FC<TransitionStylingSectionProps> =
               onChange={(next) => updateField("duration", next)}
             />
           </label>
-          <label className="space-y-1">
+          <label className="flex flex-col gap-1">
             <span className="block text-body-sm text-muted-foreground">{t("Delay")} (ms)</span>
             <InputNumber
               aria-label={`${t("Delay")} · ${fieldName}`}

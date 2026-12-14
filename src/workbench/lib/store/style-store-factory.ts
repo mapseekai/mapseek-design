@@ -1,7 +1,8 @@
 import type { StyleSpecification } from "maplibre-gl"
 import type { ConfirmOptions } from "../../ui/components/confirm-dialog"
 import i18n from "../../i18n"
-import { type StyleStorage, type OnStyleChangedCallback } from "../definitions"
+import { type StyleStorage, type OnStyleChangedCallback, type StyleSpecificationWithId } from "../definitions"
+import style, { parseImportedStyle } from "../style"
 import { loadStyleUrl, takeSearchParam } from "../url"
 import { ApiStyleStore } from "./apistore"
 import { StyleStore } from "./stylestore"
@@ -20,25 +21,47 @@ export async function createStyleStore(
       confirmText: i18n.t("Confirm"),
       cancelText: i18n.t("Cancel"),
     }))
-  let styleStore: StyleStorage
+  const ui = useEditorUiStore.getState()
+  useEditorUiStore.setState({ sourceNames: {}, recoveryText: undefined, loadFailed: false })
+  const local = new StyleStore(initialStyle, (raw) => {
+    useEditorUiStore.setState({ recoveryText: raw })
+    ui.setInfos([i18n.t("Could not restore the latest draft. Opened a recovery copy.")])
+  })
+  let store: StyleStorage = local
+  let document: StyleSpecificationWithId | undefined
   if (import.meta.env.MODE === "desktop" && !useStyleUrl) {
-    const apiStyleStore = new ApiStyleStore({
+    const api = new ApiStyleStore({
       onLocalStyleChange: (mapStyle) => onStyleChanged(mapStyle, { save: false }),
+      onError: () => ui.setInfos([i18n.t("Invalid sync message. Your current style was kept.")]),
     })
     try {
-      await apiStyleStore.init()
-      styleStore = apiStyleStore
+      await api.init()
+      document = await api.getLatestStyle()
+      api.notifyLocalChanges()
+      store = api
     } catch {
-      styleStore = new StyleStore(initialStyle)
+      api.dispose()
+      document = undefined
+      ui.setInfos([i18n.t("Desktop storage unavailable. Changes will be saved locally.")])
     }
-  } else {
-    styleStore = new StyleStore(initialStyle)
   }
-  useEditorUiStore.setState({ sourceNames: {} })
-  const styleToLoad =
-    useStyleUrl && styleUrl ? await loadStyleUrl(styleUrl) : await styleStore.getLatestStyle()
-  onStyleChanged(styleToLoad, { initialLoad: true, save: false })
-  return styleStore
+  if (useStyleUrl && styleUrl) {
+    try {
+      document = await loadStyleUrl(styleUrl)
+    } catch (error) {
+      ui.setInfos([i18n.t("Failed to open style. {{message}}", { message: String(error) })])
+    }
+  }
+  if (!document) {
+    try {
+      document = await local.getLatestStyle()
+    } catch (error) {
+      ui.setInfos([i18n.t("Failed to open style. {{message}}", { message: String(error) })])
+      document = parseImportedStyle({ ...style.emptyStyle, id: style.generateId() })
+    }
+  }
+  onStyleChanged(document, { initialLoad: true, save: false })
+  return store
 }
 
 export type { StyleStorage }

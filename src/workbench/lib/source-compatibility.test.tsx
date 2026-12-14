@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 
+import type { ComponentType, ReactNode } from "react"
+import type { LayerSpecification, SourceSpecification } from "maplibre-gl"
 import { cleanup } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { acceptsSource, needsSourceLayer } from "./source-compatibility"
@@ -17,8 +19,11 @@ vi.mock("react-i18next", () => ({
       dir: () => "ltr",
     },
   }),
-  Trans: ({ children }: any) => children,
-  withTranslation: () => (C: any) => (props: any) => <C {...props} t={(key: string) => key} />,
+  Trans: ({ children }: { children?: ReactNode }) => children,
+  withTranslation:
+    () =>
+    <P extends object>(C: ComponentType<P & { t: (key: string) => string }>) =>
+    (props: P) => <C {...props} t={(key: string) => key} />,
 }))
 describe("source-compatibility", () => {
   describe("spec-alignment", () => {
@@ -29,7 +34,7 @@ describe("source-compatibility", () => {
     it("restricts layer conversion by source and observed geometry and preserves data configuration", async () => {
       const { compatibleLayerTypes } = await import("./source-compatibility")
       const { changeType } = await import("./layer")
-      const fill: any = {
+      const fill = {
         id: "area",
         type: "fill",
         source: "v",
@@ -43,7 +48,9 @@ describe("source-compatibility", () => {
         layout: {
           visibility: "none",
         },
-      }
+      } satisfies LayerSpecification
+      const withType = (type: LayerSpecification["type"]) =>
+        ({ ...fill, type }) as unknown as LayerSpecification
       expect(
         compatibleLayerTypes(
           fill,
@@ -55,10 +62,7 @@ describe("source-compatibility", () => {
       ).toEqual(["fill", "fill-extrusion", "line", "symbol"])
       expect(
         compatibleLayerTypes(
-          {
-            ...fill,
-            type: "line",
-          },
+          withType("line"),
           {
             type: "vector",
           },
@@ -67,10 +71,7 @@ describe("source-compatibility", () => {
       ).toEqual(["line", "symbol"])
       expect(
         compatibleLayerTypes(
-          {
-            ...fill,
-            type: "circle",
-          },
+          withType("circle"),
           {
             type: "geojson",
             data: {
@@ -82,10 +83,7 @@ describe("source-compatibility", () => {
       ).toEqual(["circle", "heatmap", "symbol"])
       expect(
         compatibleLayerTypes(
-          {
-            ...fill,
-            type: "hillshade",
-          },
+          withType("hillshade"),
           {
             type: "raster-dem",
             tiles: [],
@@ -126,11 +124,11 @@ describe("source-regressions", () => {
         data: "x",
       }),
     ).toBe(false)
-    for (const type of ["image", "video", "raster"])
+    for (const type of ["image", "video", "raster"] as const)
       expect(
         acceptsSource("raster", {
           type,
-        } as any),
+        } as SourceSpecification),
       ).toBe(true)
     expect(
       acceptsSource("fill", {

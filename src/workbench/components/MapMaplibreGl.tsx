@@ -46,6 +46,7 @@ function projectionTypeToCrs(projectionType?: string) {
 type MapMaplibreGlInternalProps = {
   onDataChange?(event: { map: Map | null }): unknown
   onMapLoaded?(map: Map): unknown
+  onMapRemoved?(map: Map): unknown
   onLayerSelect(index: number): void
   mapStyle: StyleSpecification
   inspectModeEnabled: boolean
@@ -143,7 +144,7 @@ const MapCoordinateOverlay: React.FC<MapCoordinateOverlayProps> = ({
 
   return (
     <MapCoordinateStatus
-      className="absolute right-[56px] bottom-4 z-10"
+      className="absolute right-14 bottom-9 z-10 @sm:bottom-4"
       crs={crs}
       center={coordinateCenter}
       zoom={coordinateView?.zoom ?? null}
@@ -157,6 +158,7 @@ const MapMaplibreGlInternal: React.FC<MapMaplibreGlInternalProps> = React.memo(
   ({
     onDataChange,
     onMapLoaded,
+    onMapRemoved,
     onLayerSelect,
     mapStyle,
     inspectModeEnabled,
@@ -171,9 +173,10 @@ const MapMaplibreGlInternal: React.FC<MapMaplibreGlInternalProps> = React.memo(
     const [container, setContainer] = React.useState<HTMLDivElement | null>(null)
     const initialViewRef = React.useRef<MapViewState | null>(null)
 
-    const processedStyle = React.useMemo(() => {
-      return labelRenderStyle(replaceAccessTokens(mapStyle))
-    }, [mapStyle, replaceAccessTokens])
+    const resolvedStyle = React.useMemo(
+      () => replaceAccessTokens(mapStyle),
+      [mapStyle, replaceAccessTokens],
+    )
 
     const handleMapChange = React.useCallback(
       (value: { center: LngLat; zoom: number }) => {
@@ -190,14 +193,16 @@ const MapMaplibreGlInternal: React.FC<MapMaplibreGlInternalProps> = React.memo(
 
     const map = useMapInstance({
       container,
-      mapStyle: processedStyle,
+      mapStyle: resolvedStyle,
+      prepareStyle: labelRenderStyle,
       options,
       onChange: handleMapChange,
       onDataChange,
       onMapLoaded,
+      onMapRemoved,
     })
 
-    useLabelDeduplication(map, mapStyle)
+    useLabelDeduplication(map, resolvedStyle)
 
     useMapInspect({
       map,
@@ -232,9 +237,9 @@ const MapMaplibreGlInternal: React.FC<MapMaplibreGlInternalProps> = React.memo(
     }, [map])
 
     return (
-      <div className="relative h-full w-full">
+      <div className="@container relative size-full">
         <div
-          className="maputnik-map__map"
+          className="size-full"
           role="region"
           aria-label={t("Map view")}
           ref={setContainer}
@@ -249,7 +254,6 @@ const MapMaplibreGlInternal: React.FC<MapMaplibreGlInternalProps> = React.memo(
         <MapControls
           onZoomIn={() => map?.zoomIn()}
           onZoomOut={() => map?.zoomOut()}
-          onLocate={resetView}
           onHome={resetView}
           labels={{
             zoomIn: t("Zoom in"),

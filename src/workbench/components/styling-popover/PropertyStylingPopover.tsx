@@ -7,8 +7,8 @@ import { Popover, PopoverContent, PopoverTrigger } from "../../ui/components/pop
 import { type LayerFieldMetadata } from "../../hooks/use-layer-field-metadata"
 import labelFromFieldName from "../../lib/label-from-field-name"
 import { useEditorUiStore } from "../../lib/store/editor-ui-store"
+import { validateSpecValue } from "../../../spec-validation"
 import {
-  validateSpecValue,
   collapseToFixedValue,
   createDefaultModelForMode,
   getSupportedStyleModes,
@@ -16,26 +16,27 @@ import {
   serializePropertyStyle,
   type PropertyStyleModel,
   type StyleModeId,
-} from "../../../index"
+} from "../../../style-property-mode"
+import type { StyleFieldSpec } from "../../../style-spec-types"
 import { cn } from "../../lib/utils"
 import { ExpressionStylingSection } from "./ExpressionStylingSection"
 import { LineGradientStylingSection } from "./LineGradientStylingSection"
 import { ModeSelectorCards } from "./ModeSelectorCards"
 import { PropertyStylingSection } from "./PropertyStylingSection"
 import { useIsFieldPopoverOpen, useSetActivePopoverField } from "./StylingPopoverContext"
-import { TransitionStylingSection } from "./TransitionStylingSection"
+import { TransitionStylingSection, type TransitionSpec } from "./TransitionStylingSection"
 import { ZoomPropertyStylingSection } from "./ZoomPropertyStylingSection"
 import { ZoomStylingSection } from "./ZoomStylingSection"
 
 export type PropertyStylingPopoverProps = {
   fieldName: string
   fieldType: string
-  fieldSpec: any
+  fieldSpec: StyleFieldSpec | undefined
   value: unknown
   palette?: string[]
   layerFields?: LayerFieldMetadata[]
   transitionValue?: { duration?: number; delay?: number }
-  transitionSpec?: any
+  transitionSpec?: TransitionSpec
   onChange(value: unknown): void
   onTransitionChange?(next: { duration?: number; delay?: number } | undefined): void
   open?: boolean
@@ -55,6 +56,8 @@ function isInsideNestedPortal(target: EventTarget | null, selfEl: HTMLElement | 
   return !selfEl || matched !== selfEl
 }
 
+const EMPTY_LAYER_FIELDS: LayerFieldMetadata[] = []
+
 type PropertyStylingPopoverBodyProps = Omit<PropertyStylingPopoverProps, "open" | "onOpenChange" | "trigger" | "isDynamic"> & {
   onClose(): void
 }
@@ -65,7 +68,7 @@ const PropertyStylingPopoverBody: React.FC<PropertyStylingPopoverBodyProps> = ({
   fieldSpec,
   value,
   palette,
-  layerFields = [],
+  layerFields = EMPTY_LAYER_FIELDS,
   transitionValue,
   transitionSpec,
   onChange,
@@ -76,7 +79,6 @@ const PropertyStylingPopoverBody: React.FC<PropertyStylingPopoverBodyProps> = ({
   const { t } = useTranslation()
   const [forceRawJson, setForceRawJson] = useState(false)
   const [validationError, setValidationError] = useState("")
-  const currentZoom = useEditorUiStore((state) => state.mapView.zoom)
 
   useEffect(() => {
     setValidationError("")
@@ -89,7 +91,7 @@ const PropertyStylingPopoverBody: React.FC<PropertyStylingPopoverBodyProps> = ({
   const hasVisualModes =
     supported.zoom || supported.property || supported.zoomProperty || supported.lineGradient
   const effectiveInput =
-    value === undefined && isExpression(fieldSpec?.default) ? fieldSpec.default : value
+    value === undefined && fieldSpec && isExpression(fieldSpec.default) ? fieldSpec.default : value
   const parsedModel = useMemo(
     () => parsePropertyStyle(effectiveInput, fieldSpec, fieldName),
     [effectiveInput, fieldSpec, fieldName],
@@ -130,6 +132,7 @@ const PropertyStylingPopoverBody: React.FC<PropertyStylingPopoverBodyProps> = ({
     }
     setForceRawJson(false)
     if (targetMode === "fixed") {
+      const currentZoom = useEditorUiStore.getState().mapView.zoom
       const collapsed = collapseToFixedValue(value, fieldSpec, currentZoom)
       setValidationError("")
       onChange(collapsed)
@@ -155,7 +158,7 @@ const PropertyStylingPopoverBody: React.FC<PropertyStylingPopoverBodyProps> = ({
 
   return (
     <>
-      <div className="sticky top-0 z-10 flex h-10 items-center justify-between gap-2 border-b border-border bg-popover px-3.5">
+      <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-border bg-popover px-3.5">
         <h4 className="m-0 min-w-0 truncate font-sans text-body-md leading-none font-semibold text-foreground">
           {t("{{field}} settings", { field: fieldTitle })}
         </h4>
@@ -166,7 +169,7 @@ const PropertyStylingPopoverBody: React.FC<PropertyStylingPopoverBodyProps> = ({
               <div
                 role="tablist"
                 aria-label={t("Editor view")}
-                className="inline-flex h-6 items-center bg-muted p-0.5"
+                className="inline-flex h-7 items-center rounded-md bg-muted p-0.5"
               >
                 <button
                   type="button"
@@ -179,7 +182,7 @@ const PropertyStylingPopoverBody: React.FC<PropertyStylingPopoverBodyProps> = ({
                     }
                   }}
                   className={cn(
-                    "inline-flex h-full cursor-pointer items-center border px-2 font-sans text-body-sm leading-none transition-colors",
+                    "inline-flex h-full cursor-pointer items-center rounded-sm border px-2 font-sans text-body-sm leading-none transition-colors",
                     !isJsonTab
                       ? "border-primary/35 bg-selection-bg font-medium text-primary"
                       : "border-transparent text-muted-foreground hover:text-foreground",
@@ -193,7 +196,7 @@ const PropertyStylingPopoverBody: React.FC<PropertyStylingPopoverBodyProps> = ({
                   aria-selected={isJsonTab}
                   onClick={() => switchToMode("expression")}
                   className={cn(
-                    "inline-flex h-full cursor-pointer items-center border px-2 font-sans text-body-sm leading-none transition-colors",
+                    "inline-flex h-full cursor-pointer items-center rounded-sm border px-2 font-sans text-body-sm leading-none transition-colors",
                     isJsonTab
                       ? "border-primary/35 bg-selection-bg font-medium text-primary"
                       : "border-transparent text-muted-foreground hover:text-foreground",
@@ -209,8 +212,7 @@ const PropertyStylingPopoverBody: React.FC<PropertyStylingPopoverBodyProps> = ({
           <Button
             type="button"
             size="icon-xs"
-            variant="ghost"
-            className="text-muted-foreground hover:text-foreground"
+            variant="subtle"
             aria-label={t("Close")}
             title={t("Close")}
             onClick={onClose}
@@ -220,7 +222,7 @@ const PropertyStylingPopoverBody: React.FC<PropertyStylingPopoverBodyProps> = ({
         </div>
       </div>
 
-      <div className="space-y-3.5 p-3.5">
+      <div className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto p-3.5">
         {validationError && (
           <p
             role="alert"
@@ -246,10 +248,10 @@ const PropertyStylingPopoverBody: React.FC<PropertyStylingPopoverBodyProps> = ({
         ) : (
           <>
             {(supported.zoom || supported.property || supported.zoomProperty || supported.lineGradient) && (
-              <div className="space-y-2">
+              <div className="flex flex-col gap-2">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-body-sm font-medium text-foreground">
-                    {t("Render type")}
+                    {t("Style by")}
                   </span>
                   {hasDynamic && (
                     <Button
@@ -342,7 +344,7 @@ export const PropertyStylingPopover: React.FC<PropertyStylingPopoverProps> = ({
   fieldSpec,
   value,
   palette,
-  layerFields = [],
+  layerFields = EMPTY_LAYER_FIELDS,
   transitionValue,
   transitionSpec,
   onChange,
@@ -379,7 +381,7 @@ export const PropertyStylingPopover: React.FC<PropertyStylingPopoverProps> = ({
   const hasDynamic = useMemo(() => {
     if (propIsDynamic !== undefined) return propIsDynamic
     const effectiveInput =
-      value === undefined && isExpression(fieldSpec?.default) ? fieldSpec.default : value
+      value === undefined && fieldSpec && isExpression(fieldSpec.default) ? fieldSpec.default : value
     return parsePropertyStyle(effectiveInput, fieldSpec, fieldName).mode !== "fixed"
   }, [propIsDynamic, value, fieldSpec, fieldName])
 
@@ -389,18 +391,16 @@ export const PropertyStylingPopover: React.FC<PropertyStylingPopoverProps> = ({
     <Button
       type="button"
       size="icon-sm"
-      variant={hasDynamic ? "secondary" : "ghost"}
+      variant={hasDynamic ? "outline" : "subtle"}
+      data-active={hasDynamic || undefined}
       aria-label={t("Value options")}
-      title={t("Value options")}
-      className={cn(
-        "relative",
-        hasDynamic && "border border-primary/35 bg-selection-bg text-primary hover:bg-selection-bg",
-        !hasDynamic && "text-muted-foreground/75 hover:text-foreground",
-      )}
+      aria-description={t(labelFromFieldName(fieldName))}
+      title={t("Open settings for {{field}}", { field: t(labelFromFieldName(fieldName)) })}
+      className="relative"
     >
       <IconAdjustmentsHorizontal size={14} stroke={1.75} />
       {hasTransition && !hasDynamic && (
-        <span className="absolute top-0.5 right-0.5 size-1.5 rounded-full bg-primary" />
+        <span className="absolute top-0.5 right-0.5 size-1.5 bg-primary" />
       )}
     </Button>
   )
@@ -409,13 +409,16 @@ export const PropertyStylingPopover: React.FC<PropertyStylingPopoverProps> = ({
     <Popover
       open={isOpen}
       modal={false}
-      onOpenChange={(nextOpen, details: any) => {
+      onOpenChange={(nextOpen, details) => {
+        const popoverDetails = details as
+          | { reason?: string; event?: { target?: EventTarget | null }; cancel?: () => void }
+          | undefined
         if (
           !nextOpen &&
-          (details?.reason === "outside-press" || details?.reason === "focus-out") &&
-          isInsideNestedPortal(details?.event?.target ?? null, contentRef.current)
+          (popoverDetails?.reason === "outside-press" || popoverDetails?.reason === "focus-out") &&
+          isInsideNestedPortal(popoverDetails.event?.target ?? null, contentRef.current)
         ) {
-          details?.cancel?.()
+          popoverDetails.cancel?.()
           return
         }
         setOpen(nextOpen)
@@ -424,11 +427,11 @@ export const PropertyStylingPopover: React.FC<PropertyStylingPopoverProps> = ({
       <PopoverTrigger render={trigger ?? defaultTrigger} />
       <PopoverContent
         ref={contentRef}
-        side="right"
+        side="left"
         align="start"
         sideOffset={12}
         padding="none"
-        className="w-[min(336px,calc(100vw-24px))] max-h-[min(680px,calc(100vh-72px))] overflow-y-auto rounded-none border border-border bg-popover p-0 font-sans shadow-map-float"
+        className="max-h-popover-styling w-popover-styling overflow-hidden"
       >
         {isOpen ? (
           <PropertyStylingPopoverBody

@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 
-import { EditorView } from "@codemirror/view"
+import type { ComponentType, ReactNode } from "react"
 import { createPropertyExpression } from "@maplibre/maplibre-gl-style-spec"
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
+import { waitForJsonEditor } from "../test/wait-for-json-editor"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { validateSpecValue, maplibreStyleSpec as latest } from "../../index"
 import { useEditorUiStore } from "../lib/store/editor-ui-store"
@@ -20,8 +21,11 @@ vi.mock("react-i18next", () => ({
       dir: () => "ltr",
     },
   }),
-  Trans: ({ children }: any) => children,
-  withTranslation: () => (C: any) => (props: any) => <C {...props} t={(key: string) => key} />,
+  Trans: ({ children }: { children?: ReactNode }) => children,
+  withTranslation:
+    () =>
+    <P extends object>(C: ComponentType<P & { t: (key: string) => string }>) =>
+    (props: P) => <C {...props} t={(key: string) => key} />,
 }))
 describe("spec-alignment", () => {
   const radius = latest.paint_circle["circle-radius"]
@@ -40,10 +44,8 @@ describe("spec-alignment", () => {
       },
     )
   }
-  function changeJson(value: unknown, index = 0) {
-    const view = EditorView.findFromDOM(
-      document.querySelectorAll<HTMLElement>(".cm-editor")[index],
-    )!
+  async function changeJson(value: unknown, index = 0) {
+    const view = await waitForJsonEditor(index)
     act(() =>
       view.dispatch({
         changes: {
@@ -54,8 +56,12 @@ describe("spec-alignment", () => {
       }),
     )
   }
-  function evaluate(value: any, spec = radius, properties = {}) {
-    const result = createPropertyExpression(value, "test", spec as any)
+  function evaluate(value: unknown, spec: unknown = radius, properties: Record<string, unknown> = {}) {
+    const result = createPropertyExpression(
+      value,
+      "test",
+      spec as Parameters<typeof createPropertyExpression>[2],
+    )
     expect(result.result).toBe("success")
     return result.result === "success"
       ? result.value.evaluate(
@@ -65,7 +71,7 @@ describe("spec-alignment", () => {
           {
             type: "Point",
             properties,
-          } as any,
+          } as unknown as Parameters<typeof result.value.evaluate>[1],
         )
       : undefined
   }
@@ -124,9 +130,11 @@ describe("spec-alignment", () => {
         name: "Add fallback image",
       }),
     )
+    const lastCall = onChange.mock.calls.at(-1)
+    if (!lastCall) throw new Error("Expected onChange call")
     expect(
       validateSpecValue(
-        onChange.mock.calls.at(-1)![0],
+        lastCall[0],
         latest.layout_symbol["icon-image"],
         "icon-image",
       ),
@@ -160,7 +168,9 @@ describe("spec-alignment", () => {
         },
       },
     )
-    const next = onChange.mock.calls.at(-1)![0]
+    const lastCall = onChange.mock.calls.at(-1)
+    if (!lastCall) throw new Error("Expected onChange call")
+    const next = lastCall[0]
     expect(next).toEqual([
       "format",
       "A",
@@ -174,7 +184,7 @@ describe("spec-alignment", () => {
       "C",
     ])
     expect(validateSpecValue(next, spec, "text-field", "layout")).toEqual([])
-    expect(String(evaluate(next, spec as any))).toBe("ABC")
+    expect(String(evaluate(next, spec))).toBe("ABC")
     fireEvent.click(
       screen.getAllByRole("button", {
         name: "Remove section",
@@ -195,7 +205,7 @@ describe("spec-alignment", () => {
     )
     expect(onChange).toHaveBeenLastCalledWith(["format", "A", "C"])
   })
-  it("validates inline images in their format context and rejects invalid section edits", () => {
+  it("validates inline images in their format context and rejects invalid section edits", async () => {
     const spec = latest.layout_symbol["text-field"]
     const onChange = vi.fn()
     const value = ["format", ["image", "marker"], {}]
@@ -218,7 +228,7 @@ describe("spec-alignment", () => {
     )
     expect(onChange).toHaveBeenLastCalledWith(["format", ["image", "other"], {}])
     onChange.mockClear()
-    changeJson({
+    await changeJson({
       "font-scale": "invalid",
     })
     expect(onChange).not.toHaveBeenCalled()
@@ -264,7 +274,8 @@ describe("spec-alignment", () => {
         }) as HTMLInputElement
       ).value,
     ).toBe(" suffix")
-    const details = screen.getByText("Text section 1 · 1 条条件规则").closest("details")!
+    const details = screen.getByText("Text section 1 · 1 条条件规则").closest("details")
+    if (!details) throw new Error("Expected details element")
     details.open = true
     fireEvent(details, new Event("toggle"))
     const output = await screen.findByRole("textbox", {

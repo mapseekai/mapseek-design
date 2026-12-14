@@ -1,9 +1,10 @@
+import type { StyleFieldSpec } from "../../style-spec-types"
 import { IconArrowBackUp } from "@tabler/icons-react"
 import { InputNumber, InputString } from "../ui/blocks/form-inputs/index"
 import { Button } from "../ui/components/button"
 import capitalize from "lodash.capitalize"
 import { useTranslation } from "react-i18next"
-import { validateSpecValue } from "../../index"
+import { validateSpecValue } from "../../spec-validation"
 import Block from "./Block"
 import { Disclosure, ExpressionForm, description } from "./ExpressionForm"
 import InputArray from "./InputArray"
@@ -28,8 +29,8 @@ export function AnchorOffsetsEditor({
   value,
   onChange,
 }: {
-  value?: any[]
-  onChange(value: any[]): void
+  value?: unknown[]
+  onChange(value: unknown[]): void
 }) {
   const { t } = useTranslation()
   const entries = Array.isArray(value) ? value : []
@@ -46,7 +47,7 @@ export function AnchorOffsetsEditor({
           <div key={i} className="flex flex-col gap-2 border-b border-border pb-2">
             <InputSelect
               aria-label={t("Anchor")}
-              value={entries[i * 2]}
+              value={String(entries[i * 2] ?? "")}
               options={anchors.map((anchor) => [anchor, t(capitalize(anchor))] as [string, string])}
               onChange={(next) => update(i * 2, next)}
             />
@@ -55,7 +56,7 @@ export function AnchorOffsetsEditor({
               type="number"
               length={2}
               itemLabels={[t("X"), t("Y")]}
-              value={entries[i * 2 + 1]}
+              value={entries[i * 2 + 1] as number[] | undefined}
               onChange={(next) => update(i * 2 + 1, next)}
             />
             <Button
@@ -81,8 +82,8 @@ export function ProjectionEditor({
   value = "mercator",
   onChange,
 }: {
-  value?: any
-  onChange(value: any): void
+  value?: unknown
+  onChange(value: unknown): void
 }) {
   const { t } = useTranslation()
   const blend = Array.isArray(value)
@@ -97,26 +98,26 @@ export function ProjectionEditor({
         ]}
         onChange={(mode) => {
           if (mode === (blend ? "blend" : "single")) return
-          onChange(mode === "blend" ? [value, "globe", 0] : value[0])
+          onChange(mode === "blend" ? [value, "globe", 0] : Array.isArray(value) ? value[0] : value)
         }}
       />
       {blend ? (
         <>
           <InputSelect
             aria-label={t("From projection")}
-            value={value[0]}
+            value={String(value[0] ?? "mercator")}
             options={projections}
             onChange={(next) => onChange([next, value[1], value[2]])}
           />
           <InputSelect
             aria-label={t("To projection")}
-            value={value[1]}
+            value={String(value[1] ?? "globe")}
             options={projections}
             onChange={(next) => onChange([value[0], next, value[2]])}
           />
           <InputNumber
             aria-label={t("Projection blend")}
-            value={value[2]}
+            value={typeof value[2] === "number" ? value[2] : undefined}
             min={0}
             max={1}
             onChange={(next) => {
@@ -127,7 +128,7 @@ export function ProjectionEditor({
       ) : (
         <InputSelect
           aria-label={t("Projection")}
-          value={value}
+          value={typeof value === "string" ? value : "mercator"}
           options={projections}
           onChange={onChange}
         />
@@ -142,9 +143,9 @@ export function StructuredExpressionEditor({
   spec,
   onChange,
 }: {
-  value: any
-  spec: any
-  onChange(value: any): void
+  value: unknown
+  spec?: StyleFieldSpec
+  onChange(value: unknown): void
 }) {
   const { t } = useTranslation()
   if (spec?.type === "formatted" && Array.isArray(value) && value[0] === "format") {
@@ -165,7 +166,7 @@ export function StructuredExpressionEditor({
       <div className="flex flex-col gap-3">
         {sections.map(({ index, hasOptions }, i) => {
           const content = value[index]
-          const options = hasOptions ? value[index + 1] : {}
+          const options = (hasOptions ? value[index + 1] : {}) as Record<string, unknown>
           const withOptions = (next: unknown) => {
             const result = [...value]
             result.splice(index + 1, hasOptions ? 1 : 0, next)
@@ -209,16 +210,21 @@ export function StructuredExpressionEditor({
                 ) : (
                   <InputNumber
                     aria-label={t("Font scale")}
-                    value={options["font-scale"]}
+                    value={typeof options["font-scale"] === "number" ? options["font-scale"] : undefined}
                     onChange={(next) => option("font-scale", next)}
                   />
                 )}
               </Block>
               <Block label={t("Section fonts")} wideMode>
-                {options["text-font"] === undefined || options["text-font"]?.[0] === "literal" ? (
+                {options["text-font"] === undefined ||
+                (Array.isArray(options["text-font"]) && options["text-font"][0] === "literal") ? (
                   <InputFont
                     name="section-fonts"
-                    value={options["text-font"]?.[1] ?? []}
+                    value={
+                      Array.isArray(options["text-font"])
+                        ? (options["text-font"][1] as string[])
+                        : []
+                    }
                     fonts={[]}
                     onChange={(next) =>
                       option("text-font", next?.length ? ["literal", next] : undefined)
@@ -268,7 +274,7 @@ export function StructuredExpressionEditor({
                   </Button>
                 ) : (
                   <InputColor
-                    value={options["text-color"]}
+                    value={typeof options["text-color"] === "string" ? options["text-color"] : undefined}
                     onChange={(next) => option("text-color", next)}
                   />
                 )}
@@ -317,17 +323,20 @@ export function StructuredExpressionEditor({
     )
   }
   if (spec?.type === "resolvedImage") {
-    const images =
-      value?.[0] === "image"
+    const images: unknown[][] | null =
+      Array.isArray(value) && value[0] === "image"
         ? [value]
-        : value?.[0] === "coalesce" && value.slice(1).every((item: any) => item?.[0] === "image")
-          ? value.slice(1)
+        : Array.isArray(value) &&
+            value[0] === "coalesce" &&
+            value.slice(1).every((item) => Array.isArray(item) && item[0] === "image")
+          ? (value.slice(1) as unknown[][])
           : null
     if (!images) return null
-    const emit = (items: any[]) => onChange(items.length === 1 ? items[0] : ["coalesce", ...items])
+    const emit = (items: unknown[][]) =>
+      onChange(items.length === 1 ? items[0] : ["coalesce", ...items])
     return (
       <div className="flex flex-col gap-2">
-        {images.map((item: any, index: number) => (
+        {images.map((item, index: number) => (
           <div key={index} className="flex flex-col gap-2">
             <Block label={`${t("Image name")} ${index + 1}`} wideMode>
               {typeof item[1] === "string" ? (
@@ -336,7 +345,7 @@ export function StructuredExpressionEditor({
                   value={item[1]}
                   onChange={(next) =>
                     emit(
-                      images.map((image: any, i: number) =>
+                      images.map((image, i: number) =>
                         i === index ? ["image", next ?? "", ...image.slice(2)] : image,
                       ),
                     )
@@ -348,7 +357,7 @@ export function StructuredExpressionEditor({
                   value={item[1]}
                   onChange={(next) =>
                     emit(
-                      images.map((image: any, i: number) =>
+                      images.map((image, i: number) =>
                         i === index ? ["image", next, ...image.slice(2)] : image,
                       ),
                     )
@@ -360,7 +369,7 @@ export function StructuredExpressionEditor({
               size="sm"
               variant="ghost"
               disabled={images.length <= 1}
-              onClick={() => emit(images.filter((_: any, i: number) => i !== index))}
+              onClick={() => emit(images.filter((_, i: number) => i !== index))}
             >
               {t("Remove image")}
             </Button>

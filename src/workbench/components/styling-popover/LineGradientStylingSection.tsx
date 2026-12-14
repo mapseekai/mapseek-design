@@ -26,13 +26,15 @@ export const LineGradientStylingSection: React.FC<LineGradientStylingSectionProp
     .join(", ")
 
   return (
-    <div className="space-y-3">
+    <div className="flex flex-col gap-3">
       <div
-        className="h-4 w-full border border-border"
-        style={{ background: `linear-gradient(to right, ${gradientCss})` }}
+        className="bg-dynamic h-4 w-full border border-border"
+        style={
+          { "--bg-dynamic": `linear-gradient(to right, ${gradientCss})` } as React.CSSProperties
+        }
       />
 
-      <div className="space-y-1">
+      <div className="flex flex-col gap-1">
         <span className="block text-body-sm text-muted-foreground">{t("Color space")}</span>
         <InputSelect
           aria-label={t("Color space")}
@@ -46,17 +48,14 @@ export const LineGradientStylingSection: React.FC<LineGradientStylingSectionProp
         />
       </div>
 
-      <div className="space-y-1.5">
-        <div className="grid grid-cols-[72px_minmax(0,1fr)_28px] gap-2 px-1 text-body-sm text-muted-foreground">
+      <div className="flex flex-col gap-1.5">
+        <div className="grid-cols-stop-row grid gap-2 px-1 text-body-sm text-muted-foreground">
           <span>{t("Progress")}</span>
           <span>{t("Color")}</span>
           <span />
         </div>
         {model.stops.map((stop, idx) => (
-          <div
-            key={idx}
-            className="grid grid-cols-[72px_minmax(0,1fr)_28px] items-center gap-2"
-          >
+          <div key={idx} className="grid-cols-stop-row grid items-center gap-2">
             <InputNumber
               aria-label={`${t("Progress")} ${idx + 1}`}
               min={0}
@@ -102,8 +101,8 @@ export const LineGradientStylingSection: React.FC<LineGradientStylingSectionProp
       <Button
         type="button"
         size="sm"
-        variant="outline"
-        className="w-full border-dashed text-muted-foreground hover:border-border-strong hover:text-foreground"
+        variant="dashed"
+        className="w-full"
         onClick={() => {
           const last = model.stops[model.stops.length - 1]
           onChange({
@@ -118,7 +117,7 @@ export const LineGradientStylingSection: React.FC<LineGradientStylingSectionProp
           })
         }}
       >
-        <IconPlus size={14} stroke={1.75} />
+        <IconPlus data-icon="inline-start" stroke={1.75} />
         {t("Add")}
       </Button>
     </div>

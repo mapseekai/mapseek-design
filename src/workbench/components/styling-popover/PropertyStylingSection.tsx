@@ -10,7 +10,8 @@ import {
   type PropertyCategoryRow,
   type PropertyStrategy,
   type PropertyStyleModel,
-} from "../../../index"
+} from "../../../style-property-mode"
+import type { StyleFieldSpec } from "../../../style-spec-types"
 import { ExpressionForm } from "../ExpressionForm"
 import InputSelect from "../InputSelect"
 import InputSpec from "../InputSpec"
@@ -20,7 +21,7 @@ type PropertyModel = Extract<PropertyStyleModel, { mode: "property" }>
 
 type PropertyStylingSectionProps = {
   fieldName: string
-  fieldSpec: any
+  fieldSpec: StyleFieldSpec | undefined
   palette?: string[]
   layerFields: LayerFieldMetadata[]
   model: PropertyModel
@@ -126,10 +127,10 @@ export const PropertyStylingSection: React.FC<PropertyStylingSectionProps> = ({
   }
 
   return (
-    <div className="space-y-3.5">
-      <div className="space-y-2">
+    <div className="flex flex-col gap-3.5">
+      <div className="flex flex-col gap-2">
         <div className="flex items-center gap-2.5">
-          <span className="w-[64px] shrink-0 text-body-sm text-muted-foreground">
+          <span className="w-16 shrink-0 text-body-sm text-muted-foreground">
             {t("Mapping mode")}
           </span>
           <div className="min-w-0 flex-1">
@@ -144,7 +145,7 @@ export const PropertyStylingSection: React.FC<PropertyStylingSectionProps> = ({
 
         {model.strategy !== "case" && (
           <div className="flex items-center gap-2.5">
-            <span className="w-[64px] shrink-0 text-body-sm text-muted-foreground">
+            <span className="w-16 shrink-0 text-body-sm text-muted-foreground">
               {t("Attribute field")}
             </span>
             <div className="min-w-0 flex-1">
@@ -159,7 +160,7 @@ export const PropertyStylingSection: React.FC<PropertyStylingSectionProps> = ({
       </div>
 
       {model.strategy === "match" && (
-        <div className="space-y-2.5 border-t border-border/60 pt-3">
+        <div className="flex flex-col gap-2.5 border-t border-border/60 pt-3">
           <div className="flex flex-wrap items-center gap-1.5">
             {sampleValues.length > 0 && (
               <Button
@@ -168,7 +169,7 @@ export const PropertyStylingSection: React.FC<PropertyStylingSectionProps> = ({
                 variant="outline"
                 onClick={importSamplesAsCategories}
               >
-                <IconSparkles size={13} stroke={1.75} />
+                <IconSparkles data-icon="inline-start" stroke={1.75} />
                 {t("Import categories ({{count}})", { count: Math.min(sampleValues.length, 10) })}
               </Button>
             )}
@@ -179,23 +180,20 @@ export const PropertyStylingSection: React.FC<PropertyStylingSectionProps> = ({
                 variant="ghost"
                 onClick={applyCategoricalPalette}
               >
-                <IconPalette size={13} stroke={1.75} />
+                <IconPalette data-icon="inline-start" stroke={1.75} />
                 {t("Auto palette")}
               </Button>
             )}
           </div>
 
-          <div className="space-y-1.5">
-            <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)_28px] gap-2 px-1 text-body-sm text-muted-foreground">
+          <div className="flex flex-col gap-1.5">
+            <div className="grid-cols-category-row grid gap-2 px-1 text-body-sm text-muted-foreground">
               <span>{t("Field values")}</span>
               <span>{t("Output value")}</span>
               <span />
             </div>
             {model.categories.map((row, idx) => (
-              <div
-                key={idx}
-                className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)_28px] items-center gap-2"
-              >
+              <div key={idx} className="grid-cols-category-row grid items-center gap-2">
                 <InputString
                   aria-label={`${t("Match value")} ${idx + 1}`}
                   value={formatKeysInput(row.keys)}
@@ -258,7 +256,7 @@ export const PropertyStylingSection: React.FC<PropertyStylingSectionProps> = ({
               })
             }
           >
-            <IconPlus size={14} stroke={1.75} />
+            <IconPlus data-icon="inline-start" stroke={1.75} />
             {t("Add category")}
           </Button>
 
@@ -281,17 +279,19 @@ export const PropertyStylingSection: React.FC<PropertyStylingSectionProps> = ({
       )}
 
       {(model.strategy === "interpolate" || model.strategy === "step") && (
-        <div className="space-y-3 border-t border-border/60 pt-3">
+        <div className="flex flex-col gap-3 border-t border-border/60 pt-3">
           {model.strategy === "interpolate" && fieldSpec?.type === "color" && (
-            <div className="space-y-1.5">
+            <div className="flex flex-col gap-1.5">
               {model.stops.every((s) => typeof s.value === "string") && (
                 <div
-                  className="h-6 w-full border border-border/70"
-                  style={{
-                    background: `linear-gradient(to right, ${model.stops
-                      .map((s) => String(s.value))
-                      .join(", ")})`,
-                  }}
+                  className="bg-dynamic h-6 w-full border border-border/70"
+                  style={
+                    {
+                      "--bg-dynamic": `linear-gradient(to right, ${model.stops
+                        .map((s) => String(s.value))
+                        .join(", ")})`,
+                    } as React.CSSProperties
+                  }
                 />
               )}
               <div className="flex flex-wrap items-center gap-1.5">
@@ -301,8 +301,12 @@ export const PropertyStylingSection: React.FC<PropertyStylingSectionProps> = ({
                     type="button"
                     title={ramp.label}
                     onClick={() => applySequentialRamp(ramp.colors)}
-                    className="h-4 w-12 cursor-pointer border border-border"
-                    style={{ background: `linear-gradient(to right, ${ramp.colors.join(", ")})` }}
+                    className="bg-dynamic h-4 w-12 cursor-pointer border border-border"
+                    style={
+                      {
+                        "--bg-dynamic": `linear-gradient(to right, ${ramp.colors.join(", ")})`,
+                      } as React.CSSProperties
+                    }
                   />
                 ))}
               </div>
@@ -311,7 +315,7 @@ export const PropertyStylingSection: React.FC<PropertyStylingSectionProps> = ({
 
           {model.strategy === "interpolate" && (
             <div className="grid grid-cols-2 gap-2">
-              <div className="space-y-1">
+              <div className="flex flex-col gap-1">
                 <span className="block text-body-sm text-muted-foreground">
                   {t("Change method")}
                 </span>
@@ -328,7 +332,7 @@ export const PropertyStylingSection: React.FC<PropertyStylingSectionProps> = ({
                 />
               </div>
               {model.interpolation === "exponential" ? (
-                <div className="space-y-1">
+                <div className="flex flex-col gap-1">
                   <span className="block text-body-sm text-muted-foreground">
                     {t("Exponent base")}
                   </span>
@@ -342,7 +346,7 @@ export const PropertyStylingSection: React.FC<PropertyStylingSectionProps> = ({
                 </div>
               ) : (
                 fieldSpec?.type === "color" && (
-                  <div className="space-y-1">
+                  <div className="flex flex-col gap-1">
                     <span className="block text-body-sm text-muted-foreground">
                       {t("Color space")}
                     </span>
@@ -382,17 +386,14 @@ export const PropertyStylingSection: React.FC<PropertyStylingSectionProps> = ({
             </div>
           )}
 
-          <div className="space-y-1.5">
-            <div className="grid grid-cols-[72px_minmax(0,1fr)_28px] gap-2 px-1 text-body-sm text-muted-foreground">
+          <div className="flex flex-col gap-1.5">
+            <div className="grid-cols-stop-row grid gap-2 px-1 text-body-sm text-muted-foreground">
               <span>{t("Input value")}</span>
               <span>{t("Output value")}</span>
               <span />
             </div>
             {model.stops.map((stop, idx) => (
-              <div
-                key={idx}
-                className="grid grid-cols-[72px_minmax(0,1fr)_28px] items-center gap-2"
-              >
+              <div key={idx} className="grid-cols-stop-row grid items-center gap-2">
                 <InputNumber
                   aria-label={`${t("Input value")} ${idx + 1}`}
                   value={stop.input}
@@ -440,8 +441,8 @@ export const PropertyStylingSection: React.FC<PropertyStylingSectionProps> = ({
           <Button
             type="button"
             size="sm"
-            variant="outline"
-            className="w-full border-dashed text-muted-foreground hover:border-border-strong hover:text-foreground"
+            variant="dashed"
+            className="w-full"
             onClick={() => {
               const last = model.stops[model.stops.length - 1]
               onChange({
@@ -456,14 +457,14 @@ export const PropertyStylingSection: React.FC<PropertyStylingSectionProps> = ({
               })
             }}
           >
-            <IconPlus size={14} stroke={1.75} />
+            <IconPlus data-icon="inline-start" stroke={1.75} />
             {t("Add")}
           </Button>
         </div>
       )}
 
       {model.strategy === "identity" && (
-        <div className="space-y-2 border-t border-border/60 pt-3">
+        <div className="flex flex-col gap-2 border-t border-border/60 pt-3">
           <div className="text-body-sm text-muted-foreground">
             {t("Reads style value directly from the selected feature property.")}
           </div>

@@ -60,7 +60,7 @@ export const InputFont: React.FC<InputFontProps> = ({
   ))
 
   return (
-    <div className="space-y-2" style={style}>
+    <div className="flex flex-col gap-2" style={style}>
       {inputs}
     </div>
   )

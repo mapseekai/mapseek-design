@@ -6,7 +6,7 @@ import {
   StyleEditorModalSection,
   StyleEditorModalSourceCard,
 } from "../../ui/blocks/style-editor-modal/index"
-import { maplibreStyleSpec as latest } from "../../../index"
+import latest from "../../../style-spec"
 import type {
   GeoJSONSourceSpecification,
   RasterDEMSourceSpecification,
@@ -17,7 +17,7 @@ import type {
 import { useTranslation } from "react-i18next"
 
 import Modal from "./Modal"
-import InputButton from "../InputButton"
+import { Button } from "../../ui/components/button"
 import FieldString from "../FieldString"
 import FieldSelect from "../FieldSelect"
 import ModalSourcesTypeEditor from "./ModalSourcesTypeEditor"
@@ -46,13 +46,15 @@ const ActiveModalSourcesTypeEditor: React.FC<ActiveModalSourcesTypeEditorProps> 
     <StyleEditorModalSourceCard
       title={`#${sourceId}`}
       action={
-        <InputButton
+        <Button
+          type="button"
+          size="sm"
           aria-label={t("Remove '{{sourceId}}' source", { sourceId })}
           variant="destructive"
           onClick={() => onDelete(sourceId)}
         >
-          <IconTrash stroke={1.75} className="h-5 w-5" />
-        </InputButton>
+          <IconTrash stroke={1.75} className="size-5" />
+        </Button>
       }
     >
       <ModalSourcesTypeEditor
@@ -75,9 +77,14 @@ export const AddSource: React.FC<AddSourceProps> = ({ onAdd, existingSourceIds =
   const [mode, setMode] = useState<EditorMode>("tilejson_vector")
 
   const defaultSource = useCallback(
-    (mode: EditorMode, currentSource?: any): SourceSpecification => {
+    (mode: EditorMode, currentSource?: SourceSpecification): SourceSpecification => {
       const { protocol } = window.location
-      const baseSource = currentSource || {}
+      const baseSource = (currentSource ?? {}) as Partial<
+        VectorSourceSpecification &
+          RasterSourceSpecification &
+          RasterDEMSourceSpecification &
+          GeoJSONSourceSpecification
+      >
 
       switch (mode) {
         case "pmtiles_vector":
@@ -171,7 +178,7 @@ export const AddSource: React.FC<AddSourceProps> = ({ onAdd, existingSourceIds =
             ],
           }
         default:
-          return {} as any
+          return { type: "vector" }
       }
     },
     [],
@@ -206,7 +213,7 @@ export const AddSource: React.FC<AddSourceProps> = ({ onAdd, existingSourceIds =
   )
 
   return (
-    <div className="mt-4 space-y-4 border-t pt-2">
+    <div className="mt-4 flex flex-col gap-4 border-t pt-2">
       <FieldString
         label={t("Source ID")}
         fieldSpec={{
@@ -215,7 +222,7 @@ export const AddSource: React.FC<AddSourceProps> = ({ onAdd, existingSourceIds =
           ),
         }}
         value={sourceId}
-        onChange={(v: any) => setSourceId(v)}
+        onChange={(v) => setSourceId(v ?? "")}
         data-wd-key="modal:sources.add.source_id"
       />
       <FieldSelect
@@ -238,14 +245,17 @@ export const AddSource: React.FC<AddSourceProps> = ({ onAdd, existingSourceIds =
         value={mode as string}
         data-wd-key="modal:sources.add.source_type"
       />
-      <ModalSourcesTypeEditor onChange={(src: any) => setSource(src)} mode={mode} source={source} />
-      <InputButton
+      <ModalSourcesTypeEditor onChange={(src) => setSource(src)} mode={mode} source={source} />
+      <Button
+        type="button"
+        size="sm"
+        variant="subtle"
         className="w-full justify-center"
         onClick={handleAdd}
         data-wd-key="modal:sources.add.add_source"
       >
         {t("Add Source")}
-      </InputButton>
+      </Button>
     </div>
   )
 }
@@ -296,7 +306,7 @@ const ModalSources: React.FC<ModalSourcesProps> = ({
       title={t("Sources")}
     >
       <StyleEditorModalSection title={t("Active Sources")}>
-        <div className="space-y-2">{activeSources}</div>
+        <div className="flex flex-col gap-2">{activeSources}</div>
       </StyleEditorModalSection>
 
       <StyleEditorModalSection

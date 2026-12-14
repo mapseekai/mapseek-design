@@ -1,5 +1,5 @@
-import { useMemo } from "react"
 import type { LayerSpecification } from "maplibre-gl"
+import { FIELD_SAMPLE_LIMIT, vectorLayerKey, type VectorLayerProperties } from "../lib/layer-fields"
 import { useEditorUiStore } from "../lib/store/editor-ui-store"
 
 export type LayerFieldInferredType = "string" | "number" | "boolean" | "unknown"
@@ -33,31 +33,41 @@ function inferType(samples: Array<string | number | boolean>): LayerFieldInferre
  */
 export function extractLayerFieldMetadata(
   layer: LayerSpecification,
-  source: any,
-  vectorLayerProps?: Record<string, Record<string, unknown>>,
+  source?: { type?: string; data?: unknown; fields?: Record<string, string[]> } | null,
+  vectorLayerProps?: VectorLayerProperties,
 ): LayerFieldMetadata[] {
   const sourceLayer = "source-layer" in layer ? layer["source-layer"] : undefined
   const sampleMap = new Map<string, Set<string | number | boolean>>()
 
   const addField = (name: string) => {
-    if (!sampleMap.has(name)) sampleMap.set(name, new Set())
+    let set = sampleMap.get(name)
+    if (!set) {
+      set = new Set()
+      sampleMap.set(name, set)
+    }
+    return set
   }
   const addSample = (name: string, val: unknown) => {
-    addField(name)
-    if (typeof val === "string" || typeof val === "number" || typeof val === "boolean") {
-      sampleMap.get(name)!.add(val)
+    const samples = addField(name)
+    if (
+      samples.size < FIELD_SAMPLE_LIMIT &&
+      (typeof val === "string" || typeof val === "number" || typeof val === "boolean")
+    ) {
+      samples.add(val)
     }
   }
 
-  for (const fieldName of source?.fields?.[sourceLayer ?? ""] ?? []) {
-    addField(fieldName)
+  const schemaFields = source?.fields?.[sourceLayer ?? ""]
+  if (Array.isArray(schemaFields)) {
+    for (const name of schemaFields) addField(name)
   }
 
   if (vectorLayerProps) {
     for (const [fieldName, valuesObj] of Object.entries(vectorLayerProps)) {
-      addField(fieldName)
+      const samples = addField(fieldName)
       if (valuesObj && typeof valuesObj === "object") {
         for (const rawKey of Object.keys(valuesObj)) {
+          if (samples.size >= FIELD_SAMPLE_LIMIT) break
           addSample(fieldName, coerceSampleValue(rawKey))
         }
       }
@@ -65,15 +75,16 @@ export function extractLayerFieldMetadata(
   }
 
   if (source?.type === "geojson" && typeof source.data === "object" && source.data !== null) {
-    const data = source.data
+    const data = source.data as { type?: unknown; features?: unknown[] }
     const features =
-      data.type === "FeatureCollection"
-        ? (data.features ?? [])
+      data.type === "FeatureCollection" && Array.isArray(data.features)
+        ? data.features
         : data.type === "Feature"
           ? [data]
           : []
     for (const feature of features) {
-      for (const [name, val] of Object.entries(feature?.properties ?? {})) {
+      const featureObj = feature as { properties?: Record<string, unknown> } | null | undefined
+      for (const [name, val] of Object.entries(featureObj?.properties ?? {})) {
         addSample(name, val)
       }
     }
@@ -82,7 +93,7 @@ export function extractLayerFieldMetadata(
   return [...sampleMap.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([name, values]) => {
-      const sampleValues = [...values].slice(0, 24)
+      const sampleValues = [...values]
       return {
         name,
         sampleValues,
@@ -91,16 +102,34 @@ export function extractLayerFieldMetadata(
     })
 }
 
+const noFields: LayerFieldMetadata[] = []
+type CachedFields = { sample?: VectorLayerProperties; fields: LayerFieldMetadata[] }
+const fieldCache = new WeakMap<object, Map<string | undefined, CachedFields>>()
+
 export function useLayerFieldMetadata(layer: LayerSpecification): LayerFieldMetadata[] {
   const sourceId = "source" in layer ? layer.source : undefined
   const sourceLayer = "source-layer" in layer ? layer["source-layer"] : undefined
-  const source = useEditorUiStore((state) => (sourceId ? state.sources[sourceId] : undefined))
-  const vectorLayerProps = useEditorUiStore(
-    (state) => state.vectorLayers[JSON.stringify([sourceId, sourceLayer])],
+  const source = useEditorUiStore((state) =>
+    sourceId !== undefined && Object.hasOwn(state.sources, sourceId)
+      ? state.sources[sourceId]
+      : undefined,
   )
+  const vectorLayerProps = useEditorUiStore((state) =>
+    source?.type === "vector" && sourceId !== undefined && sourceLayer !== undefined
+      ? state.vectorLayers[vectorLayerKey(sourceId, sourceLayer)]
+      : undefined,
+  )
+  if (!source) return noFields
 
-  return useMemo(
-    () => extractLayerFieldMetadata(layer, source, vectorLayerProps),
-    [layer, source, vectorLayerProps],
-  )
+  let sourceFields = fieldCache.get(source)
+  if (!sourceFields) {
+    sourceFields = new Map()
+    fieldCache.set(source, sourceFields)
+  }
+  const cached = sourceFields.get(sourceLayer)
+  if (cached && cached.sample === vectorLayerProps) return cached.fields
+
+  const fields = extractLayerFieldMetadata(layer, source, vectorLayerProps)
+  sourceFields.set(sourceLayer, { sample: vectorLayerProps, fields })
+  return fields
 }

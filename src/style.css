@@ -2,17 +2,17 @@
   display: grid;
   grid-template-columns: minmax(12rem, 17rem) minmax(0, 1fr);
   min-height: 28rem;
-  color: #162333;
-  background: #f4f6f9;
-  border: 1px solid #c4ceda;
-  border-radius: 0.5rem;
+  color: var(--foreground, #162333);
+  background: var(--muted, #f4f6f9);
+  border: 1px solid var(--border, #c4ceda);
+  border-radius: 0;
   overflow: hidden;
 }
 
 .design-editor__controls {
   padding: 1rem;
-  background: #fff;
-  border-inline-end: 1px solid #c4ceda;
+  background: var(--card, #fff);
+  border-inline-end: 1px solid var(--border, #c4ceda);
 }
 
 .design-editor__controls label,
@@ -35,17 +35,17 @@
   box-sizing: border-box;
   width: 100%;
   padding: 0.55rem 0.65rem;
-  border: 1px solid #8795a7;
-  border-radius: 0.35rem;
+  border: 1px solid var(--border-strong, #8795a7);
+  border-radius: 0;
   color: inherit;
-  background: #fff;
+  background: var(--card, #fff);
   font: inherit;
 }
 
 .design-editor__controls form button {
-  border-color: #164c4e;
-  background: #164c4e;
-  color: #fff;
+  border-color: var(--primary, #164c4e);
+  background: var(--primary, #164c4e);
+  color: var(--primary-foreground, #fff);
 }
 
 .design-editor__preview {
@@ -61,8 +61,8 @@
 .design-editor__status {
   margin: 0;
   padding: 0.4rem 0.65rem;
-  border-top: 1px solid #c4ceda;
-  background: #fff;
+  border-top: 1px solid var(--border, #c4ceda);
+  background: var(--card, #fff);
   font-size: 0.875rem;
 }
 
@@ -73,6 +73,6 @@
 
   .design-editor__controls {
     border-inline-end: 0;
-    border-block-end: 1px solid #c4ceda;
+    border-block-end: 1px solid var(--border, #c4ceda);
   }
 }

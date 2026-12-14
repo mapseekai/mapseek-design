@@ -1,11 +1,13 @@
+import type { VectorLayers } from "../layer-fields"
 import type { SpritePreview } from "../metadata"
+import type { StyleSpecRoot } from "../../../style-spec-types"
 import { create } from "zustand"
 import type { MapOptions, SourceSpecification } from "maplibre-gl"
-import { maplibreStyleSpec as latest } from "../../../index"
+import latest from "../../../style-spec"
 import type { MappedError } from "../definitions"
 import type { MapState, ModalTypes } from "../../components/AppToolbar"
 
-export type AppSideView = "layers" | "settings" | "sources" | "codeEditor"
+export type AppSideView = "layers" | "sources" | "fonts" | "icons" | "codeEditor" | "settings"
 
 type MapView = {
   zoom: number
@@ -15,17 +17,10 @@ type MapView = {
   }
 }
 
-type VectorLayers = {
-  [vectorLayerId: string]: {
-    [propertyName: string]: {
-      [propertyValue: string]: {}
-    }
-  }
-}
-
-type SourceWithLayers = SourceSpecification & {
+export type SourceWithLayers = SourceSpecification & {
   layers: string[]
   fields?: Record<string, string[]>
+  metadataLoadFailed?: boolean
 }
 
 type DebugOptions = Partial<MapOptions> & {
@@ -56,7 +51,7 @@ export type EditorUiState = {
   setRemoteSaving(value: boolean): void
   loadFailed: boolean
   setLoadFailed(failed: boolean): void
-  /** 打开地图集本身失败（读取或解析样式失败），编辑器不可进入。 */
+  recoveryText?: string
   errors: MappedError[]
   infos: string[]
   selectedLayerIndex: number | null
@@ -67,7 +62,7 @@ export type EditorUiState = {
   vectorLayers: VectorLayers
   spritePreviews: Record<string, SpritePreview>
   fontNames: Record<string, string>
-  spec: any
+  spec: StyleSpecRoot
   mapView: MapView
   mapState: MapState
   maplibreGlDebugOptions: DebugOptions
@@ -89,7 +84,7 @@ export type EditorUiState = {
   setInfos: (infos: string[]) => void
   setSources: (sources: { [key: string]: SourceWithLayers }) => void
   setVectorLayers: (vectorLayers: VectorLayers) => void
-  setSpec: (spec: any) => void
+  setSpec: (spec: StyleSpecRoot) => void
   setFileHandle: (fileHandle: FileSystemFileHandle | null) => void
   setMaplibreGlDebugOption: (key: keyof DebugOptions, checked: boolean) => void
   setOpenlayersDebugOption: (key: keyof OpenLayersDebugOptions, checked: boolean) => void
@@ -137,8 +132,7 @@ export const useEditorUiStore = create<EditorUiState>((set) => ({
   },
   isOpen: { ...defaultModalState },
   fileHandle: null,
-  // 小屏默认先显示地图，面板通过右上角按钮展开
-  panelsVisible: typeof window === "undefined" || window.innerWidth >= 768,
+  panelsVisible: true,
   setPanelsVisible: (panelsVisible) => set({ panelsVisible }),
   activeSideView: "layers",
   setActiveSideView: (view) => set({ activeSideView: view, panelsVisible: true }),

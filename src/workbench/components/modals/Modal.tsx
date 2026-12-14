@@ -3,6 +3,7 @@ import {
   Dialog,
   DialogBody,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
 } from "../../ui/components/dialog"
@@ -11,6 +12,8 @@ export type ModalProps = PropsWithChildren & {
   "data-wd-key"?: string
   isOpen: boolean
   title: string
+  description?: React.ReactNode
+  hideClose?: boolean
   onOpenToggle(): void
   underlayClickExits?: boolean
   className?: string
@@ -19,6 +22,8 @@ export type ModalProps = PropsWithChildren & {
 const Modal: React.FC<ModalProps> = ({
   isOpen,
   title,
+  description,
+  hideClose = false,
   onOpenToggle,
   underlayClickExits = true,
   className,
@@ -40,11 +45,19 @@ const Modal: React.FC<ModalProps> = ({
       // pinned during long operations.
       disablePointerDismissal={!underlayClickExits}
     >
-      <DialogContent hideClose width="42rem" className={className} data-wd-key={dataWdKey}>
+      <DialogContent
+        hideClose={hideClose}
+        width="42rem"
+        className={className}
+        data-wd-key={dataWdKey}
+      >
         <DialogHeader>
           <DialogTitle data-wd-key={dataWdKey ? `${dataWdKey}.title` : undefined}>
             {title}
           </DialogTitle>
+          <DialogDescription className={description ? undefined : "sr-only"}>
+            {description ?? title}
+          </DialogDescription>
         </DialogHeader>
         <DialogBody>
           <div

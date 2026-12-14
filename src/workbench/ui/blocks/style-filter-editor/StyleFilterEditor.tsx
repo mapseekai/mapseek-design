@@ -24,12 +24,7 @@ export function StyleFilterEditorSingle({
   className,
 }: StyleFilterEditorSingleProps) {
   return (
-    <div
-      className={cn(
-        "grid w-full min-w-0 grid-cols-[minmax(0,1fr)_4.5rem_minmax(0,1.4fr)] items-center gap-1.5",
-        className,
-      )}
-    >
+    <div className={cn("grid-cols-filter-single grid w-full min-w-0 items-center gap-1.5", className)}>
       <div className="min-w-0">{property}</div>
       <div className="min-w-0">{operator}</div>
       {value ? <div className="min-w-0">{value}</div> : null}
@@ -58,7 +53,7 @@ export function StyleFilterEditorUnsupported({
   return (
     <div
       className={cn(
-        "space-y-3 border border-destructive/25 bg-destructive/5 p-3 text-body-md",
+        "flex flex-col gap-3 border border-destructive/25 bg-destructive/5 p-3 text-body-md",
         className,
       )}
     >

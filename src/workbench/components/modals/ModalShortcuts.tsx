@@ -32,7 +32,7 @@ const ModalShortcuts: React.FC<ModalShortcutsProps> = ({ isOpen, onOpenToggle })
       },
       {
         key: <StyleEditorModalKbd>d</StyleEditorModalKbd>,
-        text: t("Data Sources modal"),
+        text: t("Data Sources"),
       },
       {
         key: <StyleEditorModalKbd>i</StyleEditorModalKbd>,
@@ -141,8 +141,8 @@ const ModalShortcuts: React.FC<ModalShortcutsProps> = ({ isOpen, onOpenToggle })
       onOpenToggle={onOpenToggle}
       title={t("Shortcuts")}
     >
-      <StyleEditorModalSection className="space-y-6">
-        <div className="space-y-4">
+      <StyleEditorModalSection className="gap-6">
+        <div className="flex flex-col gap-4">
           <p className="text-body-md text-muted-foreground">
             <Trans t={t}>
               Press <StyleEditorModalKbd>ESC</StyleEditorModalKbd> to lose focus of any active
@@ -162,7 +162,7 @@ const ModalShortcuts: React.FC<ModalShortcutsProps> = ({ isOpen, onOpenToggle })
           </dl>
         </div>
 
-        <div className="space-y-4">
+        <div className="flex flex-col gap-4">
           <p className="border-b pb-1 text-body-md-strong">
             {t("If the Map is in focused you can use the following shortcuts")}
           </p>

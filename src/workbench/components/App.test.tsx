@@ -108,6 +108,42 @@ describe("App toolbar wiring", () => {
     })
   })
 
+  it("keeps the layer being edited when managing resources and returning to layers", () => {
+    const app = new App({ confirm: async () => true })
+    vi.spyOn(app, "setState").mockImplementation(() => {})
+    vi.spyOn(app, "setStateInUrl").mockImplementation(() => {})
+    useEditorUiStore.getState().setSelectedLayer(0, "background")
+    for (const view of ["sources", "fonts", "icons", "layers"] as const) {
+      app.setSideView(view)
+      expect(useEditorUiStore.getState()).toMatchObject({
+        activeSideView: view,
+        selectedLayerIndex: 0,
+        selectedLayerOriginalId: "background",
+      })
+    }
+    app.onLayerClose()
+    expect(useEditorUiStore.getState().selectedLayerIndex).toBeNull()
+  })
+
+  it("stops offering names from a previous font or icon source as soon as its URL changes", async () => {
+    const app = new App({ confirm: async () => true })
+    const { spec } = useEditorUiStore.getState()
+    useEditorUiStore.getState().setSpec({
+      ...spec,
+      $root: {
+        ...spec.$root,
+        glyphs: { ...spec.$root.glyphs, values: ["Old Font"] },
+        sprite: { ...spec.$root.sprite, values: ["old-pin"] },
+      },
+    })
+    const fonts = app.updateFonts("")
+    const icons = app.updateIcons(undefined)
+    const { $root } = useEditorUiStore.getState().spec
+    expect($root.glyphs?.values).toEqual([])
+    expect($root.sprite?.values).toEqual([])
+    await Promise.all([fonts, icons])
+  })
+
   it("shares map tool edits, manual edits and undo; refuses stale revisions without saving", async () => {
     const app = new App({ confirm: async () => true })
     // Exercise the real change pipeline without mounting the map renderer.
@@ -117,6 +153,7 @@ describe("App toolbar wiring", () => {
     }) as typeof app.setState
     vi.spyOn(app, "saveStyle").mockImplementation(() => {})
     vi.spyOn(app, "scheduleFetchSources").mockImplementation(() => {})
+    vi.spyOn(app, "scheduleSetStateInUrl").mockImplementation(() => {})
     vi.spyOn(app, "setStateInUrl").mockImplementation(() => {})
     app.state = { ...app.state, editingMode: "tools", loaded: true }
     const initial = {
@@ -142,7 +179,10 @@ describe("App toolbar wiring", () => {
         ],
       },
     }
-    await app.applyCartography(args)
+    await Promise.all([
+      app.applyCartography(args),
+      expect(app.applyCartography(args)).rejects.toThrow("AI_REVISION_CONFLICT"),
+    ])
     expect(app.state.mapStyle.layers[0].paint).toMatchObject({ "background-color": "#111111" })
     await expect(app.applyCartography(args)).rejects.toThrow("AI_REVISION_CONFLICT")
     app.setSideView("layers")
@@ -194,7 +234,10 @@ describe("App toolbar wiring", () => {
     vi.spyOn(app, "_getRenderer").mockReturnValue("mlgljs")
     const controls = () => app.render().props.toolbar.props.children.props.children
     const inspect = () =>
-      controls().find((child: any) => child?.props?.["aria-label"] === "Inspect properties")
+      controls().find(
+        (child: { props?: Record<string, unknown> }) =>
+          child?.props?.["aria-label"] === "Inspect properties",
+      )
     expect(inspect().props["aria-pressed"]).toBe(false)
     inspect().props.onClick()
     expect(useEditorUiStore.getState().mapState).toBe("inspect")
@@ -205,10 +248,9 @@ describe("App toolbar wiring", () => {
     controls()[0].props.onValueChange(["tools"])
     expect(useEditorUiStore.getState().mapState).toBe("map")
     expect(inspect()).toBeUndefined()
-    app
-      .getKeyboardShortcuts()
-      .find((shortcut) => shortcut.key === "i")!
-      .handler()
+    const inspectShortcut = app.getKeyboardShortcuts().find((shortcut) => shortcut.key === "i")
+    expect(inspectShortcut).toBeDefined()
+    inspectShortcut?.handler()
     expect(useEditorUiStore.getState().mapState).toBe("map")
   })
 
@@ -216,7 +258,7 @@ describe("App toolbar wiring", () => {
     const app = new App({ confirm: async () => true })
     vi.spyOn(app, "setStateInUrl").mockImplementation(() => {})
     const canvas = { closest: vi.fn(() => null) }
-    app.mapInstance = { getCanvas: () => canvas } as any
+    app.mapInstance = { getCanvas: () => canvas } as unknown as typeof app.mapInstance
     Object.defineProperty(document, "activeElement", { value: canvas, configurable: true })
     const send = (extra: object = {}) =>
       app.handleShortcutKeyUp({ key: "i", target: canvas, ...extra } as unknown as KeyboardEvent)
@@ -294,6 +336,22 @@ describe("App toolbar wiring", () => {
       projection: { type: "globe" },
     })
   })
+  it("takes the current view as one style edit, preserving the map content", () => {
+    const app = new App({ confirm: async () => true })
+    const change = vi.spyOn(app, "onStyleChanged").mockImplementation(() => {})
+    app.mapInstance = {
+      getCenter: () => ({ lng: 120, lat: 30 }),
+      getZoom: () => 12.5,
+      getBearing: () => -15,
+      getPitch: () => 30,
+    } as unknown as NonNullable<typeof app.mapInstance>
+
+    app.applyCurrentView()
+    expect(change).toHaveBeenCalledExactlyOnceWith({
+      ...app.state.mapStyle, center: [120, 30], zoom: 12.5, bearing: -15, pitch: 30,
+    })
+  })
+
   it("keeps the saved camera in map tool edits and undo, including after a failed save", async () => {
     const app = new App({ confirm: async () => true })
     app.setState = ((patch: object, done?: () => void) => {
@@ -302,6 +360,7 @@ describe("App toolbar wiring", () => {
     }) as typeof app.setState
     vi.spyOn(app, "saveStyle").mockImplementation(() => {})
     vi.spyOn(app, "scheduleFetchSources").mockImplementation(() => {})
+    vi.spyOn(app, "scheduleSetStateInUrl").mockImplementation(() => {})
     vi.spyOn(app, "setStateInUrl").mockImplementation(() => {})
     app.state = { ...app.state, loaded: true, editingMode: "tools" }
     app.onStyleChanged({
@@ -371,12 +430,193 @@ describe("App toolbar wiring", () => {
         layers: [{ id: "bad", type: "line", source: "missing" }],
       },
     }
-    app.setState = ((patch: any) => {
+    app.setState = ((patch: object) => {
       app.state = { ...app.state, ...patch }
-    }) as any
+    }) as typeof app.setState
     await app.handleSaveStyle()
     expect(save).not.toHaveBeenCalled()
     expect(useEditorUiStore.getState().infos.join()).toContain("missing")
     expect(app.state.saveStatus).toBe("error")
+  })
+})
+
+describe("layer editing and persistence", () => {
+  function editor() {
+    useEditorUiStore.setState(useEditorUiStore.getInitialState(), true)
+    const app = new App({ confirm: async () => true })
+    app.setState = ((patch: object, done?: () => void) => {
+      app.state = { ...app.state, ...patch }
+      done?.()
+    }) as typeof app.setState
+    vi.spyOn(app, "scheduleFetchSources").mockImplementation(() => {})
+    vi.spyOn(app, "scheduleSetStateInUrl").mockImplementation(() => {})
+    vi.spyOn(app, "setStateInUrl").mockImplementation(() => {})
+    vi.spyOn(app, "saveStyle").mockImplementation(() => {})
+    vi.spyOn(app, "getInitialStateFromUrl").mockImplementation(() => {})
+    app.onStyleChanged({
+      version: 8,
+      id: "neighborhood",
+      sources: {},
+      layers: ["a", "b", "c"].map((id) => ({ id, type: "background" as const })),
+    }, { initialLoad: true, save: false })
+    app.onLayerSelect(1)
+    return app
+  }
+
+  it("keeps the edit target across sibling changes, rename, undo and redo", () => {
+    const app = editor()
+    const selected = () => {
+      const i = useEditorUiStore.getState().selectedLayerIndex
+      return i === null ? null : app.state.mapStyle.layers[i]?.id
+    }
+    app.onLayerDestroy(0)
+    expect(selected()).toBe("b")
+    app.onUndo()
+    app.onMoveLayer({ oldIndex: 0, newIndex: 2 })
+    expect(selected()).toBe("b")
+    app.onMoveLayer({ oldIndex: 0, newIndex: 1 })
+    app.onUndo()
+    expect(selected()).toBe("b")
+    app.onRedo()
+    app.onLayerIdChange(1, "b", "renamed")
+    expect(selected()).toBe("renamed")
+    app.onUndo()
+    expect(selected()).toBe("b")
+    app.onRedo()
+    expect(selected()).toBe("renamed")
+    app.onLayerCopy(0)
+    expect(selected()).toBe("renamed")
+    const i = useEditorUiStore.getState().selectedLayerIndex ?? -1
+    app.onLayerChanged(i, { id: "renamed", type: "background", paint: { "background-color": "red" } })
+    expect(app.state.mapStyle.layers.filter(l => l.paint).map(l => l.id)).toEqual(["renamed"])
+    app.onLayerDestroy(i)
+    expect(selected()).toBeNull()
+  })
+
+  it("keeps preview changes out of the document and undo stack until commit", () => {
+    const app = editor()
+    const before = app.state.mapStyle
+    const revision = app.draftRevision
+    const layer = (opacity: number) => ({
+      id: "b", type: "background" as const, paint: { "background-opacity": opacity },
+    })
+    app.onLayerPreview(1, layer(0.2))
+    app.onLayerPreview(1, layer(0.8))
+    expect(app.mapRenderer().props.children.props.mapStyle.layers[1]).toEqual(layer(0.8))
+    expect(app.state.mapStyle).toBe(before)
+    expect(app.draftRevision).toBe(revision)
+    expect(app.saveStyle).not.toHaveBeenCalled()
+    app.onLayerChanged(1, layer(0.8))
+    expect(app.draftRevision).toBe(revision + 1)
+    expect(app.saveStyle).toHaveBeenCalledTimes(1)
+    app.onUndo()
+    expect(app.state.mapStyle.layers).toEqual(before.layers)
+    app.onRedo()
+    expect(app.state.mapStyle.layers[1]).toEqual(layer(0.8))
+    app.onLayerPreview(1, layer(0.3))
+    app.onLayerSelect(2)
+    app.onLayerPreview(1, layer(0.5))
+    expect(app.mapRenderer().props.children.props.mapStyle).toBe(app.state.mapStyle)
+    for (const view of ["settings", "codeEditor"] as const) {
+      app.onLayerSelect(1)
+      app.onLayerPreview(1, layer(0.3))
+      app.setSideView(view)
+      expect(useEditorUiStore.getState().selectedLayerIndex).toBeNull()
+      expect(app.mapRenderer().props.children.props.mapStyle).toBe(app.state.mapStyle)
+    }
+  })
+
+  it("does not acknowledge an older save as the latest edit", async () => {
+    const app = editor()
+    const current = app.state.mapStyle
+    let resolve!: (style: typeof current) => void
+    const write = new Promise<typeof current>(done => { resolve = done })
+    app.styleStore = { getLatestStyle: async () => current, save: () => write }
+    const saving = app.handleSaveStyle()
+    expect(app.state.saveStatus).toBe("saving")
+    app.handleStyleNameChange("More recent")
+    resolve(current)
+    await saving
+    expect(app.state.saveStatus).toBe("idle")
+    expect(app.hasUnsavedChanges()).toBe(true)
+    app.styleStore.save = async () => { throw new Error("HTTP 500") }
+    await app.handleSaveStyle()
+    expect(app.state.saveStatus).toBe("error")
+    expect(app.hasUnsavedChanges()).toBe(true)
+    expect(useEditorUiStore.getState().infos.join(" ")).toContain("HTTP 500")
+  })
+
+  it("retries the interrupted draft and clears only the matching save warning on success", async () => {
+    const app = editor()
+    vi.mocked(app.saveStyle).mockRestore()
+    const save = vi.fn((style: typeof app.state.mapStyle) => Promise.resolve(style))
+      .mockRejectedValueOnce(new Error("offline"))
+    app.styleStore = { getLatestStyle: async () => app.state.mapStyle, save }
+    app.handleStyleNameChange("edited")
+    await app.handleSaveStyle()
+    expect(app.state.saveStatus).toBe("error")
+    expect(app.pendingDraft?.name).toBe("edited")
+    expect(useEditorUiStore.getState().infos.join()).toContain("offline")
+    await app.flushPendingDraft()
+    expect(save).toHaveBeenCalledTimes(2)
+    await app.handleSaveStyle()
+    expect(app.state.saveStatus).toBe("success")
+    expect(useEditorUiStore.getState().infos).toEqual([])
+    useEditorUiStore.getState().setInfos(["Unrelated import error"])
+    await app.handleSaveStyle()
+    expect(useEditorUiStore.getState().infos).toEqual(["Unrelated import error"])
+  })
+
+  it("disregards a late draft failure after the explicit save succeeds", async () => {
+    const app = editor()
+    let reject!: (error: Error) => void
+    const draft = new Promise<typeof app.state.mapStyle>((_, fail) => { reject = fail })
+    app.styleStore = {
+      getLatestStyle: async () => app.state.mapStyle,
+      save: vi.fn((style: typeof app.state.mapStyle) => Promise.resolve(style)).mockReturnValueOnce(draft),
+    }
+    app.pendingDraft = app.state.mapStyle
+    const flushing = app.flushPendingDraft()
+    await app.handleSaveStyle()
+    reject(new Error("stale failure"))
+    await flushing
+    expect(app.state.saveStatus).toBe("success")
+    expect(useEditorUiStore.getState().infos).toEqual([])
+  })
+
+  it("clears the deleted target even when a second layer has the same id", () => {
+    const app = editor()
+    app.onLayerIdChange(2, "c", "b")
+    app.onLayerDestroy(1)
+    expect(useEditorUiStore.getState().selectedLayerIndex).toBeNull()
+    expect(app.state.mapStyle.layers.map(layer => layer.id)).toEqual(["a", "b"])
+  })
+
+  it("allocates free copy names across repeated copies and undo", () => {
+    const app = editor()
+    app.onLayerCopy(0)
+    app.onLayerCopy(1)
+    app.onUndo()
+    app.onLayerCopy(1)
+    const ids = app.state.mapStyle.layers.map(l => l.id)
+    expect(new Set(ids).size).toBe(5)
+    expect(ids).toContain("a-copy")
+    expect(useEditorUiStore.getState().errors).toEqual([])
+  })
+
+  it("leaves the active document, file and history intact when an import is unsafe", () => {
+    const app = editor()
+    const previous = app.state.mapStyle
+    const revision = app.draftRevision
+    const handle = { name: "working.json" } as FileSystemFileHandle
+    useEditorUiStore.getState().setFileHandle(handle)
+    for (const id of [undefined, 42]) {
+      app.openStyle({ ...previous, layers: [{ type: "background", id: id as unknown as string }] })
+      expect(app.state.mapStyle).toBe(previous)
+      expect(app.draftRevision).toBe(revision)
+      expect(useEditorUiStore.getState().fileHandle).toBe(handle)
+      expect(useEditorUiStore.getState().infos.length).toBeGreaterThan(0)
+      expect(app.saveStyle).not.toHaveBeenCalled()
+    }
   })
 })

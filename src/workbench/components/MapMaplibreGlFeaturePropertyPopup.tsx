@@ -43,24 +43,31 @@ function renderFeature({ feature, count }: FeatureGroup, idx: number) {
 
 function groupFeatures(features: InspectFeature[]) {
   const uniqueFeatures: FeatureGroup[] = []
+  const groupsByKey = new Map<string, FeatureGroup>()
 
-  features.forEach((feature) => {
-    const group = uniqueFeatures.find(({ feature: feature2 }) => {
-      return (
-        feature.id !== undefined &&
-        feature.id === feature2.id &&
-        feature.layer["source"] === feature2.layer["source"] &&
-        feature.layer["source-layer"] === feature2.layer["source-layer"] &&
-        JSON.stringify(feature.properties) === JSON.stringify(feature2.properties)
-      )
-    })
-
-    if (!group) {
+  for (const feature of features) {
+    const id = feature.id
+    if (id === undefined || Number.isNaN(id)) {
       uniqueFeatures.push({ feature, count: 1 })
-    } else {
-      group.count++
+      continue
     }
-  })
+
+    const key = JSON.stringify([
+      feature.layer.source,
+      feature.layer["source-layer"],
+      typeof id,
+      String(id),
+      JSON.stringify(feature.properties),
+    ])
+    const existing = groupsByKey.get(key)
+    if (existing) {
+      existing.count++
+    } else {
+      const group = { feature, count: 1 }
+      groupsByKey.set(key, group)
+      uniqueFeatures.push(group)
+    }
+  }
 
   return uniqueFeatures
 }
@@ -73,7 +80,7 @@ class FeaturePropertyPopup extends React.Component<FeaturePropertyPopupProps> {
   render() {
     const features = groupFeatures(this.props.features)
     return (
-      <div className="max-h-[40vh] overflow-auto" dir="ltr" data-wd-key="feature-property-popup">
+      <div className="max-h-40vh overflow-auto" dir="ltr" data-wd-key="feature-property-popup">
         <table>
           <tbody>{features.map(renderFeature)}</tbody>
         </table>

@@ -1,5 +1,5 @@
 import React from "react"
-import { maplibreStyleSpec as latest } from "../../index"
+import latest from "../../style-spec"
 import { useTranslation } from "react-i18next"
 import { Select } from "../ui/components/select"
 import Block from "./Block"
@@ -9,7 +9,7 @@ type FieldSourceProps = {
   value?: string
   wdKey?: string
   onChange?(value: string | undefined): void
-  sourceIds?: any[]
+  sourceIds?: string[]
   wideMode?: boolean
   error?: { message: string }
 }

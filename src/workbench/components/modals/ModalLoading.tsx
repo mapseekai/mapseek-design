@@ -21,6 +21,7 @@ const ModalLoading: React.FC<ModalLoadingProps> = ({ isOpen, onCancel, title, me
     <Modal
       data-wd-key="modal:loading"
       isOpen={isOpen}
+      hideClose
       underlayClickExits={false}
       title={title}
       onOpenToggle={() => onCancel()}
@@ -28,7 +29,7 @@ const ModalLoading: React.FC<ModalLoadingProps> = ({ isOpen, onCancel, title, me
       <StyleEditorModalSection>
         <p className="text-body-md text-foreground/80">{message}</p>
         <StyleEditorModalActions>
-          <Button type="button" variant="outline" onClick={(e: any) => onCancel(e)}>
+          <Button type="button" variant="outline" onClick={(e) => onCancel(e)}>
             {t("Cancel")}
           </Button>
         </StyleEditorModalActions>

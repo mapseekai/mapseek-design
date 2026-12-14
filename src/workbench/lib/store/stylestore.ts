@@ -1,5 +1,5 @@
 import type { StyleSpecification } from "maplibre-gl"
-import style from "../style"
+import style, { parseImportedStyle } from "../style"
 import { loadStyleUrl } from "../url"
 import publicSources from "../../config/styles.json"
 import type { StyleStorage, StyleSpecificationWithId } from "../definitions"
@@ -8,7 +8,7 @@ const storagePrefix = "mapseek-design"
 const stylePrefix = "style"
 const storageKeys = {
   latest: [storagePrefix, "latest_style"].join(":"),
-  accessToken: [storagePrefix, "access_token"].join(":"),
+  previous: [storagePrefix, "previous_style"].join(":"),
 }
 
 const defaultStyleUrl = publicSources[0].url
@@ -23,8 +23,8 @@ function loadStoredStyles() {
   const styles = []
   for (let i = 0; i < window.localStorage.length; i++) {
     const key = window.localStorage.key(i)
-    if (isStyleKey(key!)) {
-      styles.push(fromKey(key!))
+    if (key !== null && isStyleKey(key)) {
+      styles.push(fromKey(key))
     }
   }
   return styles
@@ -53,15 +53,15 @@ function styleKey(styleId: string) {
 
 // Manages many possible styles that are stored in the local storage
 export class StyleStore implements StyleStorage {
-  /**
-   * List of style ids
-   */
-  mapStyles: string[]
+  private unreadableId: string | null = null
 
-  // Tile store will load all items from local storage and
-  // assume they do not change will working on it
-  constructor(private readonly initialStyle?: StyleSpecification) {
-    this.mapStyles = loadStoredStyles()
+  constructor(
+    private readonly initialStyle?: StyleSpecification,
+    private readonly onRecovery?: (raw?: string) => void,
+  ) {}
+
+  get mapStyles() {
+    return loadStoredStyles()
   }
 
   // Delete entire style history
@@ -76,25 +76,63 @@ export class StyleStore implements StyleStorage {
 
   // Find the last edited style
   async getLatestStyle(): Promise<StyleSpecificationWithId> {
-    const styleId = window.localStorage.getItem(storageKeys.latest) as string
-    const styleItem = window.localStorage.getItem(styleKey(styleId))
-
-    if (styleItem) {
-      return JSON.parse(styleItem) as StyleSpecificationWithId
+    let raw: string | null = null
+    let id: string | null = null
+    try {
+      id = window.localStorage.getItem(storageKeys.latest)
+      if (id) {
+        raw = window.localStorage.getItem(styleKey(id))
+        if (raw === null) throw new Error("Draft not found")
+        return parseImportedStyle(JSON.parse(raw))
+      }
+    } catch {
+      this.unreadableId = id
+      this.onRecovery?.(raw ?? undefined)
+      if (id) {
+        const backup = this.findReadableDraft(id)
+        if (backup) return backup
+      }
+      const fallback = this.initialStyle ?? style.emptyStyle
+      return parseImportedStyle({ ...structuredClone(fallback), id: style.generateId() })
     }
-    return this.initialStyle
-      ? style.ensureStyleValidity(structuredClone(this.initialStyle))
-      : loadDefaultStyle()
+    return this.initialStyle ? parseImportedStyle(structuredClone(this.initialStyle)) : loadDefaultStyle()
+  }
+
+  private findReadableDraft(excluded: string) {
+    try {
+      const previous = window.localStorage.getItem(storageKeys.previous)
+      for (const id of new Set([previous, ...this.mapStyles])) {
+        if (!id || id === excluded) continue
+        const raw = window.localStorage.getItem(styleKey(id))
+        if (!raw) continue
+        try {
+          const draft = parseImportedStyle(JSON.parse(raw))
+          return { ...draft, id }
+        } catch {
+          continue
+        }
+      }
+    } catch {
+      // Browser storage can become unavailable during recovery.
+    }
+    return undefined
   }
 
   // Save current style replacing previous version
   save(mapStyle: StyleSpecificationWithId) {
-    mapStyle = style.ensureStyleValidity(mapStyle)
+    mapStyle = parseImportedStyle(mapStyle)
     const key = styleKey(mapStyle.id)
 
     // A quota failure must reach the caller's recovery UI, never erase other drafts.
+    const previous = window.localStorage.getItem(storageKeys.latest)
     window.localStorage.setItem(key, JSON.stringify(mapStyle))
-    window.localStorage.setItem(storageKeys.latest, mapStyle.id)
+    if (previous !== mapStyle.id) {
+      if (previous && previous !== this.unreadableId) {
+        window.localStorage.setItem(storageKeys.previous, previous)
+      }
+      window.localStorage.setItem(storageKeys.latest, mapStyle.id)
+    }
+    this.unreadableId = null
     return mapStyle
   }
 }

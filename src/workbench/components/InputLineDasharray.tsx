@@ -9,7 +9,7 @@ export type InputLineDasharrayProps = {
   value?: number[]
   onChange?(value: number[] | undefined): void
   "aria-label"?: string
-  inlineRows?: boolean
+  inlineRows?: boolean | "custom"
 }
 
 export type LineDasharrayRowsProps = {
@@ -37,7 +37,7 @@ export const LineDasharrayRows: React.FC<LineDasharrayRowsProps> = ({
             <span
               className={cn(
                 "shrink-0 truncate text-body-sm",
-                aligned ? "w-[108px] font-medium text-muted-foreground" : "w-[68px] text-muted-foreground",
+                aligned ? "w-27 font-medium text-muted-foreground" : "w-17 text-muted-foreground",
               )}
             >
               {rowLabel}
@@ -59,8 +59,7 @@ export const LineDasharrayRows: React.FC<LineDasharrayRowsProps> = ({
                 <Button
                   type="button"
                   size="icon-xs"
-                  variant="ghost"
-                  className="text-muted-foreground hover:text-destructive"
+                  variant="destructive-ghost"
                   aria-label={t("Remove array item")}
                   title={t("Remove array item")}
                   onClick={() => onChange(value.filter((_, i) => i !== idx))}
@@ -73,16 +72,16 @@ export const LineDasharrayRows: React.FC<LineDasharrayRowsProps> = ({
         )
       })}
       <div className="flex items-center gap-2 py-1">
-        {aligned && <span className="w-[108px] shrink-0" aria-hidden="true" />}
+        {aligned && <span className="w-27 shrink-0" aria-hidden="true" />}
         <div className="min-w-0 flex-1">
           <Button
             type="button"
             size="sm"
-            variant="outline"
-            className="w-full border-dashed text-muted-foreground hover:border-border-strong hover:text-foreground"
+            variant="dashed"
+            className="w-full"
             onClick={() => onChange([...value, 2])}
           >
-            <IconPlus size={14} stroke={1.75} />
+            <IconPlus data-icon="inline-start" stroke={1.75} />
             {t("Add")}
           </Button>
         </div>
@@ -127,7 +126,7 @@ export const InputLineDasharray: React.FC<InputLineDasharrayProps> = ({
       : (matchedPreset?.id ?? "solid")
 
   return (
-    <div className="min-w-0 space-y-1.5">
+    <div className="flex min-w-0 flex-col gap-1.5">
       <fieldset
         className="m-0 flex min-w-0 items-center border-none p-0"
         aria-label={ariaLabel}
@@ -148,7 +147,7 @@ export const InputLineDasharray: React.FC<InputLineDasharrayProps> = ({
                 onChange?.(preset.pattern ? [...preset.pattern] : undefined)
               }}
               className={cn(
-                "z-0 -ml-px flex h-7 min-w-0 flex-1 cursor-pointer items-center justify-center border border-input px-0.5 transition-colors first:ml-0 hover:bg-muted/60 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring focus-visible:outline-none",
+                "z-0 -ml-px flex h-7 min-w-0 flex-1 cursor-pointer items-center justify-center border border-input px-0.5 transition-colors first:ml-0 first:rounded-s-md hover:bg-muted/60 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring focus-visible:outline-none",
                 selected
                   ? "z-10 border-primary/50 bg-selection-bg text-primary hover:bg-selection-bg"
                   : "bg-card text-muted-foreground",
@@ -189,7 +188,7 @@ export const InputLineDasharray: React.FC<InputLineDasharrayProps> = ({
             }
           }}
           className={cn(
-            "z-0 -ml-px flex h-7 min-w-0 flex-1 cursor-pointer items-center justify-center border border-input px-0.5 transition-colors hover:bg-muted/60 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring focus-visible:outline-none",
+            "z-0 -ml-px flex h-7 min-w-0 flex-1 cursor-pointer items-center justify-center rounded-e-md border border-input px-0.5 transition-colors hover:bg-muted/60 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring focus-visible:outline-none",
             activeId === "custom"
               ? "z-10 border-primary/50 bg-selection-bg text-primary hover:bg-selection-bg"
               : "bg-card text-muted-foreground",
@@ -199,7 +198,8 @@ export const InputLineDasharray: React.FC<InputLineDasharrayProps> = ({
         </button>
       </fieldset>
 
-      {inlineRows && Array.isArray(value) && value.length > 0 && (
+      {(inlineRows === true || (inlineRows === "custom" && activeId === "custom")) &&
+        Array.isArray(value) && value.length > 0 && (
         <LineDasharrayRows value={value} onChange={(next) => onChange?.(next)} aligned={false} />
       )}
     </div>

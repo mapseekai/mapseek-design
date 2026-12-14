@@ -44,6 +44,15 @@ const ModalAdd: React.FC<ModalAddProps> = ({
     return undefined
   })
   const [error, setError] = useState<string | null>(null)
+  const [prevOpen, setPrevOpen] = useState(isOpen)
+
+  if (isOpen !== prevOpen) {
+    setPrevOpen(isOpen)
+    if (isOpen) {
+      setId("")
+      setError(null)
+    }
+  }
 
   const getSourcesForType = useCallback(
     (layerType: LayerSpecification["type"]) => {
@@ -88,7 +97,7 @@ const ModalAdd: React.FC<ModalAddProps> = ({
       return
     }
 
-    const layer: any = {
+    const layer: Record<string, unknown> = {
       id,
       type,
     }
@@ -104,7 +113,9 @@ const ModalAdd: React.FC<ModalAddProps> = ({
       }
     }
 
-    const changedLayers = [...layers, layer as LayerSpecification]
+    const changedLayers = [...layers, layer as unknown as LayerSpecification]
+    setId("")
+    setError(null)
     onLayersChange(changedLayers)
     onOpenToggle()
   }
@@ -124,7 +135,7 @@ const ModalAdd: React.FC<ModalAddProps> = ({
           {error && (
             <StyleEditorModalAlert onDismiss={() => setError(null)}>{error}</StyleEditorModalAlert>
           )}
-          <div className="space-y-4">
+          <div className="flex flex-col gap-4">
             <FieldId
               wideMode
               value={id}

@@ -1,3 +1,5 @@
+import type { ExpressionSpecification, VisibilitySpecification } from "maplibre-gl"
+
 export function isVisibilityOverride(value: unknown): value is [string, boolean, unknown, string] {
   return (
     Array.isArray(value) &&
@@ -10,8 +12,9 @@ export function isVisibilityOverride(value: unknown): value is [string, boolean,
 export function isLayerHidden(value: unknown): boolean {
   return value === "none" || isVisibilityOverride(value)
 }
-export function toggleVisibility(value: any): any {
-  if (isVisibilityOverride(value)) return value[2]
-  if (Array.isArray(value)) return ["case", false, value, "none"]
+export function toggleVisibility(value: unknown): VisibilitySpecification | undefined {
+  if (isVisibilityOverride(value)) return value[2] as VisibilitySpecification | undefined
+  if (Array.isArray(value))
+    return ["case", false, value, "none"] as unknown as ExpressionSpecification
   return value === "none" ? "visible" : "none"
 }

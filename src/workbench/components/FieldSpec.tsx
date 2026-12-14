@@ -1,11 +1,10 @@
+import type { StyleFieldSpec } from "../../style-spec-types"
 import Block, { type BlockProps } from "./Block"
-import InputSpec, { type FieldSpecType, type InputSpecProps } from "./InputSpec"
+import InputSpec, { type InputSpecProps } from "./InputSpec"
 import Fieldset, { type FieldsetProps } from "./Fieldset"
 
-function getElementFromType(fieldSpec: {
-  type?: FieldSpecType
-  values?: unknown[]
-}): typeof Fieldset | typeof Block {
+function getElementFromType(fieldSpec?: StyleFieldSpec): typeof Fieldset | typeof Block {
+  if (!fieldSpec) return Block
   switch (fieldSpec.type) {
     case "color":
       return Block
@@ -14,7 +13,7 @@ function getElementFromType(fieldSpec: {
     case "boolean":
       return Block
     case "array":
-      if ("length" in fieldSpec && (fieldSpec as any).length) {
+      if (typeof fieldSpec.length === "number" && fieldSpec.length > 0) {
         return Block
       }
       return Fieldset
@@ -44,7 +43,7 @@ function getElementFromType(fieldSpec: {
 export type FieldSpecProps = InputSpecProps & BlockProps & FieldsetProps
 
 const FieldSpec: React.FC<FieldSpecProps> = (props) => {
-  const TypeBlock = getElementFromType(props.fieldSpec!)
+  const TypeBlock = getElementFromType(props.fieldSpec)
 
   // When FunctionButtons are present (action slot), use wideMode so the input
   // gets full width instead of being compressed to ~140px in the three-column layout.
@@ -52,14 +51,14 @@ const FieldSpec: React.FC<FieldSpecProps> = (props) => {
   const isWide =
     (!!props.action && !trailingAction) ||
     props.fieldSpec?.type === "padding" ||
-    (props.fieldSpec?.type === "array" && Number((props.fieldSpec as any).length) > 2)
+    (props.fieldSpec?.type === "array" && Number(props.fieldSpec.length) > 2)
 
   const isInline =
     !isWide &&
     (props.inline ||
       (props.fieldSpec?.type === "array" &&
-        "length" in props.fieldSpec &&
-        !!(props.fieldSpec as any).length) ||
+        typeof props.fieldSpec.length === "number" &&
+        props.fieldSpec.length > 0) ||
       props.fieldSpec?.type === "numberArray" ||
       props.fieldSpec?.type === "enum" ||
       props.fieldSpec?.type === "number" ||

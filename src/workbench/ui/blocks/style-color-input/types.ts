@@ -33,6 +33,7 @@ export type StyleColorInputProps = {
   palette?: string[]
   paletteLabel?: string
   emptyColor?: boolean
+  disabled?: boolean
   controlSize?: "sm" | "default" | "lg"
   renderPicker?: (context: StyleColorInputRenderPickerContext) => ReactNode
 }

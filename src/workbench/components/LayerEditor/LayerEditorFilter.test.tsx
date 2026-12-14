@@ -1,8 +1,11 @@
 // @vitest-environment jsdom
 
+import type { ComponentType, ReactNode } from "react"
+import type { LayerSpecification } from "maplibre-gl"
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { validateSpecValue, maplibreStyleSpec as latest } from "../../../index"
+import type { VectorLayers } from "../../lib/layer-fields"
 import { useEditorUiStore } from "../../lib/store/editor-ui-store"
 import LayerEditorFilter from "./LayerEditorFilter"
 
@@ -18,8 +21,11 @@ vi.mock("react-i18next", () => ({
       dir: () => "ltr",
     },
   }),
-  Trans: ({ children }: any) => children,
-  withTranslation: () => (C: any) => (props: any) => <C {...props} t={(key: string) => key} />,
+  Trans: ({ children }: { children?: ReactNode }) => children,
+  withTranslation:
+    () =>
+    <P extends object>(C: ComponentType<P & { t: (key: string) => string }>) =>
+    (props: P) => <C {...props} t={(key: string) => key} />,
 }))
 describe("spec-alignment", () => {
   function chooseOption(label: string, value: string) {
@@ -43,14 +49,14 @@ describe("spec-alignment", () => {
   })
   it("commits geometry filters through the layer Data editor with filter validation", () => {
     const onChange = vi.fn()
-    const layer: any = {
+    const layer: LayerSpecification = {
       id: "area",
       type: "fill",
       source: "data",
       filter: ["==", ["geometry-type"], "Polygon"],
     }
     render(
-      <LayerEditorFilter layer={layer} vectorLayers={{}} errors={{}} onChangeProperty={onChange} />,
+      <LayerEditorFilter layer={layer} errors={{}} onChangeProperty={onChange} />,
     )
     chooseOption("几何类型", "线")
     expect(onChange).toHaveBeenLastCalledWith(null, "filter", [
@@ -60,8 +66,43 @@ describe("spec-alignment", () => {
     ])
     expect(screen.queryByRole("alert")).toBeNull()
     expect(Object.values(useEditorUiStore.getState().draftErrors).flat()).toEqual([])
-    expect(
-      validateSpecValue(onChange.mock.calls.at(-1)![2], latest.layer.filter, "filter"),
-    ).toEqual([])
+    const lastCall = onChange.mock.calls.at(-1)
+    if (!lastCall) throw new Error("Expected onChange call")
+    expect(validateSpecValue(lastCall[2], latest.layer.filter, "filter")).toEqual([])
   })
+
+
+  it.each(["legacy", "expression"] as const)(
+    "offers fields only from the selected source in the %s filter",
+    async (mode) => {
+      const filter = mode === "legacy" ? (["==", "", ""] as const) : (["has", ""] as const)
+      const layer: LayerSpecification = {
+        id: "roads",
+        type: "line",
+        source: "A",
+        "source-layer": "roads",
+        filter: [...filter],
+      }
+      const fromA = [JSON.stringify(["A", "roads"]), { onlyA: {} }] as const
+      const fromB = [JSON.stringify(["B", "roads"]), { onlyB: {} }] as const
+      const vectorLayers = Object.fromEntries<VectorLayers[string]>(
+        mode === "legacy" ? [fromA, fromB] : [fromB, fromA],
+      )
+      useEditorUiStore.setState({
+        sources: {
+          A: { type: "vector", tiles: [], layers: ["roads"], fields: { roads: ["schemaA"] } },
+          B: { type: "vector", tiles: [], layers: ["roads"] },
+        },
+        vectorLayers,
+      })
+      render(<LayerEditorFilter layer={layer} errors={{}} onChangeProperty={vi.fn()} />)
+      if (mode === "expression") fireEvent.click(screen.getByText("设置规则 · 字段存在"))
+      const field = await screen.findByRole("combobox", { name: mode === "legacy" ? "key" : "字段名称" })
+      fireEvent.focus(field)
+      fireEvent.keyDown(field, { key: "ArrowDown" })
+      expect(await screen.findByRole("option", { name: "onlyA" })).toBeTruthy()
+      expect(screen.getByRole("option", { name: "schemaA" })).toBeTruthy()
+      expect(screen.queryByRole("option", { name: "onlyB" })).toBeNull()
+    },
+  )
 })

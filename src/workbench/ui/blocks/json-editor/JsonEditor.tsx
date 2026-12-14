@@ -1,6 +1,6 @@
 import { Component, type ReactNode } from "react"
 import { Textarea } from "../../components/textarea"
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import CodeMirror from "@uiw/react-codemirror"
 import { autocompletion } from "@codemirror/autocomplete"
 import { json, jsonParseLinter } from "@codemirror/lang-json"
@@ -134,6 +134,35 @@ function formatJsonValue(value: unknown) {
   })
 }
 
+type JsonValidation = {
+  value: unknown
+  messages: string[]
+  invalidSyntax: boolean
+}
+
+const lintSyntax = jsonParseLinter()
+
+function createJsonValidator(validate: JsonEditorProps["validate"]) {
+  let cached: { code: string; result: JsonValidation } | undefined
+  return (code: string) => {
+    if (cached?.code === code) return cached.result
+
+    let value: unknown
+    let invalidSyntax = true
+    let messages: string[]
+    try {
+      value = JSON.parse(code)
+      invalidSyntax = false
+      messages = validate?.(value) ?? []
+    } catch (error) {
+      messages = [error instanceof Error ? error.message : String(error)]
+    }
+    const result = { value, messages, invalidSyntax }
+    cached = { code, result }
+    return result
+  }
+}
+
 class EditorBoundary extends Component<
   { children: ReactNode; fallback: ReactNode },
   { failed: boolean }
@@ -167,9 +196,10 @@ export function JsonEditor({
   const [isFocused, setIsFocused] = useState(false)
   const isFocusedRef = useRef(false)
   const formattedValueRef = useRef(code)
-  const pendingFormattedValueRef = useRef<string | null>(null)
+  const pendingFormattedValueRef = useRef<{ code: string } | null>(null)
 
   const formattedValue = useMemo(() => formatJsonValue(value), [value])
+  const getValidation = useMemo(() => createJsonValidator(validate), [validate])
   const extensions = useMemo(
     () => [
       lineNumbers(),
@@ -181,9 +211,8 @@ export function JsonEditor({
       json(),
       lintGutter(),
       linter((view) => {
-        const syntax = jsonParseLinter()(view)
-        if (syntax.length) return syntax
-        const messages = validate?.(JSON.parse(view.state.doc.toString())) ?? []
+        const { messages, invalidSyntax } = getValidation(view.state.doc.toString())
+        if (invalidSyntax) return lintSyntax(view)
         return messages.map((message) => ({
           from: 0,
           to: view.state.doc.length,
@@ -196,15 +225,9 @@ export function JsonEditor({
       EditorView.lineWrapping,
       EditorView.contentAttributes.of({ "aria-label": ariaLabel }),
     ],
-    [theme, validate, ariaLabel],
+    [theme, getValidation, ariaLabel],
   )
-  const messages = useMemo(() => {
-    try {
-      return validate?.(JSON.parse(code)) ?? []
-    } catch (error) {
-      return [error instanceof Error ? error.message : String(error)]
-    }
-  }, [code, validate])
+  const { messages } = getValidation(code)
   const messageKey = JSON.stringify(messages)
   useEffect(() => {
     onValidationChange?.(messages)
@@ -212,69 +235,42 @@ export function JsonEditor({
 
   const codeMirrorTheme = theme === "app" ? "none" : theme
 
-  useEffect(() => {
-    isFocusedRef.current = isFocused
-  }, [isFocused])
-
-  useEffect(() => {
-    if (formattedValueRef.current === formattedValue) {
-      return
+  useLayoutEffect(() => {
+    if (formattedValueRef.current !== formattedValue) {
+      const hasInvalidDraft =
+        isFocusedRef.current && code !== formattedValueRef.current && messages.length > 0
+      formattedValueRef.current = formattedValue
+      pendingFormattedValueRef.current = hasInvalidDraft ? null : { code: formattedValue }
     }
 
-    formattedValueRef.current = formattedValue
-    pendingFormattedValueRef.current = formattedValue
-
-    if (isFocused) {
-      return
-    }
+    const pending = pendingFormattedValueRef.current
+    if (isFocused || !pending) return
 
     queueMicrotask(() => {
-      if (isFocusedRef.current || formattedValueRef.current !== formattedValue) {
-        return
-      }
-
+      if (isFocusedRef.current || pendingFormattedValueRef.current !== pending) return
       pendingFormattedValueRef.current = null
-      setCode((currentCode) => (currentCode === formattedValue ? currentCode : formattedValue))
+      setCode(pending.code)
     })
-  }, [formattedValue, isFocused])
-
-  useEffect(() => {
-    if (isFocused || pendingFormattedValueRef.current === null) {
-      return
-    }
-
-    const pendingFormattedValue = pendingFormattedValueRef.current
-    queueMicrotask(() => {
-      if (isFocusedRef.current || formattedValueRef.current !== pendingFormattedValue) {
-        return
-      }
-
-      pendingFormattedValueRef.current = null
-      setCode((currentCode) =>
-        currentCode === pendingFormattedValue ? currentCode : pendingFormattedValue,
-      )
-    })
-  }, [isFocused])
+  }, [code, formattedValue, isFocused, messages.length])
 
   const handleChange = useCallback(
     (nextCode: string) => {
+      pendingFormattedValueRef.current = null
       setCode(nextCode)
-
-      try {
-        onChange(JSON.parse(nextCode))
-      } catch {
-        // Keep invalid in-progress JSON visible until the user fixes it.
-      }
+      const result = getValidation(nextCode)
+      if (result.messages.length === 0) onChange(result.value)
     },
-    [onChange],
+    [getValidation, onChange],
   )
 
   const handleFocus = useCallback(() => {
+    isFocusedRef.current = true
     setIsFocused(true)
     onFocus?.()
   }, [onFocus])
 
   const handleBlur = useCallback(() => {
+    isFocusedRef.current = false
     setIsFocused(false)
     onBlur?.()
   }, [onBlur])
@@ -282,7 +278,7 @@ export function JsonEditor({
   return (
     <div
       className={cn(
-        "relative flex h-[360px] max-h-full min-h-0 w-full flex-col overflow-hidden border border-input bg-background",
+        "relative flex h-90 max-h-full min-h-0 w-full flex-col overflow-hidden border border-input bg-background",
         withScroll && "h-full",
         className,
       )}

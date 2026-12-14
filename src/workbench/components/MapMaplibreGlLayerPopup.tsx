@@ -2,28 +2,30 @@ import React from "react"
 import IconLayer from "./IconLayer"
 import type { InspectFeature } from "./MapMaplibreGlFeaturePropertyPopup"
 
-function groupFeaturesBySourceLayer(features: InspectFeature[]) {
-  const sources: { [key: string]: InspectFeature[] } = {}
+type GroupedLayerFeature = {
+  feature: InspectFeature
+  count: number
+}
 
-  const returnedFeatures: { [key: string]: number } = {}
+function groupFeaturesBySourceLayer(features: InspectFeature[]): Record<string, GroupedLayerFeature[]> {
+  const sources: Record<string, GroupedLayerFeature[]> = {}
+  const entriesByLayer = new Map<string, GroupedLayerFeature>()
 
-  features.forEach((feature) => {
-    const sourceKey = feature.layer["source-layer"] as string
-    if (Object.prototype.hasOwnProperty.call(returnedFeatures, feature.layer.id)) {
-      returnedFeatures[feature.layer.id]++
-
-      const featureObject = sources[sourceKey].find(
-        (f: InspectFeature) => f.layer.id === feature.layer.id,
-      )
-
-      featureObject!.counter = returnedFeatures[feature.layer.id]
-    } else {
-      sources[sourceKey] = sources[sourceKey] || []
-      sources[sourceKey].push(feature)
-
-      returnedFeatures[feature.layer.id] = 1
+  for (const feature of features) {
+    const sourceKey = String(feature.layer["source-layer"] ?? "")
+    const compoundKey = `${sourceKey}\0${feature.layer.id}`
+    const existing = entriesByLayer.get(compoundKey)
+    if (existing) {
+      existing.count += 1
+      continue
     }
-  })
+    const entry: GroupedLayerFeature = { feature, count: 1 }
+    entriesByLayer.set(compoundKey, entry)
+    if (!sources[sourceKey]) {
+      sources[sourceKey] = []
+    }
+    sources[sourceKey].push(entry)
+  }
 
   return sources
 }
@@ -70,30 +72,26 @@ class FeatureLayerPopup extends React.Component<FeatureLayerPopupProps> {
     const sources = groupFeaturesBySourceLayer(this.props.features)
 
     const items = Object.keys(sources).map((vectorLayerId) => {
-      const layers = sources[vectorLayerId].map((feature: InspectFeature, idx: number) => {
+      const layers = sources[vectorLayerId].map((entry) => {
+        const { feature, count } = entry
         const featureColor = this._getFeatureColor(feature, this.props.zoom)
 
         return (
-          <div key={idx}>
-            <div style={{ background: featureColor }}></div>
-            <label
+          <div key={feature.layer.id} className="flex items-center gap-1.5">
+            <div className="bg-dynamic size-2.5 shrink-0" style={{ "--bg-dynamic": featureColor } as React.CSSProperties} />
+            <button
+              type="button"
+              className="flex min-w-0 cursor-pointer items-center gap-1 text-left hover:underline"
               onClick={() => {
                 this.props.onLayerSelect(feature.layer.id)
               }}
             >
               {feature.layer.type && (
-                <IconLayer
-                  type={feature.layer.type}
-                  style={{
-                    width: 14,
-                    height: 14,
-                    paddingRight: 3,
-                  }}
-                />
+                <IconLayer type={feature.layer.type} className="size-3.5 pr-0.5" />
               )}
-              {feature.layer.id}
-              {feature.counter && <span> × {feature.counter}</span>}
-            </label>
+              <span>{feature.layer.id}</span>
+              {count > 1 ? <span> × {count}</span> : null}
+            </button>
           </div>
         )
       })

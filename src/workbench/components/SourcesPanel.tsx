@@ -1,15 +1,12 @@
-import { Tabs, TabsList, TabsTrigger } from "../ui/components/tabs"
-import FieldUrl from "./FieldUrl"
-import SpriteEditor from "./SpriteEditor"
 import React, { useState, useRef } from "react"
-import { IconDots, IconTrash } from "@tabler/icons-react"
+import { IconDots, IconPlus, IconTrash } from "@tabler/icons-react"
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "../ui/components/dropdown-menu"
-import { IconButton } from "../ui/components/icon-button"
 import type { SourceSpecification } from "maplibre-gl"
 import { useTranslation } from "react-i18next"
 
@@ -66,20 +63,28 @@ const ActiveModalSourcesTypeEditor: React.FC<ActiveModalSourcesTypeEditorProps> 
         <DropdownMenu>
           <DropdownMenuTrigger
             render={
-              <IconButton size="xs" aria-label={t("More actions")} title={t("More actions")} />
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                aria-label={t("More actions")}
+                title={t("More actions")}
+              />
             }
           >
             <IconDots size={14} stroke={1.75} />
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="min-w-[132px]">
-            <DropdownMenuItem
-              variant="destructive"
-              aria-label={removeLabel}
-              onClick={() => onDelete(sourceId)}
-            >
-              <IconTrash size={14} stroke={1.75} />
-              {t("Remove")}
-            </DropdownMenuItem>
+          <DropdownMenuContent align="end" className="min-w-33">
+            <DropdownMenuGroup>
+              <DropdownMenuItem
+                variant="destructive"
+                aria-label={removeLabel}
+                onClick={() => onDelete(sourceId)}
+              >
+                <IconTrash size={14} stroke={1.75} />
+                {t("Remove")}
+              </DropdownMenuItem>
+            </DropdownMenuGroup>
           </DropdownMenuContent>
         </DropdownMenu>
       }
@@ -96,14 +101,17 @@ const ActiveModalSourcesTypeEditor: React.FC<ActiveModalSourcesTypeEditorProps> 
 export type SourcesPanelProps = {
   mapStyle: StyleSpecificationWithId
   onStyleChanged: OnStyleChangedCallback
+  onRetryMetadata?: () => void
 }
 
-const SourcesPanel: React.FC<SourcesPanelProps> = ({ mapStyle, onStyleChanged }) => {
+const SourcesPanel: React.FC<SourcesPanelProps> = ({ mapStyle, onStyleChanged, onRetryMetadata }) => {
   const { t } = useTranslation()
   const confirm = useConfirm()
+  const metadataFailed = useEditorUiStore((state) =>
+    Object.values(state.sources).some((source) => source.metadataLoadFailed),
+  )
   const currentStyle = useRef(mapStyle)
   currentStyle.current = mapStyle
-  const [tab, setTab] = useState("data")
 
   const checkReferences = (sourceId: string) => {
     const references = sourceReferences(currentStyle.current, sourceId)
@@ -150,52 +158,30 @@ const SourcesPanel: React.FC<SourcesPanelProps> = ({ mapStyle, onStyleChanged })
       <StyleEditorPanelHeader
         title={t("Data Sources")}
         actions={
-          tab === "data" && (
-            <Button
-              type="button"
-              size="sm"
-              data-wd-key="sources:add-source"
-              onClick={() => useEditorUiStore.getState().setModal("sources", true)}
-            >
-              {t("Add New Source")}
-            </Button>
-          )
+          <Button
+            type="button"
+            size="sm"
+            data-wd-key="sources:add-source"
+            onClick={() => useEditorUiStore.getState().setModal("sources", true)}
+          >
+            <IconPlus data-icon="inline-start" aria-hidden="true" />
+            {t("Add New Source")}
+          </Button>
         }
       />
       <StyleEditorPanelContent>
-        <Tabs value={tab} onValueChange={(value) => setTab(String(value))}>
-          <TabsList className="w-full">
-            <TabsTrigger value="data">{t("Data Sources")}</TabsTrigger>
-            <TabsTrigger value="sprites">{t("Sprites")}</TabsTrigger>
-            <TabsTrigger value="fonts">{t("Fonts")}</TabsTrigger>
-          </TabsList>
-        </Tabs>
-        {tab === "data" ? (
-          <StyleEditorPanelSection title={t("Active Sources")} className="[&>h2]:border-b-0">
-            {activeSources.length > 0 ? (
-              <div className="space-y-2">{activeSources}</div>
-            ) : (
-              <StyleEditorPanelEmpty>{t("No active sources.")}</StyleEditorPanelEmpty>
-            )}
-          </StyleEditorPanelSection>
-        ) : tab === "sprites" ? (
-          <StyleEditorPanelSection title={t("Sprites")}>
-            <SpriteEditor
-              value={mapStyle.sprite}
-              onChange={(sprite) => onStyleChanged({ ...currentStyle.current, sprite })}
-            />
-          </StyleEditorPanelSection>
-        ) : (
-          <StyleEditorPanelSection title={t("Fonts")}>
-            <FieldUrl
-              label={t("Glyphs URL")}
-              value={mapStyle.glyphs ?? ""}
-              onChange={(value) =>
-                onStyleChanged({ ...currentStyle.current, glyphs: value || undefined })
-              }
-            />
-          </StyleEditorPanelSection>
-        )}
+        <StyleEditorPanelSection title={t("Active Sources")} className="[&>h2]:border-b-0">
+          {metadataFailed && onRetryMetadata && (
+            <Button type="button" variant="outline" size="sm" onClick={onRetryMetadata}>
+              {t("Retry source metadata")}
+            </Button>
+          )}
+          {activeSources.length > 0 ? (
+            <div className="flex flex-col gap-2">{activeSources}</div>
+          ) : (
+            <StyleEditorPanelEmpty>{t("No active sources.")}</StyleEditorPanelEmpty>
+          )}
+        </StyleEditorPanelSection>
       </StyleEditorPanelContent>
     </StyleEditorPanelRoot>
   )

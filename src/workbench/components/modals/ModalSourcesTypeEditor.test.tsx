@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen } from "@testing-library/react"
+import type { ComponentType, ReactNode } from "react"
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { useEditorUiStore } from "../../lib/store/editor-ui-store"
 import ModalSourcesTypeEditor from "./ModalSourcesTypeEditor"
@@ -17,17 +18,18 @@ vi.mock("react-i18next", () => ({
       dir: () => "ltr",
     },
   }),
-  Trans: ({ children }: any) => children,
-  withTranslation: () => (Component: any) => (props: any) => (
-    <Component {...props} t={(key: string) => key} />
-  ),
+  Trans: ({ children }: { children?: ReactNode }) => children,
+  withTranslation:
+    () =>
+    <P extends object>(Component: ComponentType<P & { t: (key: string) => string }>) =>
+    (props: P) => <Component {...props} t={(key: string) => key} />,
 }))
 describe("muse-regressions", () => {
   afterEach(() => {
     cleanup()
     useEditorUiStore.setState(useEditorUiStore.getInitialState(), true)
   })
-  it("keeps source property edits in the dialog until confirmed and discards cancellation", () => {
+  it("keeps source property edits in the dialog until confirmed and discards cancellation", async () => {
     const onChange = vi.fn()
     render(
       <ModalSourcesTypeEditor
@@ -40,60 +42,27 @@ describe("muse-regressions", () => {
         onChange={onChange}
       />,
     )
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: "All source properties",
-      }),
-    )
-    fireEvent.change(
-      screen.getByRole("textbox", {
-        name: "minzoom",
-      }),
-      {
-        target: {
-          value: "3",
-        },
-      },
-    )
+    const open = screen.getByText("All source properties", { selector: "button" })
+    const openDialog = async () => {
+      fireEvent.click(open)
+      return within(await screen.findByRole("dialog"))
+    }
+    const first = await openDialog()
+    fireEvent.change(first.getByRole("textbox", { name: "minzoom" }), { target: { value: "3" } })
     expect(onChange).not.toHaveBeenCalled()
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: "Cancel",
-      }),
-    )
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: "All source properties",
-      }),
-    )
-    expect(
-      (
-        screen.getByRole("textbox", {
-          name: "minzoom",
-        }) as HTMLInputElement
-      ).value,
-    ).toBe("0")
-    fireEvent.change(
-      screen.getByRole("textbox", {
-        name: "minzoom",
-      }),
-      {
-        target: {
-          value: "4",
-        },
-      },
-    )
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: "Confirm",
-      }),
-    )
+    fireEvent.click(first.getByText("Cancel", { selector: "button" }))
+    expect(screen.queryByRole("dialog")).toBeNull()
+    const second = await openDialog()
+    const minZoom = second.getByRole<HTMLInputElement>("textbox", { name: "minzoom" })
+    expect(minZoom.value).toBe("0")
+    fireEvent.change(minZoom, { target: { value: "4" } })
+    fireEvent.click(second.getByText("Confirm", { selector: "button" }))
     expect(onChange).toHaveBeenCalledExactlyOnceWith({
       type: "vector",
       url: "https://example.com/tiles.json",
       minzoom: 4,
     })
-  })
+  }, 15_000)
   it("shows the default XYZ source scheme without creating an explicit setting", () => {
     const onChange = vi.fn()
     const source = {

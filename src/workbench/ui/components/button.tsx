@@ -12,6 +12,8 @@ const buttonVariants = cva(
           "border-primary bg-primary text-primary-foreground hover:border-primary-hover hover:bg-primary-hover",
         outline:
           "border-border bg-background text-foreground hover:bg-accent/50 aria-expanded:bg-accent/50 aria-expanded:text-foreground",
+        dashed:
+          "border-dashed border-border bg-background text-muted-foreground hover:border-border-strong hover:bg-accent/50 hover:text-foreground",
         secondary:
           "bg-secondary text-secondary-foreground hover:bg-accent/50 aria-expanded:bg-accent/50 aria-expanded:text-secondary-foreground",
         subtle:

@@ -45,7 +45,7 @@ const ModalDebug: React.FC<ModalDebugProps> = ({
     <Modal data-wd-key="modal:debug" isOpen={isOpen} onOpenToggle={onOpenToggle} title={t("Debug")}>
       <StyleEditorModalSection title={t("Options")}>
         {renderer === "mlgljs" && (
-          <ul className="space-y-2">
+          <ul className="flex flex-col gap-2">
             {Object.entries(maplibreGlDebugOptions).map(([key, val]) => (
               <li key={key}>
                 <label className="flex cursor-pointer items-center gap-2 p-1 transition-colors hover:bg-accent/50">
@@ -60,7 +60,7 @@ const ModalDebug: React.FC<ModalDebugProps> = ({
           </ul>
         )}
         {renderer === "ol" && (
-          <ul className="space-y-2">
+          <ul className="flex flex-col gap-2">
             {Object.entries(openlayersDebugOptions).map(([key, val]) => (
               <li key={key}>
                 <label className="flex cursor-pointer items-center gap-2 p-1 transition-colors hover:bg-accent/50">

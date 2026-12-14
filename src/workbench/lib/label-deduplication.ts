@@ -1,11 +1,14 @@
 import type { Feature, FeatureCollection, Geometry, Position } from "geojson"
-import type { StyleSpecification, SymbolLayerSpecification } from "maplibre-gl"
+import isEqual from "lodash.isequal"
+import type { GeoJSONSource, Map as MapLibreMap, StyleSpecification, SymbolLayerSpecification } from "maplibre-gl"
 
 export const LABEL_DEDUP_KEY = "mapseek:label-deduplication"
 export type LabelDeduplication = { enabled: boolean; field?: string }
 export function labelDeduplication(layer: { metadata?: unknown }): LabelDeduplication | undefined {
-  const value = (layer.metadata as Record<string, any> | undefined)?.[LABEL_DEDUP_KEY]
-  return value?.enabled === true ? value : undefined
+  const value = (layer.metadata as Record<string, unknown> | undefined)?.[LABEL_DEDUP_KEY]
+  if (!value || typeof value !== "object") return undefined
+  const config = value as Partial<LabelDeduplication>
+  return config.enabled === true ? { enabled: true, field: config.field } : undefined
 }
 export const labelSourceId = (id: string) => `__muse_labels_${id}`
 
@@ -90,12 +93,32 @@ export function deduplicateLabels(
   }
 }
 
-export function labelRenderStyle(style: StyleSpecification): StyleSpecification {
+export function labelSourceData(source?: GeoJSONSource): FeatureCollection | undefined {
+  const data = source?.type === "geojson" ? source.serialize().data : undefined
+  if (data && typeof data !== "string" && data.type === "FeatureCollection") return data
+}
+
+export function labelRenderStyle(
+  style: StyleSpecification,
+  previousStyle?: StyleSpecification,
+  map?: MapLibreMap,
+): StyleSpecification {
+  const previousLayers = new Map(previousStyle?.layers.map((layer) => [layer.id, layer]))
   const sources = { ...style.sources }
   const layers = style.layers.flatMap((layer) => {
-    if (layer.type !== "symbol" || !labelDeduplication(layer)) return [layer]
+    const config = labelDeduplication(layer)
+    if (layer.type !== "symbol" || !config) return [layer]
     const id = labelSourceId(layer.id)
-    sources[id] = { type: "geojson", data: { type: "FeatureCollection", features: [] } }
+    const previous = previousLayers.get(layer.id)
+    const matches =
+      previous?.type === "symbol" &&
+      previous.source === layer.source &&
+      previous["source-layer"] === layer["source-layer"] &&
+      isEqual(previous.filter, layer.filter) &&
+      isEqual(labelDeduplication(previous), config) &&
+      isEqual(previousStyle?.sources[layer.source], style.sources[layer.source])
+    const data = matches ? labelSourceData(map?.getSource<GeoJSONSource>(id)) : undefined
+    sources[id] = { type: "geojson", data: data ?? { type: "FeatureCollection", features: [] } }
     // Keep the original tiles loaded even when this is their only visible layer.
     const probe = {
       ...layer,

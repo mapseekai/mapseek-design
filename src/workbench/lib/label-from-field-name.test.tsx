@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
 
+import type { ComponentType, ReactNode } from "react"
 import { cleanup } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { useEditorUiStore } from "./store/editor-ui-store"
 import { maplibreStyleSpec as latest } from "../../index"
+import type { StyleFieldSpec, StyleFieldValueDoc } from "../../style-spec-types"
 
 vi.mock("../i18n", () => ({
   default: {
@@ -17,8 +19,11 @@ vi.mock("react-i18next", () => ({
       dir: () => "ltr",
     },
   }),
-  Trans: ({ children }: any) => children,
-  withTranslation: () => (C: any) => (props: any) => <C {...props} t={(key: string) => key} />,
+  Trans: ({ children }: { children?: ReactNode }) => children,
+  withTranslation:
+    () =>
+    <P extends object>(C: ComponentType<P & { t: (key: string) => string }>) =>
+    (props: P) => <C {...props} t={(key: string) => key} />,
 }))
 describe("spec-alignment", () => {
   afterEach(() => {
@@ -34,9 +39,10 @@ describe("spec-alignment", () => {
     expect(zh[label("fill-color") as keyof typeof zh]).toBe("填充色")
     for (const [group, fields] of Object.entries(latest)) {
       if (!/^(paint|layout)_/.test(group)) continue
-      for (const field of Object.values(fields as any) as any[]) {
-        for (const item of [field, ...Object.values(field.values ?? {})] as any[]) {
-          if (item?.doc) expect(zh[item.doc as keyof typeof zh], item.doc).toBeTruthy()
+      for (const field of Object.values(fields as Record<string, StyleFieldSpec>)) {
+        for (const item of [field, ...Object.values(field.values ?? {})]) {
+          const doc = (item as StyleFieldValueDoc | undefined)?.doc
+          if (doc) expect(zh[doc as keyof typeof zh], doc).toBeTruthy()
         }
       }
     }

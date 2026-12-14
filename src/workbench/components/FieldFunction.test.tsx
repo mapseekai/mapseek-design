@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
 
+import type { ComponentType, ReactNode } from "react"
 import {
   createPropertyExpression,
   latest as latestScenario,
   function as styleFunction,
 } from "@maplibre/maplibre-gl-style-spec"
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen } from "@testing-library/react"
+import { waitForJsonEditor } from "../test/wait-for-json-editor"
 import { useState } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import {
@@ -15,6 +17,7 @@ import {
   serializePropertyStyle,
 } from "../../index"
 import { useEditorUiStore } from "../lib/store/editor-ui-store"
+import type { StyleFieldSpec } from "../../style-spec-types"
 import FieldFunction, { getDataType } from "./FieldFunction"
 import { expandPadding } from "./InputSpec"
 
@@ -30,20 +33,27 @@ vi.mock("react-i18next", () => ({
       dir: () => "ltr",
     },
   }),
-  Trans: ({ children }: any) => children,
-  withTranslation: () => (Component: any) => (props: any) => (
-    <Component {...props} t={(key: string) => key} />
-  ),
+  Trans: ({ children }: { children?: ReactNode }) => children,
+  withTranslation:
+    () =>
+    <P extends object>(Component: ComponentType<P & { t: (key: string) => string }>) =>
+    (props: P) => <Component {...props} t={(key: string) => key} />,
 }))
 
 describe("spec-alignment", () => {
-  function evaluate(value: any, spec = radius, properties = {}) {
-    const result = createPropertyExpression(value, "test", spec as any)
+  function evaluate(value: unknown, spec: unknown = radius, properties: Record<string, unknown> = {}) {
+    const result = createPropertyExpression(
+      value,
+      "test",
+      spec as Parameters<typeof createPropertyExpression>[2],
+    )
     expect(result.result).toBe("success")
     return result.result === "success"
       ? result.value.evaluate(
           { zoom: 0 },
-          { type: "Point", properties } as any,
+          { type: "Point", properties } as unknown as Parameters<
+            typeof result.value.evaluate
+          >[1],
         )
       : undefined
   }
@@ -56,7 +66,7 @@ describe("spec-alignment", () => {
 
   const layerProperties = Object.entries(latest).flatMap(([group, values]) =>
     /^(layout|paint)_/.test(group)
-      ? Object.entries(values as Record<string, any>).map(([key, spec]) => ({
+      ? Object.entries(values as Record<string, StyleFieldSpec>).map(([key, spec]) => ({
           group,
           key,
           spec,
@@ -140,7 +150,7 @@ describe("spec-alignment", () => {
     }
     const onChange = vi.fn()
     function Fixture() {
-      const [value, setValue] = useState<any>(original)
+      const [value, setValue] = useState<unknown>(original)
       return (
         <FieldFunction
           fieldName="circle-radius"
@@ -165,10 +175,9 @@ describe("spec-alignment", () => {
       radius,
     )
     expect(evaluate(expr)).toBe(
-      styleFunction.createFunction(original, radius as any).evaluate(
-        { zoom: 0 },
-        { properties: {} },
-      ),
+      styleFunction
+        .createFunction(original, radius as unknown as Parameters<typeof styleFunction.createFunction>[1])
+        .evaluate({ zoom: 0 }, { properties: {} }),
     )
   })
 
@@ -187,7 +196,7 @@ describe("spec-alignment", () => {
     fireEvent.click(screen.getByRole("tab", { name: "JSON" }))
     expect(
       String(
-        evaluate(onChange.mock.calls[0][1], latest.layout_symbol["text-field"] as any, {
+        evaluate(onChange.mock.calls[0][1], latest.layout_symbol["text-field"], {
           name: "Main",
         }),
       ),
@@ -199,7 +208,7 @@ describe("spec-alignment", () => {
     for (const fieldName of ["text-field", "icon-image"]) {
       const parsed = parsePropertyStyle(
         ["literal", "Road {name}"],
-        (latest.layout_symbol as any)[fieldName],
+        (latest.layout_symbol as Record<string, StyleFieldSpec>)[fieldName],
         fieldName,
       )
       expect(parsed).toEqual({ mode: "expression", raw: ["literal", "Road {name}"] })
@@ -232,9 +241,8 @@ describe("spec-alignment", () => {
       />,
     )
     fireEvent.click(screen.getByRole("button", { name: "Value options" }))
-    await waitFor(() => {
-      expect(document.querySelector(".cm-editor")?.textContent).toContain("heatmap-density")
-    })
+    const view = await waitForJsonEditor()
+    expect(view.state.doc.toString()).toContain("heatmap-density")
     expect(Object.values(useEditorUiStore.getState().draftErrors).flat()).toEqual([])
     expect(onChange).not.toHaveBeenCalled()
   })
@@ -252,7 +260,7 @@ describe("right styling popover interactions", () => {
       { name: "class", sampleValues: ["motorway", "primary"], inferredType: "string" as const },
     ]
     function Wrapper() {
-      const [val, setVal] = useState<any>(2)
+      const [val, setVal] = useState<unknown>(2)
       return (
         <FieldFunction
           fieldName="line-width"
@@ -373,9 +381,8 @@ describe("right styling popover interactions", () => {
     )
     fireEvent.click(screen.getByRole("button", { name: "Value options" }))
     expect(screen.queryByRole("tab", { name: "Visual" })).toBeNull()
-    await waitFor(() => {
-      expect(document.querySelector(".cm-editor")?.textContent).toContain("global-state")
-    })
+    const view = await waitForJsonEditor()
+    expect(view.state.doc.toString()).toContain("global-state")
   })
 
   it("renders aligned multi-row dasharray inputs and add/remove controls when dashed", () => {

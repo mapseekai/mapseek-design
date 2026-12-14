@@ -9,8 +9,9 @@ import {
   type ColorSpaceMode,
   type PropertyStyleModel,
   type ZoomMethod,
-} from "../../../index"
+} from "../../../style-property-mode"
 import { cn } from "../../lib/utils"
+import type { StyleFieldSpec } from "../../../style-spec-types"
 import InputSelect from "../InputSelect"
 import InputSpec from "../InputSpec"
 
@@ -18,7 +19,7 @@ type ZoomModel = Extract<PropertyStyleModel, { mode: "zoom" }>
 
 type ZoomStylingSectionProps = {
   fieldName: string
-  fieldSpec: any
+  fieldSpec: StyleFieldSpec | undefined
   palette?: string[]
   model: ZoomModel
   onChange(next: ZoomModel): void
@@ -34,7 +35,7 @@ function ZoomTrackPreview({
   onSelectStop,
 }: {
   model: ZoomModel
-  fieldSpec: any
+  fieldSpec: StyleFieldSpec | undefined
   currentZoom: number
   activeStopIdx: number | null
   onSelectStop(idx: number): void
@@ -45,14 +46,14 @@ function ZoomTrackPreview({
   let track: React.ReactNode
   if (fieldSpec?.type === "color" && points.every((s) => typeof s.value === "string")) {
     const gradient = [
-      `${points[0]?.value ?? "#000000"} 0%`,
+      `${points[0]?.value ?? "var(--foreground)"} 0%`,
       ...points.map((p) => `${p.value} ${pct(p.zoom)}`),
-      `${points[points.length - 1]?.value ?? "#000000"} 100%`,
+      `${points[points.length - 1]?.value ?? "var(--foreground)"} 100%`,
     ].join(", ")
     track = (
       <div
-        className="h-8 w-full border border-border/70"
-        style={{ background: `linear-gradient(to right, ${gradient})` }}
+        className="bg-dynamic h-8 w-full border border-border/70"
+        style={{ "--bg-dynamic": `linear-gradient(to right, ${gradient})` } as React.CSSProperties}
       />
     )
   } else if (fieldSpec?.type === "number" && points.every((s) => typeof s.value === "number")) {
@@ -88,13 +89,13 @@ function ZoomTrackPreview({
   }
 
   return (
-    <div className="space-y-1">
+    <div className="flex flex-col gap-1">
       <div className="relative">
         {track}
         <span
           title={`Z${currentZoom.toFixed(1)}`}
-          className="pointer-events-none absolute inset-y-0 w-0.5 bg-foreground/60"
-          style={{ left: pct(currentZoom) }}
+          className="left-(--stop-left) pointer-events-none absolute inset-y-0 w-0.5 bg-foreground/60"
+          style={{ "--stop-left": pct(currentZoom) } as React.CSSProperties}
         />
         {points.map((stop, idx) => (
           <button
@@ -103,20 +104,22 @@ function ZoomTrackPreview({
             title={`Z${stop.zoom}`}
             onClick={() => onSelectStop(idx)}
             className={cn(
-              "absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 cursor-pointer rounded-full border-2 border-white shadow-sm transition-transform hover:scale-125",
+              "left-(--stop-left) bg-(--stop-bg) absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 cursor-pointer border-2 border-white shadow-sm transition-transform hover:scale-125",
               activeStopIdx === idx && "scale-125 ring-2 ring-primary",
             )}
-            style={{
-              left: pct(stop.zoom),
-              backgroundColor:
-                fieldSpec?.type === "color" && typeof stop.value === "string"
-                  ? stop.value
-                  : "var(--primary)",
-            }}
+            style={
+              {
+                "--stop-left": pct(stop.zoom),
+                "--stop-bg":
+                  fieldSpec?.type === "color" && typeof stop.value === "string"
+                    ? stop.value
+                    : "var(--primary)",
+              } as React.CSSProperties
+            }
           />
         ))}
       </div>
-      <div className="flex justify-between font-mono text-[11px] tabular-nums text-muted-foreground">
+      <div className="flex justify-between font-mono text-body-xs tabular-nums text-muted-foreground">
         <span>Z0</span>
         <span>Z{currentZoom.toFixed(1)}</span>
         <span>Z{MAX_ZOOM}</span>
@@ -173,7 +176,7 @@ export const ZoomStylingSection: React.FC<ZoomStylingSectionProps> = ({
   const minStops = model.method === "step" ? 1 : 2
 
   return (
-    <div className="space-y-3.5">
+    <div className="flex flex-col gap-3.5">
       <ZoomTrackPreview
         model={model}
         fieldSpec={fieldSpec}
@@ -182,9 +185,9 @@ export const ZoomStylingSection: React.FC<ZoomStylingSectionProps> = ({
         onSelectStop={setActiveStopIdx}
       />
 
-      <div className="space-y-2 border-t border-border/60 pt-3">
+      <div className="flex flex-col gap-2 border-t border-border/60 pt-3">
         <div className="flex items-center gap-2.5">
-          <span className="w-[64px] shrink-0 text-body-sm text-muted-foreground">
+          <span className="w-16 shrink-0 text-body-sm text-muted-foreground">
             {t("Change method")}
           </span>
           <div className="min-w-0 flex-1">
@@ -199,7 +202,7 @@ export const ZoomStylingSection: React.FC<ZoomStylingSectionProps> = ({
 
         {model.method === "exponential" && (
           <div className="flex items-center gap-2.5">
-            <span className="w-[64px] shrink-0 text-body-sm text-muted-foreground">
+            <span className="w-16 shrink-0 text-body-sm text-muted-foreground">
               {t("Exponent base")}
             </span>
             <div className="min-w-0 flex-1">
@@ -216,7 +219,7 @@ export const ZoomStylingSection: React.FC<ZoomStylingSectionProps> = ({
 
         {fieldSpec?.type === "color" && model.method !== "step" && (
           <div className="flex items-center gap-2.5">
-            <span className="w-[64px] shrink-0 text-body-sm text-muted-foreground">
+            <span className="w-16 shrink-0 text-body-sm text-muted-foreground">
               {t("Color space")}
             </span>
             <div className="min-w-0 flex-1">
@@ -238,8 +241,8 @@ export const ZoomStylingSection: React.FC<ZoomStylingSectionProps> = ({
       {model.method === "cubic-bezier" && (
         <div className="grid grid-cols-4 gap-1.5">
           {["X1", "Y1", "X2", "Y2"].map((label, idx) => (
-            <label key={label} className="space-y-0.5">
-              <span className="block font-mono text-[11px] text-muted-foreground">{label}</span>
+            <label key={label} className="flex flex-col gap-0.5">
+              <span className="block font-mono text-body-xs text-muted-foreground">{label}</span>
               <InputNumber
                 aria-label={label}
                 value={model.bezier[idx]}
@@ -272,8 +275,8 @@ export const ZoomStylingSection: React.FC<ZoomStylingSectionProps> = ({
         </div>
       )}
 
-      <div className="space-y-1.5 border-t border-border/60 pt-3">
-        <div className="grid grid-cols-[64px_minmax(0,1fr)_28px] gap-2 px-1 text-body-sm text-muted-foreground">
+      <div className="flex flex-col gap-1.5 border-t border-border/60 pt-3">
+        <div className="grid-cols-zoom-stop-row grid gap-2 px-1 text-body-sm text-muted-foreground">
           <span>{t("Zoom")}</span>
           <span>{t("Output value")}</span>
           <span />
@@ -282,7 +285,7 @@ export const ZoomStylingSection: React.FC<ZoomStylingSectionProps> = ({
           <div
             key={idx}
             className={cn(
-              "grid grid-cols-[64px_minmax(0,1fr)_28px] items-center gap-2 p-0.5 transition-colors",
+              "grid-cols-zoom-stop-row grid items-center gap-2 p-0.5 transition-colors",
               activeStopIdx === idx && "bg-selection-bg/60",
             )}
           >
@@ -321,11 +324,11 @@ export const ZoomStylingSection: React.FC<ZoomStylingSectionProps> = ({
       <Button
         type="button"
         size="sm"
-        variant="outline"
-        className="w-full border-dashed text-muted-foreground hover:border-border-strong hover:text-foreground"
+        variant="dashed"
+        className="w-full"
         onClick={addStop}
       >
-        <IconPlus size={14} stroke={1.75} />
+        <IconPlus data-icon="inline-start" stroke={1.75} />
         {t("Add")}
       </Button>
     </div>

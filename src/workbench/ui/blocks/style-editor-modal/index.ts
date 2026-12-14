@@ -1,5 +1,4 @@
 export {
-  StyleEditorModal,
   StyleEditorModalActions,
   StyleEditorModalAlert,
   StyleEditorModalKbd,
@@ -10,7 +9,6 @@ export {
 export type {
   StyleEditorModalActionsProps,
   StyleEditorModalAlertProps,
-  StyleEditorModalProps,
   StyleEditorModalSectionProps,
   StyleEditorModalSourceCardProps,
   StyleEditorModalTileProps,

@@ -15,17 +15,17 @@ import i18n from "../i18n"
 import { otherFilterOps } from "../lib/filterops"
 import InputSelect from "./InputSelect"
 
+export const FilterFieldOptions = React.createContext<string[][]>([])
+
 type SingleFilterEditorProps = {
-  filter: any[]
-  onChange(filter: any[]): unknown
-  properties?: { [key: string]: string }
+  filter: unknown[]
+  onChange(filter: unknown[]): unknown
   compact?: boolean
 }
 
 export default class SingleFilterEditor extends React.Component<SingleFilterEditorProps> {
-  static defaultProps = {
-    properties: {},
-  }
+  static contextType = FilterFieldOptions
+  declare context: React.ContextType<typeof FilterFieldOptions>
 
   onFilterPartChanged(
     filterOp: string,
@@ -44,25 +44,26 @@ export default class SingleFilterEditor extends React.Component<SingleFilterEdit
 
   render() {
     const f = this.props.filter
-    const filterOp = f[0]
-    const propertyName = f[1]
-    const filterArgs = f.slice(2)
+    const filterOp = typeof f[0] === "string" ? f[0] : "=="
+    const propertyName = typeof f[1] === "string" ? f[1] : ""
+    const filterArgs = f
+      .slice(2)
+      .map((arg): string | number | boolean =>
+        typeof arg === "number" || typeof arg === "boolean" ? arg : String(arg ?? ""),
+      )
 
     return (
       <StyleFilterEditorSingle
         className={
           this.props.compact
-            ? "grid-cols-[5rem_minmax(0,1fr)] [&>div:first-child]:col-span-2"
+            ? "grid-cols-filter-compact [&>div:first-child]:col-span-2"
             : undefined
         }
         property={
           <InputAutocomplete
             aria-label={this.props.compact ? "字段" : "key"}
             value={propertyName}
-            options={Object.keys(this.props.properties ?? {}).map((propName) => [
-              propName,
-              propName,
-            ])}
+            options={this.context}
             onChange={(newPropertyName: string) =>
               this.onFilterPartChanged(filterOp, newPropertyName, filterArgs)
             }
@@ -106,7 +107,7 @@ export default class SingleFilterEditor extends React.Component<SingleFilterEdit
                 return (
                   <div
                     key={index}
-                    className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-1 [&_input]:box-border [&_button]:whitespace-nowrap"
+                    className="grid-cols-filter-value grid min-w-0 items-center gap-1 [&_input]:box-border [&_button]:whitespace-nowrap"
                   >
                     <DropdownMenu>
                       <DropdownMenuTrigger

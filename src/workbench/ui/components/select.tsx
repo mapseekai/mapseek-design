@@ -22,6 +22,7 @@ const selectTriggerVariants = cva(
 )
 
 type SelectRootProps = VariantProps<typeof selectTriggerVariants> & {
+  id?: string
   value?: string
   defaultValue?: string
   onValueChange?: (value: string) => void
@@ -32,6 +33,7 @@ type SelectRootProps = VariantProps<typeof selectTriggerVariants> & {
   style?: React.CSSProperties
   title?: string
   "aria-label"?: string
+  "aria-invalid"?: boolean | "true" | "false"
   "data-wd-key"?: string
   children: React.ReactNode
 }
@@ -42,8 +44,6 @@ type SelectItemProps = {
   className?: string
   children: React.ReactNode
 }
-
-const itemsCache = new Map<string, Record<string, React.ReactNode>>()
 
 function SelectItem({ value, disabled, className, children }: SelectItemProps) {
   return (
@@ -58,7 +58,7 @@ function SelectItem({ value, disabled, className, children }: SelectItemProps) {
       )}
     >
       <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>
-      <SelectPrimitive.ItemIndicator className="absolute right-1.5 flex h-3 w-3 items-center justify-center text-primary">
+      <SelectPrimitive.ItemIndicator className="absolute right-1.5 flex size-3 items-center justify-center text-primary">
         <IconCheck size={10} stroke={2} />
       </SelectPrimitive.ItemIndicator>
     </SelectPrimitive.Item>
@@ -80,38 +80,13 @@ function collectItems(
       return
     }
     const nested = (child.props as { children?: React.ReactNode }).children
-    if (nested != null) collectItems(nested, acc)
+    if (nested !== undefined && nested !== null) collectItems(nested, acc)
   })
   return acc
 }
 
-function signaturePart(node: React.ReactNode): string {
-  if (typeof node === "string" || typeof node === "number") return String(node)
-  if (node == null || typeof node === "boolean") return ""
-  if (Array.isArray(node)) return node.map(signaturePart).join(",")
-  if (React.isValidElement(node)) {
-    const props = node.props as { children?: React.ReactNode }
-    return `${String(node.type)}(${signaturePart(props.children)})`
-  }
-  return String(node)
-}
-
-function collectItemsSignature(children: React.ReactNode): string {
-  const parts: string[] = []
-  React.Children.forEach(children, (child) => {
-    if (!React.isValidElement(child)) return
-    if (child.type === SelectItem) {
-      const { value, children: label } = child.props as SelectItemProps
-      parts.push(`${value}:${signaturePart(label)}`)
-      return
-    }
-    const nested = (child.props as { children?: React.ReactNode }).children
-    if (nested != null) parts.push(collectItemsSignature(nested))
-  })
-  return parts.join("|")
-}
-
 function SelectRoot({
+  id,
   value,
   defaultValue,
   onValueChange,
@@ -124,16 +99,8 @@ function SelectRoot({
   children,
   ...rest
 }: SelectRootProps) {
-  const accessibility = useFieldAccessibility(rest)
-  const itemsSignature = collectItemsSignature(children)
-  const items = React.useMemo(() => {
-    const cached = itemsCache.get(itemsSignature)
-    if (cached) return cached
-
-    const next = collectItems(children, {})
-    itemsCache.set(itemsSignature, next)
-    return next
-  }, [children, itemsSignature])
+  const accessibility = useFieldAccessibility({ ...rest, id })
+  const items = React.useMemo(() => collectItems(children, {}), [children])
 
   return (
     <SelectPrimitive.Root
@@ -151,12 +118,13 @@ function SelectRoot({
         style={style}
         title={title}
         aria-label={rest["aria-label"]}
+        aria-invalid={rest["aria-invalid"]}
         data-wd-key={rest["data-wd-key"]}
         data-slot="select-trigger"
       >
         <SelectPrimitive.Value className="min-w-0 flex-1 truncate text-left">
           {(current: unknown) => {
-            const key = current == null ? "" : String(current)
+            const key = current === undefined || current === null ? "" : String(current)
             if (key in items) return items[key]
             return placeholder ?? ""
           }}
@@ -166,11 +134,11 @@ function SelectRoot({
         </SelectPrimitive.Icon>
       </SelectPrimitive.Trigger>
       <SelectPrimitive.Portal>
-        <SelectPrimitive.Positioner sideOffset={4} className="z-[1070] outline-none">
+        <SelectPrimitive.Positioner sideOffset={4} className="isolate z-50 outline-none">
           <SelectPrimitive.Popup
             data-slot="select-content"
             className={cn(
-              "max-h-[220px] min-w-[var(--anchor-width)] overflow-y-auto border border-border bg-popover p-1 text-popover-foreground shadow-md outline-none",
+              "min-w-(--anchor-width) max-h-55 overflow-y-auto border border-border bg-popover p-1 text-popover-foreground shadow-md outline-none",
               "transition-opacity duration-100 data-[ending-style]:opacity-0 data-[starting-style]:opacity-0",
             )}
           >

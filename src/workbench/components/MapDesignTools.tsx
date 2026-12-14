@@ -9,7 +9,6 @@ import {
   getMapStyleControls,
   isMapStyleEditValue,
   mapStyleControlFallback,
-  type MapCommentTarget,
   type MapStyleEditScope,
   type MapStyleEditChangeValue,
 } from "../../index"
@@ -19,7 +18,7 @@ import { Textarea } from "../ui/components/textarea"
 import { Input } from "../ui/components/input"
 import { Select } from "../ui/components/select"
 import { Checkbox } from "../ui/components/checkbox"
-import { ColorInput } from "../ui/components/color-input/ColorInput"
+import { StyleColorInput } from "../ui/blocks/style-color-input/index"
 import { Field, FieldGroup, FieldLabel } from "../ui/components/field"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "../ui/components/collapsible"
 import { IconPointer, IconMessage, IconHistory } from "@tabler/icons-react"
@@ -78,9 +77,12 @@ export default function MapDesignTools(props: Props) {
     items: [],
   })
   const [historySelection, setHistorySelection] = useState<number | null>(null)
+  const openNoteRef = useRef<(note: Note) => void>(() => {})
   const pending = useRef<AbortController | null>(null)
   const latest = useRef(props)
-  latest.current = props
+  useEffect(() => {
+    latest.current = props
+  })
   const snapshot = props.getSnapshot()
   const mapUid = snapshot.style.id
   const keys = mapNotesStorageKeys(mapUid)
@@ -148,7 +150,7 @@ export default function MapDesignTools(props: Props) {
       return false
     }
   }
-  const choose = (candidate: FeatureCandidate) => {
+  const choose = (candidate: FeatureCandidate, currentAnchor: [number, number] = anchor) => {
     setHit(candidate)
     setChanges({})
     setEditingNote(null)
@@ -157,7 +159,7 @@ export default function MapDesignTools(props: Props) {
         ? "feature"
         : "layer",
     )
-    setProperty(Object.keys(buildCommentTarget(candidate.feature, anchor).properties)[0] ?? "")
+    setProperty(Object.keys(buildCommentTarget(candidate.feature, currentAnchor).properties)[0] ?? "")
   }
   useEffect(() => {
     if (!map || !active || disabled || (tab !== "pick" && tab !== "notes")) return
@@ -168,12 +170,13 @@ export default function MapDesignTools(props: Props) {
       const candidates = deduplicateFeatureCandidates(
         map.queryRenderedFeatures(queryBox(event.point)),
       ).slice(0, 30)
+      const nextAnchor: [number, number] = [event.lngLat.lng, event.lngLat.lat]
       setHits(candidates)
       setHit(null)
       setEditingNote(null)
-      setAnchor([event.lngLat.lng, event.lngLat.lat])
+      setAnchor(nextAnchor)
       setChanges({})
-      if (candidates.length === 1) choose(candidates[0])
+      if (candidates.length === 1) choose(candidates[0], nextAnchor)
       if (!candidates.length) latest.current.onError("MAP_PICK_EMPTY：此处没有可拾取的要素")
     }
     const keydown = (event: KeyboardEvent) => {
@@ -207,7 +210,7 @@ export default function MapDesignTools(props: Props) {
       element.setAttribute("aria-label", `批注 ${index + 1}: ${note.text.slice(0, 80)}`)
       element.addEventListener("click", (event) => {
         event.stopPropagation()
-        openNote(note)
+        openNoteRef.current(note)
       })
       return new Marker({ element }).setLngLat(note.target.anchor).addTo(map)
     })
@@ -222,6 +225,9 @@ export default function MapDesignTools(props: Props) {
     setProperty(note.match?.property ?? "")
     map?.jumpTo({ center: note.target.anchor })
   }
+  useEffect(() => {
+    openNoteRef.current = openNote
+  })
   const run = async (action: () => unknown | Promise<unknown>) => {
     try {
       await action()
@@ -265,9 +271,9 @@ export default function MapDesignTools(props: Props) {
     ["history", "历史", IconHistory],
   ] as const
   return (
-    <div className="shrink-0 border-b border-border text-body-sm">
+    <div className="flex min-h-0 flex-1 flex-col border-b border-border text-body-sm">
       <div
-        className="flex flex-wrap items-center gap-2 px-3 py-2"
+        className="flex shrink-0 flex-wrap items-center gap-2 px-3 py-2"
         role="toolbar"
         aria-label="地图设计操作"
       >
@@ -291,7 +297,7 @@ export default function MapDesignTools(props: Props) {
       </div>
       {tab && (
         <div
-          className="flex max-h-[min(28dvh,220px)] flex-col gap-3 overflow-auto border-t border-border p-3"
+          className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto border-t border-border p-3"
           aria-label={`${buttons.find(([value]) => value === tab)?.[1]}面板`}
         >
           {(tab === "pick" || tab === "notes") && (
@@ -357,10 +363,8 @@ export default function MapDesignTools(props: Props) {
                     </Select>
                   )}
                   <Collapsible>
-                    <CollapsibleTrigger asChild>
-                      <Button variant="ghost" size="sm">
-                        对象属性 · EPSG:4326
-                      </Button>
+                    <CollapsibleTrigger render={<Button variant="ghost" size="sm" />}>
+                      对象属性 · EPSG:4326
                     </CollapsibleTrigger>
                     <CollapsibleContent>
                       <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-all">
@@ -393,7 +397,7 @@ export default function MapDesignTools(props: Props) {
                             {control.units && ` (${control.units})`}
                           </FieldLabel>
                           {control.kind === "color" ? (
-                            <ColorInput
+                            <StyleColorInput
                               aria-label={control.property}
                               swatchLabel={`${control.property} 调色板`}
                               value={String(input)}
@@ -594,7 +598,8 @@ export default function MapDesignTools(props: Props) {
                   disabled={busy || historySelection === null}
                   onClick={() =>
                     run(async () => {
-                      const value = props.history[historySelection!],
+                      if (historySelection === null) return
+                      const value = props.history[historySelection],
                         revision = props.getSnapshot().revision
                       await props.replace(value, revision, true)
                       setHistorySelection(null)

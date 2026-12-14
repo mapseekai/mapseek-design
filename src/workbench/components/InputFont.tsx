@@ -8,7 +8,7 @@ export type { InputFontProps }
 export default function InputFont(props: InputFontProps) {
   const { t } = useTranslation()
   const names = useEditorUiStore((state) => state.fontNames)
-  const fonts = useEditorUiStore((state) => state.spec.$root.glyphs.values)
+  const fonts = useEditorUiStore((state) => state.spec.$root?.glyphs?.values)
   const label = (uid: string) => (Object.hasOwn(names, uid) ? names[uid] : uid)
   const available = [
     ...new Set(
@@ -24,7 +24,7 @@ export default function InputFont(props: InputFontProps) {
   if (available.length) {
     const values = Array.isArray(props.value) ? props.value : []
     return (
-      <div className="space-y-2" style={props.style}>
+      <div className="flex flex-col gap-2" style={props.style}>
         {[...values, ""].map((value, index) => (
           <InputSelect
             key={index}
@@ -48,7 +48,7 @@ export default function InputFont(props: InputFontProps) {
   }
 
   return (
-    <div className="space-y-2" style={props.style}>
+    <div className="flex flex-col gap-2" style={props.style}>
       <p className="text-body-sm text-muted-foreground">
         {t("Font list unavailable. Enter a font name supported by the glyph source.")}
       </p>
@@ -56,9 +56,10 @@ export default function InputFont(props: InputFontProps) {
       <Button
         variant="outline"
         size="sm"
-        onClick={() => useEditorUiStore.getState().setActiveSideView("sources")}
+        type="button"
+        onClick={() => useEditorUiStore.getState().setActiveSideView("fonts")}
       >
-        {t("Data sources")}
+        {t("Manage fonts")}
       </Button>
     </div>
   )

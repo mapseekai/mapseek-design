@@ -1,5 +1,5 @@
 import { derefLayers } from "@maplibre/maplibre-gl-style-spec"
-import type { StyleSpecification, LayerSpecification } from "maplibre-gl"
+import type { StyleSpecification, LayerSpecification, SourceSpecification } from "maplibre-gl"
 import tokens from "../config/tokens.json"
 import type { StyleSpecificationWithId } from "./definitions"
 
@@ -25,7 +25,7 @@ function ensureHasNoInteractive(style: StyleSpecificationWithId) {
   if (!style.layers.some((layer) => "interactive" in layer)) return style
   const changedLayers = style.layers.map((layer) => {
     if (!("interactive" in layer)) return layer
-    const changedLayer: LayerSpecification & { interactive?: any } = { ...layer }
+    const changedLayer: LayerSpecification & { interactive?: unknown } = { ...layer }
     delete changedLayer.interactive
     return changedLayer
   })
@@ -45,9 +45,9 @@ function ensureHasNoRefs(style: StyleSpecificationWithId) {
 }
 
 function fixLineMetrics(style: StyleSpecificationWithId): StyleSpecificationWithId {
-  let changedSources: Record<string, any> | null = null
+  let changedSources: Record<string, SourceSpecification> | null = null
   for (const layer of style.layers) {
-    if (layer.type === "line" && layer.paint && (layer.paint as any)["line-gradient"]) {
+    if (layer.type === "line" && layer.paint && "line-gradient" in layer.paint && layer.paint["line-gradient"]) {
       const sourceId = layer.source
       const source = (changedSources ?? style.sources)[sourceId]
       if (source && source.type === "geojson" && !source.lineMetrics) {
@@ -68,6 +68,45 @@ function ensureStyleValidity(style: StyleSpecification): StyleSpecificationWithI
   return fixLineMetrics(ensureHasNoInteractive(ensureHasNoRefs(ensureHasId(style))))
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+}
+
+export function parseImportedStyle(value: unknown): StyleSpecificationWithId {
+  if (!isRecord(value) || !isRecord(value.sources) || !Array.isArray(value.layers)) {
+    throw new TypeError("A style must contain a sources object and a layers array.")
+  }
+  if (value.version !== 8) throw new TypeError("Expected a version 8 style.")
+  if (value.id !== undefined && typeof value.id !== "string") {
+    throw new TypeError("Invalid style ID.")
+  }
+  for (const [id, source] of Object.entries(value.sources)) {
+    if (!isRecord(source) || typeof source.type !== "string" ||
+        (source.url !== undefined && typeof source.url !== "string")) {
+      throw new TypeError(`Invalid source: ${id}`)
+    }
+  }
+  for (const [index, layer] of value.layers.entries()) {
+    if (!isRecord(layer) || typeof layer.id !== "string" ||
+        (typeof layer.type !== "string" && typeof layer.ref !== "string") ||
+        (layer.source !== undefined && typeof layer.source !== "string") ||
+        (layer["source-layer"] !== undefined && typeof layer["source-layer"] !== "string") ||
+        (layer.paint !== undefined && !isRecord(layer.paint)) ||
+        (layer.layout !== undefined && !isRecord(layer.layout))) {
+      throw new TypeError(`Invalid layer at layers[${index}]. Check id, type, source, source-layer, paint and layout.`)
+    }
+  }
+  if (value.sprite !== undefined && typeof value.sprite !== "string" &&
+      !(Array.isArray(value.sprite) && value.sprite.every(entry =>
+        isRecord(entry) && typeof entry.id === "string" && typeof entry.url === "string"))) {
+    throw new TypeError("Invalid sprite configuration.")
+  }
+  if (value.glyphs !== undefined && typeof value.glyphs !== "string") {
+    throw new TypeError("Invalid glyphs URL.")
+  }
+  return ensureStyleValidity(value as unknown as StyleSpecification)
+}
+
 function indexOfLayer(layers: LayerSpecification[], layerId: string) {
   for (let i = 0; i < layers.length; i++) {
     if (layers[i].id === layerId) {
@@ -82,8 +121,9 @@ function getAccessToken(
   mapStyle: StyleSpecification,
   opts: { allowFallback?: boolean },
 ) {
-  const metadata = mapStyle.metadata || ({} as any)
-  let accessToken = metadata[`maputnik:${sourceName}_access_token`]
+  const metadata = (mapStyle.metadata as Record<string, unknown> | undefined) ?? {}
+  const rawToken = metadata[`maputnik:${sourceName}_access_token`]
+  let accessToken = typeof rawToken === "string" ? rawToken : undefined
 
   if (opts.allowFallback && !accessToken) {
     accessToken = tokens[sourceName as keyof typeof tokens]
@@ -116,7 +156,7 @@ function replaceSourceAccessToken(mapStyle: StyleSpecification, sourceName: stri
   }
 
   let sourceUrl: string
-  if (authSourceName == "stadia") {
+  if (authSourceName === "stadia") {
     // Stadia Maps does not always require an API key,
     // so there is no placeholder in our styles.
     // We append it at the end of the URL when exporting if necessary.
@@ -164,7 +204,9 @@ function replaceAccessTokens(mapStyle: StyleSpecification, opts = {}) {
 
 function stripAccessTokens(mapStyle: StyleSpecification) {
   const changedMetadata = {
-    ...(mapStyle.metadata as any),
+    ...(typeof mapStyle.metadata === "object" && mapStyle.metadata !== null
+      ? (mapStyle.metadata as Record<string, unknown>)
+      : undefined),
   }
   delete changedMetadata["maputnik:openmaptiles_access_token"]
   delete changedMetadata["maputnik:thunderforest_access_token"]

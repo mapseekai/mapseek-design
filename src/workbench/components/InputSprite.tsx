@@ -10,24 +10,8 @@ import {
 } from "../ui/components/popover"
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
-import type { SpritePreview } from "../lib/metadata"
 import { useEditorUiStore } from "../lib/store/editor-ui-store"
-
-function Thumbnail({ preview }: { preview?: SpritePreview }) {
-  return preview ? (
-    <svg
-      aria-hidden="true"
-      width="32"
-      height="32"
-      viewBox={`${preview.x} ${preview.y} ${preview.width} ${preview.height}`}
-      className="shrink-0 overflow-hidden"
-    >
-      <image href={preview.image} />
-    </svg>
-  ) : (
-    <IconPhoto aria-hidden="true" size={24} />
-  )
-}
+import SpriteThumbnail from "./SpriteThumbnail"
 
 export default function InputSprite({
   value,
@@ -47,7 +31,7 @@ export default function InputSprite({
   const filtered = names.filter((name) => name.toLowerCase().includes(search.toLowerCase()))
   return (
     <div className="flex min-w-0 items-center gap-2">
-      {value && previews[value] && <Thumbnail preview={previews[value]} />}
+      {value && previews[value] && <SpriteThumbnail preview={previews[value]} />}
       <div className="min-w-0 flex-1">
         <InputString aria-label={label} value={value} onChange={onChange} />
       </div>
@@ -57,7 +41,7 @@ export default function InputSprite({
         >
           <IconPhoto size={16} />
         </PopoverTrigger>
-        <PopoverContent align="end" className="w-80 max-w-[calc(100vw-2rem)]">
+        <PopoverContent align="end" className="max-w-screen-gutter w-80">
           <PopoverTitle>{t("Choose sprite icon")}</PopoverTitle>
           <Input
             aria-label={t("Search icons")}
@@ -80,7 +64,7 @@ export default function InputSprite({
                   setOpen(false)
                 }}
               >
-                <Thumbnail preview={previews[name]} />
+                <SpriteThumbnail preview={previews[name]} />
                 <span className="w-full truncate text-body-sm">{name}</span>
               </Button>
             ))}
@@ -89,6 +73,19 @@ export default function InputSprite({
             <p className="text-body-sm text-muted-foreground">
               {t(names.length ? "No matching icons." : "Add a sprite source to choose icons.")}
             </p>
+          )}
+          {!names.length && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setOpen(false)
+                useEditorUiStore.getState().setActiveSideView("icons")
+              }}
+            >
+              {t("Manage icons")}
+            </Button>
           )}
         </PopoverContent>
       </Popover>

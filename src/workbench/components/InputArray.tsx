@@ -66,24 +66,26 @@ const InputArray: React.FC<InputArrayProps> = ({
     .fill(null)
     .map((_, i) => {
       const itemLabel = itemLabels?.[i]
-      const commonProps = {
-        required: containsValues,
-        onChange: (v: any) => changeValue(i, v),
-        "aria-label": [ariaLabel || label, itemLabel || String(i + 1)].filter(Boolean).join(" "),
-      }
+      const itemAriaLabel = [ariaLabel || label, itemLabel || String(i + 1)]
+        .filter(Boolean)
+        .join(" ")
 
       const inputEl =
         type === "number" ? (
           <InputNumber
             key={i}
-            {...commonProps}
+            required={containsValues}
+            aria-label={itemAriaLabel}
+            onChange={(v) => changeValue(i, v)}
             default={containsValues || !defaultValues ? undefined : (defaultValues[i] as number)}
             value={internalValue[i] as number}
           />
         ) : (
           <InputString
             key={i}
-            {...commonProps}
+            required={containsValues}
+            aria-label={itemAriaLabel}
+            onChange={(v) => changeValue(i, v)}
             default={containsValues || !defaultValues ? undefined : (defaultValues[i] as string)}
             value={internalValue[i] as string}
           />

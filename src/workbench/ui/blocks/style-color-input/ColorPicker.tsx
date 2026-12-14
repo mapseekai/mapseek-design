@@ -11,6 +11,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -20,16 +21,17 @@ import { Input } from "../../components/input"
 import { Select } from "../../components/select"
 import { cn } from "../../lib/utils"
 
-type ColorPickerContextValue = {
+type ColorChannels = {
   hue: number
   saturation: number
   lightness: number
   alpha: number
-  mode: string
-  setHue: (hue: number) => void
-  setSaturation: (saturation: number) => void
-  setLightness: (lightness: number) => void
-  setAlpha: (alpha: number) => void
+}
+
+type ColorPickerState = ColorChannels & { mode: string }
+
+type ColorPickerContextValue = ColorPickerState & {
+  updateColor: (channels: Partial<ColorChannels>) => void
   setMode: (mode: string) => void
 }
 
@@ -45,7 +47,48 @@ export const useColorPicker = () => {
   return context
 }
 
-export type ColorPickerProps = HTMLAttributes<HTMLDivElement> & {
+type ColorInput = Parameters<typeof Color>[0]
+
+function tryParseColor(input: ColorInput | undefined) {
+  if (input === undefined || input === "") return null
+  try {
+    return Color(input)
+  } catch {
+    // Tolerate partial or invalid color strings while typing.
+    return null
+  }
+}
+
+function parseColorSafe(input: ColorInput | undefined, fallback: ColorInput = "#000000") {
+  return tryParseColor(input) ?? tryParseColor(fallback) ?? Color("#000000")
+}
+
+function getColorChannels(color: ReturnType<typeof Color>): ColorChannels {
+  const [hue, saturation, lightness] = color.hsl().array()
+  return {
+    hue: Number.isFinite(hue) ? hue : 0,
+    saturation: Number.isFinite(saturation) ? saturation : 0,
+    lightness: Number.isFinite(lightness) ? lightness : 0,
+    alpha: color.alpha() * 100,
+  }
+}
+
+function getColorOutput({ hue, saturation, lightness, alpha, mode }: ColorPickerState) {
+  const opacity = alpha / 100
+  const color = Color.hsl(hue, saturation, lightness).alpha(opacity)
+  const [red, green, blue] = color.rgb().array()
+  const rgba: [number, number, number, number] = [red, green, blue, opacity]
+
+  if (mode === "hex" && opacity === 1) return { rgba, formatted: color.hex() }
+  if (mode === "hsl") {
+    const [h, s, l] = color.hsl().array().map(Math.round)
+    return { rgba, formatted: `hsla(${h}, ${s}%, ${l}%, ${opacity})` }
+  }
+  const rgb = [red, green, blue].map(Math.round).join(", ")
+  return { rgba, formatted: `rgba(${rgb}, ${opacity})` }
+}
+
+export type ColorPickerProps = Omit<HTMLAttributes<HTMLDivElement>, "onChange"> & {
   value?: Parameters<typeof Color>[0]
   defaultValue?: Parameters<typeof Color>[0]
   onChange?: (value: Parameters<typeof Color.rgb>[0], formatted?: string) => void
@@ -58,130 +101,50 @@ export const ColorPicker = ({
   className,
   ...props
 }: ColorPickerProps) => {
-  const selectedColor = Color(value || defaultValue)
-  const defaultColor = Color(defaultValue)
+  const [picker, setPicker] = useState<ColorPickerState>(() => ({
+    ...getColorChannels(parseColorSafe(value ?? defaultValue, defaultValue)),
+    mode: "hex",
+  }))
+  const currentPickerRef = useRef(picker)
+  const lastEmittedRef = useRef<string>(undefined)
+  const onChangeRef = useRef(onChange)
 
-  const [hue, setHue] = useState(selectedColor.hue() || defaultColor.hue() || 0)
-  const [saturation, setSaturation] = useState(
-    selectedColor.saturationl() || defaultColor.saturationl() || 100,
-  )
-  const [lightness, setLightness] = useState(
-    selectedColor.lightness() || defaultColor.lightness() || 50,
-  )
-  const [alpha, setAlpha] = useState(selectedColor.alpha() * 100 || defaultColor.alpha() * 100)
-  const [mode, setMode] = useState("hex")
-  const previousModeRef = useRef(mode)
-  // The notify effect below fires on every state change. When the value
-  // prop changes the sync effect schedules new HSL state, but the notify
-  // effect runs on the SAME render with the *old* state — which produces a
-  // stale formattedString, calls onChange, the parent stores it, value
-  // prop changes again, sync effect re-runs ... forever (gray flips to
-  // pink-ish red endlessly for any achromatic input). This ref records
-  // "the last state change came from the value prop, not the user", so
-  // notify can skip emitting until the user actually interacts.
-  const isSyncingFromValueRef = useRef(false)
+  useLayoutEffect(() => {
+    onChangeRef.current = onChange
+  }, [onChange])
 
-  // Update color when controlled value changes.
-  // Color(rgba|hex) for any grayscale value returns NaN for .hue() because
-  // hue is undefined when chroma is 0. Coerce undefined channels to 0 —
-  // the same guard that the initial-state hooks above rely on.
-  useEffect(() => {
-    if (value) {
-      const color = Color(value)
-      const safe = (n: number) => (Number.isFinite(n) ? n : 0)
-      isSyncingFromValueRef.current = true
-      setHue(safe(color.hue()))
-      setSaturation(safe(color.saturationl()))
-      setLightness(safe(color.lightness()))
-      setAlpha(safe(color.alpha()) * 100)
-    }
+  useLayoutEffect(() => {
+    const echoed = value === lastEmittedRef.current
+    lastEmittedRef.current = undefined
+    if (echoed) return
+    const color = tryParseColor(value)
+    if (!color) return
+    const next = { ...currentPickerRef.current, ...getColorChannels(color) }
+    currentPickerRef.current = next
+    setPicker(next)
   }, [value])
 
-  // Latest props read by the notify effect. Storing them in refs keeps
-  // the effect's dep array down to just the HSL/alpha/mode state — the
-  // only inputs that represent a real user change. Including `onChange`
-  // or `value` in deps re-fires the effect when the parent re-renders
-  // (zustand store updates rebuild the InputColor → new onChange identity),
-  // which consumed `isSyncingFromValueRef` early and produced the
-  // "Maximum update depth exceeded" loop on alpha drag.
-  const onChangeRef = useRef(onChange)
-  const valueRef = useRef(value)
-  useEffect(() => {
-    onChangeRef.current = onChange
-    valueRef.current = value
-  })
+  const updatePicker = useCallback((changes: Partial<ColorPickerState>) => {
+    const previous = currentPickerRef.current
+    const next = { ...previous, ...changes }
+    currentPickerRef.current = next
+    setPicker(next)
 
-  // Notify parent of changes
-  useEffect(() => {
-    if (isSyncingFromValueRef.current) {
-      isSyncingFromValueRef.current = false
-      return
-    }
-    const cb = onChangeRef.current
-    if (!cb) return
-    const color = Color.hsl(hue, saturation, lightness).alpha(alpha / 100)
-    // .array() returns [r,g,b,a] when alpha<1 — slice to keep just RGB,
-    // then we append alpha explicitly in the formatted strings below.
-    const rgba = color.rgb().array().slice(0, 3)
-
-    let formattedString = ""
-    if (mode === "hex") {
-      // color.hex() drops alpha. When the user has dialed alpha < 1 we
-      // must emit a format that preserves it, otherwise the parent stores
-      // an alpha-less hex, the value-sync effect resets state alpha to
-      // 100, and the alpha drag silently snaps back.
-      formattedString =
-        alpha < 100 ? `rgba(${rgba.map(Math.round).join(", ")}, ${alpha / 100})` : color.hex()
-    } else if (mode === "rgb") {
-      formattedString = `rgba(${rgba.map(Math.round).join(", ")}, ${alpha / 100})`
-    } else if (mode === "css") {
-      formattedString = `rgba(${rgba[0].toFixed(0)}, ${rgba[1].toFixed(0)}, ${rgba[2].toFixed(0)}, ${alpha / 100})`
-    } else if (mode === "hsl") {
-      const hsl = color.hsl().array()
-      formattedString = `hsla(${hsl[0].toFixed(0)}, ${hsl[1].toFixed(0)}%, ${hsl[2].toFixed(0)}%, ${alpha / 100})`
-    } else {
-      formattedString = `rgba(${rgba.map(Math.round).join(", ")}, ${alpha / 100})`
-    }
-
-    const currentValue = Color(valueRef.current || "#000000")
-    const currentRgba = currentValue.rgb().array()
-    const currentAlpha = currentValue.alpha()
-
-    const rgbDiff = rgba.some((v, i) => Math.abs(v - (currentRgba[i] || 0)) > 1)
-    const alphaDiff = Math.abs(alpha / 100 - currentAlpha) > 0.01
-    const modeChanged = previousModeRef.current !== mode
-    previousModeRef.current = mode
-
-    if (rgbDiff || alphaDiff || modeChanged) {
-      cb([rgba[0], rgba[1], rgba[2], alpha / 100], formattedString)
-    }
-  }, [hue, saturation, lightness, alpha, mode])
+    const notify = onChangeRef.current
+    if (!notify) return
+    const { rgba, formatted } = getColorOutput(next)
+    if (next.mode === previous.mode && formatted === getColorOutput(previous).formatted) return
+    lastEmittedRef.current = formatted
+    notify(rgba, formatted)
+  }, [])
 
   const contextValue = useMemo(
     () => ({
-      hue,
-      saturation,
-      lightness,
-      alpha,
-      mode,
-      setHue,
-      setSaturation,
-      setLightness,
-      setAlpha,
-      setMode,
+      ...picker,
+      updateColor: updatePicker,
+      setMode: (mode: string) => updatePicker({ mode }),
     }),
-    [
-      hue,
-      saturation,
-      lightness,
-      alpha,
-      mode,
-      setHue,
-      setSaturation,
-      setLightness,
-      setAlpha,
-      setMode,
-    ],
+    [picker, updatePicker],
   )
 
   return (
@@ -196,9 +159,14 @@ export type ColorPickerSelectionProps = HTMLAttributes<HTMLDivElement>
 export const ColorPickerSelection = memo(({ className, ...props }: ColorPickerSelectionProps) => {
   const containerRef = useRef<HTMLDivElement>(null)
   const [isDragging, setIsDragging] = useState(false)
-  const [positionX, setPositionX] = useState(0)
-  const [positionY, setPositionY] = useState(0)
-  const { hue, setSaturation, setLightness } = useColorPicker()
+  const { hue, saturation, lightness, updateColor } = useColorPicker()
+
+  const positionX = Math.max(0, Math.min(1, saturation / 100))
+  const topLightnessForDisplay = positionX < 0.01 ? 100 : 50 + 50 * (1 - positionX)
+  const positionY =
+    topLightnessForDisplay > 0
+      ? Math.max(0, Math.min(1, 1 - lightness / topLightnessForDisplay))
+      : 1
 
   const backgroundGradient = useMemo(() => {
     return `linear-gradient(0deg, rgba(0,0,0,1), rgba(0,0,0,0)),
@@ -206,23 +174,25 @@ export const ColorPickerSelection = memo(({ className, ...props }: ColorPickerSe
             hsl(${hue}, 100%, 50%)`
   }, [hue])
 
-  const handlePointerMove = useCallback(
-    (event: PointerEvent) => {
-      if (!isDragging) return
+  const updateFromPoint = useCallback(
+    (clientX: number, clientY: number) => {
       if (!containerRef.current) return
 
       const rect = containerRef.current.getBoundingClientRect()
-      const x = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width))
-      const y = Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height))
-      setPositionX(x)
-      setPositionY(y)
-      setSaturation(x * 100)
+      if (rect.width <= 0 || rect.height <= 0) return
+      const x = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width))
+      const y = Math.max(0, Math.min(1, (clientY - rect.top) / rect.height))
       const topLightness = x < 0.01 ? 100 : 50 + 50 * (1 - x)
-      const lightness = topLightness * (1 - y)
-
-      setLightness(lightness)
+      updateColor({ saturation: x * 100, lightness: topLightness * (1 - y) })
     },
-    [isDragging, setSaturation, setLightness],
+    [updateColor],
+  )
+
+  const handlePointerMove = useCallback(
+    (event: PointerEvent) => {
+      updateFromPoint(event.clientX, event.clientY)
+    },
+    [updateFromPoint],
   )
 
   useEffect(() => {
@@ -230,9 +200,9 @@ export const ColorPickerSelection = memo(({ className, ...props }: ColorPickerSe
       setIsDragging(false)
       if (containerRef.current) {
         try {
-          containerRef.current.releasePointerCapture(e.pointerId)
-        } catch (_err) {
-          // ignore
+          containerRef.current.releasePointerCapture?.(e.pointerId)
+        } catch {
+          // Ignore if pointer capture was already released.
         }
       }
     }
@@ -244,38 +214,38 @@ export const ColorPickerSelection = memo(({ className, ...props }: ColorPickerSe
 
       window.addEventListener("pointermove", handlePointerMove)
       window.addEventListener("pointerup", handlePointerUp)
+      window.addEventListener("pointercancel", handlePointerUp)
 
       return () => {
         document.body.style.cursor = originalCursor
         window.removeEventListener("pointermove", handlePointerMove)
         window.removeEventListener("pointerup", handlePointerUp)
+        window.removeEventListener("pointercancel", handlePointerUp)
       }
     }
   }, [isDragging, handlePointerMove])
 
   return (
     <div
-      className={cn("relative size-full cursor-crosshair touch-none select-none", className)}
+      className={cn("bg-dynamic relative size-full cursor-crosshair touch-none select-none", className)}
       onPointerDown={(e) => {
         e.preventDefault()
         setIsDragging(true)
-        // @ts-ignore
-        e.currentTarget.setPointerCapture(e.pointerId)
-        handlePointerMove(e.nativeEvent)
+        e.currentTarget.setPointerCapture?.(e.pointerId)
+        updateFromPoint(e.clientX, e.clientY)
       }}
       ref={containerRef}
-      style={{
-        background: backgroundGradient,
-      }}
+      style={{ "--bg-dynamic": backgroundGradient } as React.CSSProperties}
       {...props}
     >
       <div
-        className="pointer-events-none absolute h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white"
-        style={{
-          left: `${positionX * 100}%`,
-          top: `${positionY * 100}%`,
-          boxShadow: "0 0 0 1px rgba(0,0,0,0.5)",
-        }}
+        className="top-(--picker-y) left-(--picker-x) pointer-events-none absolute size-4 -translate-x-1/2 -translate-y-1/2 border-2 border-white ring-1 ring-black/50"
+        style={
+          {
+            "--picker-x": `${positionX * 100}%`,
+            "--picker-y": `${positionY * 100}%`,
+          } as React.CSSProperties
+        }
       />
     </div>
   )
@@ -286,7 +256,7 @@ ColorPickerSelection.displayName = "ColorPickerSelection"
 export type ColorPickerHueProps = ComponentProps<typeof SliderPrimitive.Root>
 
 export const ColorPickerHue = ({ className, ...props }: ColorPickerHueProps) => {
-  const { hue, setHue } = useColorPicker()
+  const { hue, updateColor } = useColorPicker()
 
   return (
     <SliderPrimitive.Root
@@ -294,19 +264,19 @@ export const ColorPickerHue = ({ className, ...props }: ColorPickerHueProps) => 
       max={360}
       onValueChange={(value) => {
         const next = Array.isArray(value) ? value[0] : value
-        if (typeof next === "number") setHue(next)
+        if (typeof next === "number") updateColor({ hue: next })
       }}
       step={1}
-      value={[hue]}
+      value={hue}
       {...props}
     >
-      <SliderPrimitive.Control className="relative flex h-full w-full touch-none items-center">
-        <SliderPrimitive.Track className="relative my-0.5 h-3 w-full grow bg-[linear-gradient(90deg,#FF0000,#FFFF00,#00FF00,#00FFFF,#0000FF,#FF00FF,#FF0000)]">
+      <SliderPrimitive.Control className="relative flex size-full touch-none items-center">
+        <SliderPrimitive.Track className="bg-hue-spectrum relative my-0.5 h-3 w-full grow">
           <SliderPrimitive.Indicator className="absolute h-full" />
         </SliderPrimitive.Track>
         <SliderPrimitive.Thumb
           index={0}
-          className="block h-4 w-4 rounded-full border border-primary/50 bg-background transition-colors focus-visible:ring-3 focus-visible:ring-ring/20 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50"
+          className="block size-4 border border-primary/50 bg-background transition-colors focus-visible:ring-3 focus-visible:ring-ring/20 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50"
         />
       </SliderPrimitive.Control>
     </SliderPrimitive.Root>
@@ -316,29 +286,29 @@ export const ColorPickerHue = ({ className, ...props }: ColorPickerHueProps) => 
 export type ColorPickerAlphaProps = ComponentProps<typeof SliderPrimitive.Root>
 
 export const ColorPickerAlpha = ({ className, ...props }: ColorPickerAlphaProps) => {
-  const { alpha, setAlpha } = useColorPicker()
+  const { alpha, updateColor } = useColorPicker()
 
   return (
     <SliderPrimitive.Root
       max={100}
       onValueChange={(value) => {
         const next = Array.isArray(value) ? value[0] : value
-        if (typeof next === "number") setAlpha(next)
+        if (typeof next === "number") updateColor({ alpha: next })
       }}
       step={1}
-      value={[alpha]}
+      value={alpha}
       {...props}
     >
       <SliderPrimitive.Control
         className={cn("relative flex h-4 w-full touch-none items-center", className)}
       >
-        <SliderPrimitive.Track className="relative my-0.5 h-3 w-full grow bg-[url('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAMUlEQVQ4T2NkYGAQYcAP3uCTZhw1gGGYhAGBZIA/nYDCgBDAm9BGDWAAJyRCgLaBCAAgXwixzAS0pgAAAABJRU5ErkJggg==')] bg-center bg-repeat-x dark:bg-[url('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAALklEQVR4nGP8+vWrCAMewM3N/QafPBM+SWLAqAGDwQBGQgoIpZOB98KoAVQwAADxzQcSVIRCfQAAAABJRU5ErkJggg==')]">
+        <SliderPrimitive.Track className="bg-checkerboard dark:bg-checkerboard-dark relative my-0.5 h-3 w-full grow bg-center bg-repeat-x">
           <div className="absolute inset-0 bg-gradient-to-r from-transparent to-black/50 dark:to-white/50" />
           <SliderPrimitive.Indicator className="absolute h-full bg-transparent" />
         </SliderPrimitive.Track>
         <SliderPrimitive.Thumb
           index={0}
-          className="block h-4 w-4 rounded-full border border-primary/50 bg-background transition-colors focus-visible:ring-3 focus-visible:ring-ring/20 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50"
+          className="block size-4 border border-primary/50 bg-background transition-colors focus-visible:ring-3 focus-visible:ring-ring/20 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50"
         />
       </SliderPrimitive.Control>
     </SliderPrimitive.Root>
@@ -357,21 +327,12 @@ export const ColorPickerEyeDropper = ({
   ...props
 }: ColorPickerEyeDropperProps) => {
   const inputRef = useRef<HTMLInputElement>(null)
-  const { hue, saturation, lightness, setHue, setSaturation, setLightness, setAlpha } =
-    useColorPicker()
+  const { hue, saturation, lightness, updateColor } = useColorPicker()
 
-  const applyColor = useCallback(
-    (value: string) => {
-      const color = Color(value)
-      const [h, s, l] = color.hsl().array()
-
-      setHue(Number.isFinite(h) ? h : 0)
-      setSaturation(Number.isFinite(s) ? s : 0)
-      setLightness(Number.isFinite(l) ? l : 0)
-      setAlpha(100)
-    },
-    [setHue, setSaturation, setLightness, setAlpha],
-  )
+  const applyColor = (value: string) => {
+    const color = tryParseColor(value)
+    if (color) updateColor(getColorChannels(color))
+  }
 
   const handleEyeDropper: ColorPickerEyeDropperProps["onClick"] = async (event) => {
     onClick?.(event)
@@ -391,7 +352,7 @@ export const ColorPickerEyeDropper = ({
     try {
       const eyeDropper = new EyeDropper()
       const result = await eyeDropper.open()
-      applyColor(result.sRGBHex)
+      if (inputRef.current) applyColor(result.sRGBHex)
     } catch (error) {
       console.error("EyeDropper failed:", error)
     }
@@ -455,7 +416,7 @@ type PercentageInputProps = ComponentProps<typeof Input>
 const PercentageInput = ({ className, ...props }: PercentageInputProps) => {
   return (
     <div className="relative">
-      <Input readOnly type="text" {...props} className={cn("h-8 w-[3.25rem]", className)} />
+      <Input readOnly type="text" {...props} className={cn("h-8 w-13", className)} />
       <span className="absolute top-1/2 right-2 -translate-y-1/2 text-body-md text-muted-foreground">
         %
       </span>
@@ -484,12 +445,13 @@ export const ColorPickerFormat = ({ className, ...props }: ColorPickerFormatProp
     const rgb = color
       .rgb()
       .array()
-      .map((value) => Math.round(value))
+      .slice(0, 3)
+      .map((val) => Math.round(val))
 
     return (
       <div className={cn("flex items-center -space-x-px", className)} {...props}>
-        {rgb.map((value, index) => (
-          <Input className={cn("h-8", className)} key={index} readOnly type="text" value={value} />
+        {rgb.map((val, index) => (
+          <Input className="h-8" key={index} readOnly type="text" value={val} />
         ))}
         <PercentageInput value={alpha} />
       </div>
@@ -500,7 +462,8 @@ export const ColorPickerFormat = ({ className, ...props }: ColorPickerFormatProp
     const rgb = color
       .rgb()
       .array()
-      .map((value) => Math.round(value))
+      .slice(0, 3)
+      .map((val) => Math.round(val))
 
     return (
       <div className={cn("w-full", className)} {...props}>
@@ -509,7 +472,6 @@ export const ColorPickerFormat = ({ className, ...props }: ColorPickerFormatProp
           readOnly
           type="text"
           value={`rgba(${rgb.join(", ")}, ${alpha}%)`}
-          {...props}
         />
       </div>
     )
@@ -519,12 +481,13 @@ export const ColorPickerFormat = ({ className, ...props }: ColorPickerFormatProp
     const hsl = color
       .hsl()
       .array()
-      .map((value) => Math.round(value))
+      .slice(0, 3)
+      .map((val) => Math.round(val))
 
     return (
       <div className={cn("flex items-center -space-x-px", className)} {...props}>
-        {hsl.map((value, index) => (
-          <Input className={cn("h-8", className)} key={index} readOnly type="text" value={value} />
+        {hsl.map((val, index) => (
+          <Input className="h-8" key={index} readOnly type="text" value={val} />
         ))}
         <PercentageInput value={alpha} />
       </div>

@@ -32,45 +32,75 @@ const acquirePmtilesProtocol = () => {
   }
 }
 
+type UseMapInstanceOptions = Partial<MapOptions> & {
+  showTileBoundaries?: boolean
+  showCollisionBoxes?: boolean
+  showOverdrawInspector?: boolean
+}
+
+const EMPTY_OPTIONS: UseMapInstanceOptions = {}
+
 type UseMapInstanceProps = {
   container: HTMLDivElement | null
   mapStyle: StyleSpecification
-  options?: Partial<MapOptions> & {
-    showTileBoundaries?: boolean
-    showCollisionBoxes?: boolean
-    showOverdrawInspector?: boolean
-  }
+  options?: UseMapInstanceOptions
   onChange?: (value: { center: MapLibreGl.LngLat; zoom: number }) => void
   onDataChange?: (event: { map: MapLibreMap | null }) => void
   onMapLoaded?: (map: MapLibreMap) => void
+  onMapRemoved?: (map: MapLibreMap) => void
+  prepareStyle?: (
+    style: StyleSpecification,
+    previousStyle?: StyleSpecification,
+    map?: MapLibreMap,
+  ) => StyleSpecification
 }
 
 export const useMapInstance = ({
   container,
   mapStyle,
-  options = {},
+  options = EMPTY_OPTIONS,
   onChange,
   onDataChange,
   onMapLoaded,
+  onMapRemoved,
+  prepareStyle,
 }: UseMapInstanceProps) => {
   const [map, setMap] = useState<MapLibreMap | null>(null)
   const appliedStyle = useRef<StyleSpecification | null>(null)
   const mapRef = useRef<MapLibreMap | null>(null)
-  const customTransform = useRef(options.transformRequest)
-  customTransform.current = options.transformRequest
-  const transformRequest = async (url: string, type?: ResourceType): Promise<RequestParameters> =>
-    (await customTransform.current?.(url, type)) ?? { url }
+  const callbacksRef = useRef({
+    onChange,
+    onDataChange,
+    onMapLoaded,
+    onMapRemoved,
+    transformRequest: options.transformRequest,
+  })
+
+  useEffect(() => {
+    callbacksRef.current = {
+      onChange,
+      onDataChange,
+      onMapLoaded,
+      onMapRemoved,
+      transformRequest: options.transformRequest,
+    }
+  }, [onChange, onDataChange, onMapLoaded, onMapRemoved, options.transformRequest])
 
   useEffect(() => {
     if (!container || mapRef.current) return
 
+    let cancelled = false
+    let hasLoaded = false
     const releasePmtilesProtocol = acquirePmtilesProtocol()
+
+    const transformRequest = async (url: string, type?: ResourceType): Promise<RequestParameters> =>
+      (await callbacksRef.current.transformRequest?.(url, type)) ?? { url }
 
     const mapOpts: MapOptions = {
       ...options,
       container,
       transformRequest,
-      style: mapStyle,
+      style: prepareStyle?.(mapStyle) ?? mapStyle,
       hash: true,
       maxZoom: 24,
       attributionControl: false,
@@ -90,21 +120,26 @@ export const useMapInstance = ({
       mapInstance.showOverdrawInspector = options.showOverdrawInspector
 
     const mapViewChange = () => {
-      if (!onChange) return
+      if (cancelled) return
+      const handleChange = callbacksRef.current.onChange
+      if (!handleChange) return
       const center = mapInstance.getCenter()
       const zoom = mapInstance.getZoom()
-      onChange({ center, zoom })
+      handleChange({ center, zoom })
     }
 
     mapInstance.on("style.load", () => {
+      if (cancelled) return
       setMap(mapInstance)
-      if (onMapLoaded) onMapLoaded(mapInstance)
-      // Force update on language change if needed, but in functional component we might rely on props or i18n hook
+      if (!hasLoaded) {
+        hasLoaded = true
+        callbacksRef.current.onMapLoaded?.(mapInstance)
+      }
     })
 
     mapInstance.on("data", (e) => {
-      if (e.dataType !== "source" || !("tile" in e)) return
-      if (onDataChange) onDataChange({ map: mapInstance })
+      if (cancelled || e.dataType !== "source" || !("tile" in e)) return
+      callbacksRef.current.onDataChange?.({ map: mapInstance })
     })
 
     mapInstance.on("error", (e) => {
@@ -123,6 +158,8 @@ export const useMapInstance = ({
     mapViewChange()
 
     return () => {
+      cancelled = true
+      callbacksRef.current.onMapRemoved?.(mapInstance)
       mapInstance.remove()
       releasePmtilesProtocol()
       mapRef.current = null
@@ -140,7 +177,10 @@ export const useMapInstance = ({
 
     const previous = appliedStyle.current
     if (previous === mapStyle || isEqual(previous, mapStyle)) return
-    mapInstance.setStyle(mapStyle, { diff: true, validate: false })
+    mapInstance.setStyle(prepareStyle?.(mapStyle, previous ?? undefined, mapInstance) ?? mapStyle, {
+      diff: true,
+      validate: false,
+    })
     if (
       mapStyle.center &&
       (!previous ||
@@ -157,7 +197,7 @@ export const useMapInstance = ({
       })
     }
     appliedStyle.current = mapStyle
-  }, [mapStyle, container])
+  }, [mapStyle, container, prepareStyle])
 
   // Handle Option Updates
   useEffect(() => {

@@ -11,14 +11,15 @@ export type OnStyleChangedOpts = {
 
 export type OnStyleChangedCallback = (
   newStyle: StyleSpecificationWithId,
-  opts: OnStyleChangedOpts = {},
+  opts?: OnStyleChangedOpts,
 ) => void
 
 export type OnMoveLayerCallback = (move: { oldIndex: number; newIndex: number }) => void
 
 export interface StyleStorage {
   getLatestStyle(): Promise<StyleSpecificationWithId>
-  save(mapStyle: StyleSpecificationWithId): StyleSpecificationWithId
+  save(mapStyle: StyleSpecificationWithId): StyleSpecificationWithId | Promise<StyleSpecificationWithId>
+  dispose?(): void
 }
 
 export type MappedError = {

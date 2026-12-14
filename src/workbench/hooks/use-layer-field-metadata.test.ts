@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-import { renderHook } from "@testing-library/react"
+import { act, renderHook } from "@testing-library/react"
 import { afterEach, describe, expect, it } from "vitest"
+import type { LayerSpecification, SourceSpecification } from "maplibre-gl"
 import { useEditorUiStore } from "../lib/store/editor-ui-store"
 import { extractLayerFieldMetadata, useLayerFieldMetadata } from "./use-layer-field-metadata"
 
@@ -49,7 +50,7 @@ describe("use-layer-field-metadata", () => {
               },
             ],
           },
-        } as any,
+        } as unknown as SourceSpecification & { layers: string[] },
       },
     })
 
@@ -61,5 +62,41 @@ describe("use-layer-field-metadata", () => {
       { name: "kind", sampleValues: ["river", "canal"], inferredType: "string" },
       { name: "width", sampleValues: [8, 4], inferredType: "number" },
     ])
+  })
+
+  it("shares inline field extraction between consumers and skips paint-only changes", () => {
+    let propertyReads = 0
+    const makeSource = (name: string) => ({
+      type: "geojson" as const,
+      layers: [],
+      data: {
+        type: "FeatureCollection" as const,
+        features: Array.from({ length: 100 }, (_, value) => ({
+          type: "Feature" as const,
+          geometry: { type: "Point" as const, coordinates: [0, 0] },
+          get properties() {
+            propertyReads++
+            return value < 99 ? { [name]: value } : { [name]: value, late: true }
+          },
+        })),
+      },
+    })
+    useEditorUiStore.setState({ sources: { geo: makeSource("rank") } })
+    const layer: LayerSpecification = {
+      id: "area", type: "circle", source: "geo", paint: { "circle-color": "blue" },
+    }
+    const { result, rerender } = renderHook(
+      (current: LayerSpecification) => [useLayerFieldMetadata(current), useLayerFieldMetadata(current)],
+      { initialProps: layer },
+    )
+    expect(propertyReads).toBe(100)
+    expect(result.current[0].map(({ name }) => name)).toEqual(["late", "rank"])
+    expect(result.current[0][1].sampleValues).toHaveLength(24)
+    rerender({ ...layer, paint: { "circle-color": "red" } })
+    expect(propertyReads).toBe(100)
+
+    act(() => useEditorUiStore.setState({ sources: { geo: makeSource("height") } }))
+    expect(propertyReads).toBe(200)
+    expect(result.current[1].map(({ name }) => name)).toEqual(["height", "late"])
   })
 })

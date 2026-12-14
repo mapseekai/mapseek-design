@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Map as MapLibreMap, NavigationControl, type StyleSpecification } from 'maplibre-gl'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { Map as MapLibreMap, NavigationControl, type ErrorEvent, type StyleSpecification } from 'maplibre-gl'
 import { InputLineChoice } from './InputLineChoice.js'
 import { assertStyleDocument } from './style-document.js'
 import {
@@ -27,8 +27,11 @@ export function DesignEditor({ style, onStyleChange }: DesignEditorProps) {
   const map = useRef<MapLibreMap>(null)
   const [layerId, setLayerId] = useState('')
   const [editError, setEditError] = useState('')
-  const [previewError, setPreviewError] = useState('')
-  const [previewReady, setPreviewReady] = useState(false)
+  const [initializationError, setInitializationError] = useState('')
+  const request = useMemo(() => ({ style }), [style])
+  const [previewResult, setPreviewResult] = useState<{ request: typeof request; error?: string }>()
+  const currentResult = previewResult?.request === request ? previewResult : undefined
+  const previewError = initializationError || currentResult?.error
   const editableLayers = style.layers.filter(layer =>
     'source' in layer && getMapStyleControls(layer.type).some(control => control.kind === 'color'),
   )
@@ -40,30 +43,56 @@ export function DesignEditor({ style, onStyleChange }: DesignEditorProps) {
 
   useEffect(() => {
     if (!container.current) return
+    let preview: MapLibreMap | undefined
     try {
-      const preview = new MapLibreMap({ container: container.current })
+      preview = new MapLibreMap({ container: container.current })
       preview.addControl(new NavigationControl())
-      preview.on('load', () => setPreviewReady(true))
-      preview.on('error', ({ error }) => setPreviewError(error.message))
-      map.current = preview
-      return () => {
-        map.current = null
-        preview.remove()
-      }
     } catch (error) {
-      setPreviewError(error instanceof Error ? error.message : String(error))
+      preview?.remove()
+      setInitializationError(error instanceof Error ? error.message : String(error))
+      return
+    }
+    map.current = preview
+    return () => {
+      map.current = null
+      preview.remove()
     }
   }, [])
 
   useEffect(() => {
-    if (!map.current) return
-    try {
-      setPreviewError('')
-      map.current.setStyle(style)
-    } catch (error) {
-      setPreviewError(error instanceof Error ? error.message : String(error))
+    const preview = map.current
+    if (!preview) return
+
+    let active = true
+    let failed = false
+    const reportError = (error: string) => {
+      if (!active || map.current !== preview) return
+      failed = true
+      setPreviewResult({ request, error: error || '地图预览加载失败' })
     }
-  }, [style])
+    const onError = ({ error }: ErrorEvent) => reportError(error.message)
+    const onIdle = () => {
+      if (!active || failed || map.current !== preview || !preview.loaded()) return
+      preview.off('idle', onIdle)
+      setPreviewResult({ request })
+    }
+
+    preview.on('error', onError)
+    preview.on('idle', onIdle)
+    try {
+      preview.setStyle(request.style)
+      // Styles that produce no diff still need a render to signal readiness.
+      preview.triggerRepaint()
+    } catch (error) {
+      reportError(error instanceof Error ? error.message : String(error))
+    }
+
+    return () => {
+      active = false
+      preview.off('error', onError)
+      preview.off('idle', onIdle)
+    }
+  }, [request])
 
   function applyColor(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -141,7 +170,7 @@ export function DesignEditor({ style, onStyleChange }: DesignEditorProps) {
       <section className="design-editor__preview" aria-label="地图预览">
         <div ref={container} className="design-editor__map" />
         <p role={previewError ? 'alert' : 'status'} className="design-editor__status">
-          {previewError || (previewReady ? '地图预览已加载' : '正在加载地图预览')}
+          {previewError || (currentResult ? '地图预览已加载' : '正在加载地图预览')}
         </p>
       </section>
     </div>

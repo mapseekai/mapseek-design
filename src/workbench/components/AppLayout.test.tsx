@@ -33,8 +33,8 @@ describe("AppLayout", () => {
     )
 
     expect(markup).toContain("top-12")
-    expect(markup).toContain("w-[240px]")
-    expect(markup).toContain("w-[min(304px,calc(100vw-4rem))]")
+    expect(markup).toContain("w-60")
+    expect(markup).toContain("w-panel-editor")
     expect(markup).toContain("inset-x-0")
     expect(markup).not.toContain("top-[48px]")
     expect(markup).not.toContain("bg-slate-950")

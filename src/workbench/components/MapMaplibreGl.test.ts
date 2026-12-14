@@ -11,7 +11,8 @@ test("uses shared map chrome instead of legacy MapLibre controls", () => {
   expect(mapSource).toContain(
     'import { MapCoordinateStatus } from "../ui/blocks/map-coordinate-status/index"',
   )
-  expect(mapSource).toContain('className="absolute right-[56px] bottom-4 z-10"')
+  expect(mapSource).toContain('className="@container relative size-full"')
+  expect(mapSource).toContain('className="absolute right-14 bottom-9 z-10 @sm:bottom-4"')
   expect(mapSource).toContain('className="absolute right-3 bottom-3 z-10"')
   expect(mapSource).not.toContain("useMapControl")
 })

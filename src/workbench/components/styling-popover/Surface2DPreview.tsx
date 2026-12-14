@@ -2,6 +2,7 @@ import Color from "color"
 import React, { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { cn } from "../../lib/utils"
+import type { StyleFieldSpec } from "../../../style-spec-types"
 import InputSpec from "../InputSpec"
 
 export type Surface2DNode = {
@@ -14,7 +15,7 @@ export type Surface2DNode = {
 
 type Surface2DPreviewProps = {
   fieldName: string
-  fieldSpec: any
+  fieldSpec: StyleFieldSpec | undefined
   palette?: string[]
   propertyName: string
   zoomLevels: number[]
@@ -134,17 +135,17 @@ export const Surface2DPreview: React.FC<Surface2DPreviewProps> = ({
       : undefined
 
   return (
-    <div className="space-y-2.5">
+    <div className="flex flex-col gap-2.5">
       <div className="text-body-sm font-medium text-foreground">
         {isColor ? t("2D color ramp") : t("2D value surface")}
       </div>
 
       <div className="flex items-stretch gap-2">
         <div className="flex items-center gap-1">
-          <span className="text-[11px] tracking-wide text-muted-foreground [writing-mode:vertical-rl]">
+          <span className="writing-vertical-rl text-body-xs tracking-wide text-muted-foreground">
             {t("Zoom level")}
           </span>
-          <div className="flex h-[140px] flex-col justify-between py-0.5 text-right font-mono text-[11px] tabular-nums text-muted-foreground">
+          <div className="flex h-35 flex-col justify-between py-0.5 text-right font-mono text-body-xs tabular-nums text-muted-foreground">
             {displayedZoomTicks.map((z, idx) => (
               <span key={idx} className="leading-none">
                 {z}
@@ -153,25 +154,34 @@ export const Surface2DPreview: React.FC<Surface2DPreviewProps> = ({
           </div>
         </div>
 
-        <div className="min-w-0 flex-1 space-y-1">
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
           <div
-            className="relative h-[140px] w-full overflow-hidden border border-border bg-muted/30"
-            style={fallbackGradient ? { background: fallbackGradient } : undefined}
+            className={cn(
+              "relative h-35 w-full overflow-hidden border border-border bg-muted/30",
+              fallbackGradient && "bg-dynamic",
+            )}
+            style={
+              fallbackGradient
+                ? ({ "--bg-dynamic": fallbackGradient } as React.CSSProperties)
+                : undefined
+            }
           >
             {isColor ? (
               <canvas
                 ref={canvasRef}
                 width={180}
                 height={110}
-                className="block h-full w-full"
+                className="block size-full"
               />
             ) : (
               <div
-                className="grid h-full w-full gap-px bg-border/40 p-1"
-                style={{
-                  gridTemplateColumns: `repeat(${colCount}, minmax(0, 1fr))`,
-                  gridTemplateRows: `repeat(${rowCount}, minmax(0, 1fr))`,
-                }}
+                className="grid-cols-dynamic grid-rows-dynamic grid size-full gap-px bg-border/40 p-1"
+                style={
+                  {
+                    "--grid-cols": `repeat(${colCount}, minmax(0, 1fr))`,
+                    "--grid-rows": `repeat(${rowCount}, minmax(0, 1fr))`,
+                  } as React.CSSProperties
+                }
               >
                 {[...zoomLevels].reverse().map((_, revIdx) => {
                   const zIdx = rowCount - 1 - revIdx
@@ -189,17 +199,15 @@ export const Surface2DPreview: React.FC<Surface2DPreviewProps> = ({
                         type="button"
                         onClick={() => setSelected({ zIdx, pIdx })}
                         className={cn(
-                          "flex cursor-pointer items-center justify-center bg-card/85 font-mono text-[11px] tabular-nums transition-colors hover:bg-card",
+                          "flex cursor-pointer items-center justify-center bg-card/85 font-mono text-body-xs tabular-nums transition-colors hover:bg-card",
                           isActive && "ring-2 ring-primary ring-inset",
                         )}
                       >
                         <span
-                          className="bg-primary/20 px-1.5 py-0.5 text-foreground"
-                          style={{
-                            boxShadow: `inset 0 0 0 1px color-mix(in oklch, var(--primary) ${Math.round(
-                              ratio * 70,
-                            )}%, transparent)`,
-                          }}
+                          className="shadow-cell-dynamic bg-primary/20 px-1.5 py-0.5 text-foreground"
+                          style={
+                            { "--cell-mix": `${Math.round(ratio * 70)}%` } as React.CSSProperties
+                          }
                         >
                           {typeof cell === "number" ? cell : String(cell ?? "")}
                         </span>
@@ -221,12 +229,16 @@ export const Surface2DPreview: React.FC<Surface2DPreviewProps> = ({
                     safeSelected?.zIdx === zIdx && safeSelected?.pIdx === pIdx
                   const nodeColor = values[zIdx]?.[pIdx]
                   const edgeShiftX =
-                    pIdx === 0 ? "translate-x-[-2px]" : pIdx === colCount - 1 ? "translate-x-[-10px]" : "-translate-x-1/2"
+                    pIdx === 0
+                      ? "-translate-x-0.5"
+                      : pIdx === colCount - 1
+                        ? "-translate-x-2.5"
+                        : "-translate-x-1/2"
                   const edgeShiftY =
                     zIdx === rowCount - 1
-                      ? "translate-y-[-2px]"
+                      ? "-translate-y-0.5"
                       : zIdx === 0
-                        ? "translate-y-[-10px]"
+                        ? "-translate-y-2.5"
                         : "-translate-y-1/2"
 
                   return (
@@ -237,31 +249,32 @@ export const Surface2DPreview: React.FC<Surface2DPreviewProps> = ({
                       title={`Z${z} · ${label}`}
                       onClick={() => setSelected({ zIdx, pIdx })}
                       className={cn(
-                        "absolute size-3 cursor-pointer rounded-full border-2 border-white shadow-sm transition-transform hover:scale-125 focus-visible:outline-none",
+                        "top-(--cell-top) left-(--cell-left) bg-(--cell-bg) absolute size-3 cursor-pointer border-2 border-white shadow-sm transition-transform hover:scale-125 focus-visible:outline-none",
                         edgeShiftX,
                         edgeShiftY,
                         isActive && "z-10 scale-125 ring-2 ring-primary",
                       )}
-                      style={{
-                        top: `${topPct}%`,
-                        left: `${leftPct}%`,
-                        backgroundColor:
-                          typeof nodeColor === "string" ? nodeColor : "var(--primary)",
-                      }}
+                      style={
+                        {
+                          "--cell-top": `${topPct}%`,
+                          "--cell-left": `${leftPct}%`,
+                          "--cell-bg": typeof nodeColor === "string" ? nodeColor : "var(--primary)",
+                        } as React.CSSProperties
+                      }
                     />
                   )
                 })
               })}
           </div>
 
-          <div className="flex justify-between font-mono text-[11px] tabular-nums text-muted-foreground">
+          <div className="flex justify-between font-mono text-body-xs tabular-nums text-muted-foreground">
             {xLabels.map((label, idx) => (
-              <span key={idx} className="max-w-[72px] truncate">
+              <span key={idx} className="max-w-18 truncate">
                 {label}
               </span>
             ))}
           </div>
-          <div className="text-center text-[11px] text-muted-foreground">
+          <div className="text-center text-body-xs text-muted-foreground">
             {t("Property value")} ({propertyName || "?"})
           </div>
         </div>

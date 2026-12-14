@@ -37,7 +37,8 @@ export function captureMap(
       map.off("remove", removed)
       signal.removeEventListener("abort", abort)
       if (error) reject(error)
-      else resolve(image!)
+      else if (image) resolve(image)
+      else reject(new Error("Missing captured map image"))
     }
     const abort = () => finish(signal.reason ?? new DOMException("Canceled", "AbortError"))
     const removed = () => finish(new Error("MAP_REMOVED：地图已经关闭"))
