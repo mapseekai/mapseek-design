@@ -43,6 +43,7 @@ const EMPTY_OPTIONS: UseMapInstanceOptions = {}
 type UseMapInstanceProps = {
   container: HTMLElement | null
   mapStyle: StyleSpecification
+  resolveStyle?: (signal: AbortSignal) => Promise<StyleSpecification>
   options?: UseMapInstanceOptions
   onChange?: (value: { center: MapLibreGl.LngLat; zoom: number }) => void
   onDataChange?: (event: { map: MapLibreMap | null }) => void
@@ -64,6 +65,7 @@ export const useMapInstance = ({
   onMapLoaded,
   onMapRemoved,
   prepareStyle,
+  resolveStyle,
 }: UseMapInstanceProps) => {
   const [map, setMap] = useState<MapLibreMap | null>(null)
   const appliedStyle = useRef<StyleSpecification | null>(null)
@@ -104,7 +106,17 @@ export const useMapInstance = ({
       ...options,
       container,
       transformRequest,
-      style: prepareStyle?.(mapStyle) ?? mapStyle,
+      style: resolveStyle
+        ? {
+            version: 8,
+            sources: {},
+            layers: [],
+            ...(mapStyle.center && { center: mapStyle.center }),
+            ...(mapStyle.zoom !== undefined && { zoom: mapStyle.zoom }),
+            ...(mapStyle.pitch !== undefined && { pitch: mapStyle.pitch }),
+            ...(mapStyle.bearing !== undefined && { bearing: mapStyle.bearing }),
+          }
+        : prepareStyle?.(mapStyle) ?? mapStyle,
       hash: true,
       maxZoom: 24,
       attributionControl: false,
@@ -114,6 +126,7 @@ export const useMapInstance = ({
 
     const mapInstance = new MapLibreGl.Map(mapOpts)
     mapRef.current = mapInstance
+    appliedStyle.current = resolveStyle ? null : mapStyle
 
     // Apply specific options that might not be in MapOptions interface directly or need explicit setting
     if (options.showTileBoundaries !== undefined)
@@ -179,29 +192,38 @@ export const useMapInstance = ({
     const mapInstance = mapRef.current
     if (!mapInstance) return
 
-    const previous = appliedStyle.current
-    if (previous === mapStyle || isEqual(previous, mapStyle)) return
-    mapInstance.setStyle(prepareStyle?.(mapStyle, previous ?? undefined, mapInstance) ?? mapStyle, {
-      diff: true,
-      validate: false,
-    })
-    if (
-      mapStyle.center &&
-      (!previous ||
-        !isEqual(previous.center, mapStyle.center) ||
-        previous.zoom !== mapStyle.zoom ||
-        previous.bearing !== mapStyle.bearing ||
-        previous.pitch !== mapStyle.pitch)
-    ) {
-      mapInstance.jumpTo({
-        center: mapStyle.center,
-        zoom: mapStyle.zoom ?? 0,
-        bearing: mapStyle.bearing ?? 0,
-        pitch: mapStyle.pitch ?? 0,
+    const apply = (next: StyleSpecification) => {
+      const previous = appliedStyle.current
+      if (previous === next || isEqual(previous, next)) return
+      mapInstance.setStyle(prepareStyle?.(next, previous ?? undefined, mapInstance) ?? next, {
+        diff: true,
+        validate: false,
       })
+      if (
+        next.center &&
+        (!previous ||
+          !isEqual(previous.center, next.center) ||
+          previous.zoom !== next.zoom ||
+          previous.bearing !== next.bearing ||
+          previous.pitch !== next.pitch)
+      ) {
+        mapInstance.jumpTo({
+          center: next.center,
+          zoom: next.zoom ?? 0,
+          bearing: next.bearing ?? 0,
+          pitch: next.pitch ?? 0,
+        })
+      }
+      appliedStyle.current = next
     }
-    appliedStyle.current = mapStyle
-  }, [mapStyle, container, prepareStyle])
+    if (!resolveStyle) return apply(mapStyle)
+    const controller = new AbortController()
+    resolveStyle(controller.signal).then(
+      (next) => { if (!controller.signal.aborted) apply(next) },
+      (error) => { if (!controller.signal.aborted) mapInstance.fire("error", { error }) },
+    )
+    return () => controller.abort()
+  }, [mapStyle, container, prepareStyle, resolveStyle])
 
   // Handle Option Updates
   useEffect(() => {

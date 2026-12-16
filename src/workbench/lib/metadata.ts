@@ -1,15 +1,19 @@
 import type { StyleSpecification } from "maplibre-gl"
-async function loadJSON<T>(url: string, defaultValue: T): Promise<T> {
+type ResourceRequest = (url: string) => RequestInit & { url: string }
+async function loadJSON<T>(url: string, defaultValue: T, request?: ResourceRequest): Promise<T> {
+  const resource = request?.(url)
   try {
-    const response = await fetch(url, {
+    const response = await fetch(resource?.url ?? url, {
       mode: "cors",
       credentials: "same-origin",
+      ...resource,
     })
     if (!response.ok) {
       throw new Error("Failed to load metadata for " + url)
     }
     return await response.json()
   } catch (error) {
+    if (resource?.headers) throw error
     console.warn("Can not load metadata for " + url + ", using default value " + defaultValue, error)
     return defaultValue
   }
@@ -38,6 +42,7 @@ export type SpritePreview = { image: string; x: number; y: number; width: number
 export async function downloadSpriteMetadata(
   sprite: StyleSpecification["sprite"],
   onPreviews?: (previews: Record<string, SpritePreview>) => void,
+  request?: ResourceRequest,
 ): Promise<string[]> {
   if (!sprite) {
     onPreviews?.({})
@@ -49,12 +54,14 @@ export async function downloadSpriteMetadata(
     sprites.map(async ({ id, url: baseUrl }) => {
       const url = new URL(baseUrl, globalThis.location?.href ?? "http://localhost/")
       url.pathname += ".json"
-      const icons = await loadJSON(url.toString(), {} as Record<string, unknown>)
+      const icons = await loadJSON(url.toString(), {} as Record<string, unknown>, request)
       if (onPreviews && Object.keys(icons).length) {
         url.pathname = url.pathname.replace(/\.json$/, ".png")
-        const response = await fetch(url.toString(), {
+        const resource = request?.(url.toString())
+        const response = await fetch(resource?.url ?? url.toString(), {
           mode: "cors",
           credentials: "same-origin",
+          ...resource,
         })
         if (!response.ok) throw new Error(`Sprite image HTTP ${response.status}`)
         const blob = await response.blob()

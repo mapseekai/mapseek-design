@@ -14,6 +14,8 @@ export const supportedLanguages = {
   zh: "简体中文",
 } as const
 
+const locales = import.meta.glob("./locales/*.json")
+
 i18n
   .use(detector) // detect user language from browser settings
   .use(
@@ -22,7 +24,7 @@ i18n
         // English is the default language, so we don't need to load any resources for it.
         return {}
       }
-      return import(`./locales/${lang}.json`)
+      return locales[`./locales/${lang}.json`]()
     }),
   )
   .use(initReactI18next) // required to initialize react-i18next

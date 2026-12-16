@@ -50,6 +50,7 @@ type AppToolbarInternalProps = {
   onStyleChanged?: (style: StyleSpecificationWithId) => void
   onStyleOpen?: (style: StyleSpecificationWithId) => void
   sources?: object
+  actions?: ReactNode
   children?: ReactNode
   onToggleModal?: (modal: ModalTypes) => void
   setMapState?(mapState: MapState): unknown
@@ -73,6 +74,7 @@ export const AppToolbarInternal: FC<AppToolbarInternalProps> = ({
   onSave,
   onExport,
   onToggleModal,
+  actions,
   children,
 }) => {
   const handleSave = async () => {
@@ -138,6 +140,7 @@ export const AppToolbarInternal: FC<AppToolbarInternalProps> = ({
             {saveTime && <span className="hidden tabular-nums xl:inline">{saveTime}</span>}
           </output>
         </div>
+        {actions}
         {children}
         <div className="flex shrink-0 items-center gap-0.5 sm:gap-1.5">
           <Button

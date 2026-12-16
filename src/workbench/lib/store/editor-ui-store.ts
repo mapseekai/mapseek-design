@@ -49,6 +49,8 @@ export type EditorUiState = {
   setDraftErrors(id: string, errors: string[]): void
   remoteSaving: boolean
   setRemoteSaving(value: boolean): void
+  documentVersion: number | null
+  openFailed: boolean
   loadFailed: boolean
   setLoadFailed(failed: boolean): void
   recoveryText?: string
@@ -105,6 +107,8 @@ export const useEditorUiStore = create<EditorUiState>((set) => ({
     }),
   remoteSaving: false,
   setRemoteSaving: (remoteSaving) => set({ remoteSaving }),
+  documentVersion: null,
+  openFailed: false,
   loadFailed: false,
   setLoadFailed: (loadFailed) => set({ loadFailed }),
   errors: [],
