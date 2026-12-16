@@ -45,6 +45,7 @@ function projectionTypeToCrs(projectionType?: string) {
 
 type MapMaplibreGlInternalProps = {
   onDataChange?(event: { map: Map | null }): unknown
+  useMap?: typeof useMapInstance
   onMapLoaded?(map: Map): unknown
   onMapRemoved?(map: Map): unknown
   onLayerSelect(index: number): void
@@ -167,6 +168,7 @@ const MapMaplibreGlInternal: React.FC<MapMaplibreGlInternalProps> = React.memo(
     onLayerSelect,
     mapStyle,
     inspectModeEnabled,
+    useMap = useMapInstance,
     designMode = false,
     options = {},
     replaceAccessTokens,
@@ -196,7 +198,7 @@ const MapMaplibreGlInternal: React.FC<MapMaplibreGlInternalProps> = React.memo(
       [onChange],
     )
 
-    const map = useMapInstance({
+    const map = useMap({
       container,
       mapStyle: resolvedStyle,
       prepareStyle: labelRenderStyle,

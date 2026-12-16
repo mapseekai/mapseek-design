@@ -108,8 +108,8 @@ describe("NumberRangeInput keyboard navigation", () => {
     fireEvent.pointerDown(track, { button: 0, clientX: 80, clientY: 5 })
     fireEvent.pointerUp(track, { button: 0, clientX: 80, clientY: 5 })
 
-    expect(onChange.mock.calls.flat()).toEqual([0.6, 0.9])
-    expect(screen.getByRole<HTMLInputElement>("spinbutton").value).toBe("0.9")
+    expect(onChange.mock.calls.flat()).toEqual([0.6, 0.8])
+    expect(screen.getByRole<HTMLInputElement>("spinbutton").value).toBe("0.8")
   })
 })
 

@@ -183,7 +183,8 @@ const SourcesPanel: React.FC<SourcesPanelProps> = ({ mapStyle, onStyleChanged, o
     }
   }
 
-  const activeSources = Object.entries(mapStyle.sources).map(([sourceId, source]) => (
+  const sourceNames = useEditorUiStore((state) => state.sourceNames)
+  const activeSources = Object.entries(mapStyle.sources).filter(([key]) => !(key in sourceNames)).map(([sourceId, source]) => (
     <ActiveModalSourcesTypeEditor
       key={sourceId}
       sourceId={sourceId}
