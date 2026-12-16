@@ -1,0 +1,34 @@
+// @vitest-environment jsdom
+import { afterEach, expect, it, vi } from "vitest"
+import { cleanup, fireEvent, render } from "@testing-library/react"
+import { CrsPicker } from "./CrsPicker"
+
+afterEach(cleanup)
+
+it("navigates in displayed order and returns to search", () => {
+  const view = render(<CrsPicker allowedEpsgs={["EPSG:4326", "EPSG:3857"]} />)
+  const search = view.getByRole("textbox", { name: "搜索坐标参考系" })
+  const first = view.getByRole("button", { name: /4326/ })
+  const last = view.getByRole("button", { name: /3857/ })
+  fireEvent.keyDown(search, { key: "ArrowDown" })
+  expect(document.activeElement).toBe(first)
+  fireEvent.keyDown(first, { key: "ArrowDown" })
+  expect(document.activeElement).toBe(last)
+  fireEvent.keyDown(last, { key: "ArrowUp" })
+  fireEvent.keyDown(first, { key: "ArrowUp" })
+  expect(document.activeElement).toBe(search)
+})
+
+it("commits the filtered result only after composition and ignores empty results", () => {
+  const onChange = vi.fn()
+  const view = render(<CrsPicker onChange={onChange} />)
+  const search = view.getByRole("textbox")
+  fireEvent.change(search, { target: { value: "3857" } })
+  fireEvent.keyDown(search, { key: "Enter", isComposing: true })
+  expect(onChange).not.toHaveBeenCalled()
+  fireEvent.keyDown(search, { key: "Enter" })
+  expect(onChange).toHaveBeenCalledWith("EPSG:3857")
+  fireEvent.change(search, { target: { value: "unmatched" } })
+  fireEvent.keyDown(search, { key: "Enter" })
+  expect(onChange).toHaveBeenCalledTimes(1)
+})

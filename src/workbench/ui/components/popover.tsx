@@ -7,8 +7,19 @@ function Popover({ ...props }: PopoverPrimitive.Root.Props) {
   return <PopoverPrimitive.Root data-slot="popover" {...props} />
 }
 
+const triggerVariants = {
+  field: "flex h-7 w-full min-w-0 cursor-pointer items-center gap-1.5 border border-input bg-card px-2 text-body-sm hover:border-primary aria-expanded:border-primary",
+  row: "flex h-10 w-full cursor-pointer items-center gap-2 border border-border bg-card px-3 text-body-md hover:bg-muted data-open:border-primary data-open:bg-selection-bg",
+}
+
 function PopoverTrigger({ ...props }: PopoverPrimitive.Trigger.Props) {
   return <PopoverPrimitive.Trigger data-slot="popover-trigger" {...props} />
+}
+
+export function PickerTrigger({ variant, ...props }: Omit<PopoverPrimitive.Trigger.Props, "className"> & {
+  variant: keyof typeof triggerVariants
+}) {
+  return <PopoverPrimitive.Trigger data-slot="popover-trigger" className={triggerVariants[variant]} {...props} />
 }
 
 function PopoverContent({
@@ -19,13 +30,14 @@ function PopoverContent({
   alignOffset = 0,
   side = "bottom",
   sideOffset = 4,
+  collisionAvoidance,
   ...props
 }: PopoverPrimitive.Popup.Props & {
   padding?: "default" | "none" | "comfortable"
   surface?: "default" | "panel"
 } & Pick<
     PopoverPrimitive.Positioner.Props,
-    "align" | "alignOffset" | "side" | "sideOffset"
+    "align" | "alignOffset" | "side" | "sideOffset" | "collisionAvoidance"
   >) {
   return (
     <PopoverPrimitive.Portal>
@@ -34,6 +46,7 @@ function PopoverContent({
         alignOffset={alignOffset}
         side={side}
         sideOffset={sideOffset}
+        collisionAvoidance={collisionAvoidance}
         className="isolate z-50"
       >
         <PopoverPrimitive.Popup

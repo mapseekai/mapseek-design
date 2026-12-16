@@ -196,6 +196,11 @@ export function supportsAdvancedStyling(
   return hasVisualModes || isColorRamp || hasTransition
 }
 
+export function isStyleList(spec?: StyleFieldSpec) {
+  return spec?.type === "variableAnchorOffsetCollection" ||
+    (spec?.type === "array" && spec.value === "enum" && !spec.length)
+}
+
 export function getExpressionDefaultValue(fieldSpec: StyleFieldSpec | undefined, fieldName?: string): unknown {
   if (fieldName === "line-dasharray") return [2, 2]
   if (fieldSpec?.type === "resolvedImage") return ""
@@ -205,7 +210,8 @@ export function getExpressionDefaultValue(fieldSpec: StyleFieldSpec | undefined,
   if (fieldSpec?.type === "padding") return [0, 0, 0, 0]
   if (fieldSpec?.type === "variableAnchorOffsetCollection") return ["center", [0, 0]]
   if (fieldSpec?.type === "array" && !fieldSpec?.length) {
-    return fieldSpec?.value === "number" ? [1] : [""]
+    if (fieldSpec.value === "enum") return fieldSpec.default ?? [Object.keys(fieldSpec.values ?? {})[0] ?? ""]
+    return fieldSpec.value === "number" ? [1] : [""]
   }
   const fallback = findDefaultFromSpec(fieldSpec ?? {})
   if (isExpression(fallback)) {

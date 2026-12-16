@@ -36,7 +36,7 @@ const AppLayout: React.FC<AppLayoutInternalProps> = ({
     document.body.dir = dir
   }, [dir])
   return (
-    <div className="mapseek-workbench font-sans text-body-md text-foreground">
+    <div lang={i18n.resolvedLanguage || i18n.language} className="mapseek-workbench font-sans text-body-md text-foreground">
       {toolbar}
       <div className="fixed inset-x-0 top-12 bottom-0 z-10 flex flex-col overflow-hidden bg-background sm:flex-row">
         <div className={panelsVisible ? "flex h-3/5 min-h-72 border-t border-border sm:contents" : "hidden"}>

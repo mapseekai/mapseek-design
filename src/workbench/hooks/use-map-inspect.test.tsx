@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, renderHook, screen } from "@testing-library/react"
+import { act, cleanup, fireEvent, renderHook, screen, waitFor } from "@testing-library/react"
 import type { IControl, Map as MapLibreMap, StyleSpecification } from "maplibre-gl"
 import { afterEach, expect, it, vi } from "vitest"
 import { useMapInspect } from "./use-map-inspect"
@@ -104,7 +104,9 @@ it("inspects inline vector tiles without replacing their style and restores laye
     onLayerSelect: select,
   }
   const view = renderHook((value) => useMapInspect(value), { initialProps: props })
+  expect(controls.size).toBe(0)
   view.rerender({ ...props, inspectModeEnabled: true })
+  await waitFor(() => expect(controls.size).toBe(1))
   expect(map.getStyle()).toEqual(style)
   expect(map.setStyle).not.toHaveBeenCalled()
   const point = { point: { x: 10, y: 10 }, lngLat: { lng: 116.4, lat: 39.9 } }

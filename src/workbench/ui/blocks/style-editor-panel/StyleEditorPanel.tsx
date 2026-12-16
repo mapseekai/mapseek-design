@@ -74,6 +74,7 @@ export function StyleEditorPanelSection({
 
 export function StyleEditorPanelCard({
   title,
+  icon,
   subtitle,
   meta,
   action,
@@ -81,57 +82,85 @@ export function StyleEditorPanelCard({
   className,
   open,
   onOpenChange,
+  onOpenDialog,
 }: StyleEditorPanelCardProps) {
   const collapsible = onOpenChange !== undefined
   const expanded = !collapsible || open !== false
   const heading = (
     <>
-      <p className="m-0 truncate text-body-md leading-tight font-semibold">{title}</p>
-      {subtitle ? (
-        <p className="m-0 mt-0.5 truncate font-mono text-body-sm leading-tight text-muted-foreground">
-          {subtitle}
-        </p>
-      ) : null}
+      {icon && (
+        <span aria-hidden="true" className="flex size-9 shrink-0 items-center justify-center rounded-none bg-primary/8 text-primary">
+          {icon}
+        </span>
+      )}
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="truncate text-body-md font-semibold" title={typeof title === "string" ? title : undefined}>
+          {title}
+        </span>
+        {subtitle && (
+          <span className="truncate text-body-sm text-muted-foreground" title={typeof subtitle === "string" ? subtitle : undefined}>
+            {subtitle}
+          </span>
+        )}
+      </span>
     </>
   )
   return (
-    <section className={cn("overflow-hidden rounded-md border border-border bg-card", className)}>
-      <header
-        className={cn(
-          "flex items-center justify-between gap-2 bg-muted/45 px-3 py-2",
-          children && expanded && "border-b border-border",
-        )}
-      >
-        {collapsible ? (
+    <section className={cn(
+      "overflow-hidden rounded-none border border-border bg-card transition-colors",
+      (collapsible || onOpenDialog) && "hover:border-primary/40 focus-within:border-primary/50",
+      collapsible && expanded && "border-primary/40",
+      className,
+    )}>
+      <header className={cn(
+        "flex items-center gap-2",
+        onOpenDialog ? "pe-2" : "px-3",
+        children && expanded && "border-b border-border bg-muted/30",
+      )}>
+        {collapsible || onOpenDialog ? (
           <button
             type="button"
-            aria-expanded={expanded}
-            onClick={() => onOpenChange(!expanded)}
-            className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 text-left outline-none focus-visible:ring-1 focus-visible:ring-ring"
+            aria-haspopup={onOpenDialog ? "dialog" : undefined}
+            aria-expanded={collapsible ? expanded : undefined}
+            onClick={onOpenDialog ?? (() => onOpenChange?.(!expanded))}
+            className={cn(
+              "flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 py-2.5 text-start outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring",
+              onOpenDialog && "ps-3",
+            )}
           >
-            <IconChevronRight
-              size={14}
-              stroke={1.75}
-              className={cn(
-                "shrink-0 text-muted-foreground transition-transform",
-                expanded && "rotate-90",
-              )}
-            />
-            <span className="min-w-0 flex-1">{heading}</span>
+            {heading}
+            {meta && <span className="shrink-0">{meta}</span>}
+            {collapsible && (
+              <IconChevronRight
+                size={15}
+                stroke={1.75}
+                className={cn("shrink-0 text-muted-foreground transition-transform", expanded && "rotate-90")}
+              />
+            )}
           </button>
         ) : (
-          <div className="min-w-0 flex-1">{heading}</div>
+          <div className="flex min-w-0 flex-1 items-center gap-2.5 py-2">
+            {heading}
+            {meta}
+          </div>
         )}
-        {meta ? <div className="shrink-0">{meta}</div> : null}
-        {action ? <div className="shrink-0">{action}</div> : null}
+        {action && <div className="shrink-0">{action}</div>}
       </header>
       {children && expanded ? <div className="p-3">{children}</div> : null}
     </section>
   )
 }
 
-export function StyleEditorPanelEmpty({ children, className }: StyleEditorPanelEmptyProps) {
+export function StyleEditorPanelEmpty({ icon, hint, children, className }: StyleEditorPanelEmptyProps) {
   return (
-    <p className={cn("m-0 text-body-md text-muted-foreground italic", className)}>{children}</p>
+    <output  className={cn("flex flex-col items-center gap-1.5 px-4 text-center", icon ? "pt-20" : "py-6", className)}>
+      {icon && (
+        <span aria-hidden="true" className="mb-3 flex size-14 items-center justify-center rounded-none border border-primary/10 bg-primary/5 text-primary">
+          {icon}
+        </span>
+      )}
+      <p className="m-0 text-body-md font-semibold text-foreground">{children}</p>
+      {hint && <p className="m-0 max-w-60 text-body-sm leading-relaxed text-muted-foreground">{hint}</p>}
+    </output>
   )
 }

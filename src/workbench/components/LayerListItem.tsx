@@ -1,7 +1,7 @@
 import { isLayerHidden } from "../lib/layer-visibility"
 import React from "react"
 import { cn } from "../lib/utils"
-import { IconCopy, IconDots, IconEye, IconEyeOff, IconTrash } from "@tabler/icons-react"
+import { IconFolder, IconFolderMinus, IconCopy, IconDots, IconEye, IconEyeOff, IconTrash } from "@tabler/icons-react"
 import { useSortable } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
 import { Button } from "../ui/components/button"
@@ -20,6 +20,7 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
+  DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger,
 } from "../ui/components/dropdown-menu"
 
 import IconLayer from "./IconLayer"
@@ -88,20 +89,11 @@ const DraggableLabel: React.FC<DraggableLabelProps> = (props) => {
     ...safeDragAttributes
   } = dragAttributes ?? {}
 
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    if (e.key === "Enter" || e.key === " ") {
-      e.preventDefault()
-      props.onSelect()
-    }
-  }
-
   return (
-    <div
-      role="button"
-      tabIndex={0}
+    <button
+      type="button"
       aria-pressed={props.isSelected}
       onClick={props.onSelect}
-      onKeyDown={handleKeyDown}
       className="flex min-w-0 flex-1 cursor-grab items-center gap-2 py-0.5 pl-2 text-body-md active:cursor-grabbing focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
       {...safeDragAttributes}
       {...dragListeners}
@@ -117,11 +109,15 @@ const DraggableLabel: React.FC<DraggableLabelProps> = (props) => {
       ) : (
         <span className="min-w-0 flex-1 truncate text-left font-sans">{props.layerId}</span>
       )}
-    </div>
+    </button>
   )
 }
 
 type LayerListItemProps = {
+  folders?: string[]
+  folder?: string
+  indent?: boolean
+  onFile?: (index: number, name?: string) => void
   id?: string
   layerIndex: number
   layerId: string
@@ -183,8 +179,9 @@ const LayerListItem = React.memo(
       className={cn(
         "sortable-item group relative mx-1.5 flex shrink-0 items-center rounded-md border border-transparent bg-card pr-1 text-foreground transition-colors duration-150 select-none hover:border-border hover:bg-accent/50 hover:text-foreground",
         props.layerName ? "h-10" : "h-8",
+        props.indent && "ml-6",
         isDragging && "opacity-50",
-        hidden && "text-muted-foreground [&_[role=button]]:opacity-55",
+        hidden && "text-muted-foreground [&_button[aria-pressed]]:opacity-55",
         isSelected &&
           "border-primary/20 bg-selection-bg font-medium text-primary hover:bg-selection-bg hover:text-primary",
         hasError && "text-destructive",
@@ -227,6 +224,23 @@ const LayerListItem = React.memo(
                       <IconCopy size={ICON_SIZE} stroke={1.75} />
                       复制图层
                     </DropdownMenuItem>
+                    {props.folders?.some(name => name !== props.folder) && (
+                      <DropdownMenuSub>
+                        <DropdownMenuSubTrigger><IconFolder />移入分组</DropdownMenuSubTrigger>
+                        <DropdownMenuSubContent className="max-h-72 overflow-y-auto">
+                          {props.folders.filter(name => name !== props.folder).map(name => (
+                            <DropdownMenuItem key={name} onClick={() => props.onFile?.(props.layerIndex, name)}>
+                              <span className="max-w-48 truncate">{name}</span>
+                            </DropdownMenuItem>
+                          ))}
+                        </DropdownMenuSubContent>
+                      </DropdownMenuSub>
+                    )}
+                    {props.folder && (
+                      <DropdownMenuItem onClick={() => props.onFile?.(props.layerIndex)}>
+                        <IconFolderMinus />移出分组
+                      </DropdownMenuItem>
+                    )}
                     <DropdownMenuSeparator />
                     <DropdownMenuItem
                       variant="destructive"

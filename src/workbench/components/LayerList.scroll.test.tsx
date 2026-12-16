@@ -44,7 +44,7 @@ describe("LayerList selected item scroll and IntersectionObserver cleanup", () =
 
   afterEach(cleanup)
 
-  it("finds layers by paint color and preserves original selection indices", () => {
+  it("shows layers without a color filter", () => {
     const onLayerSelect = vi.fn()
     const view = render(
       <LayerList
@@ -54,7 +54,6 @@ describe("LayerList selected item scroll and IntersectionObserver cleanup", () =
           { id: "shore", type: "line", source: "test", paint: { "line-color": "#0a7fb2" } },
           { id: "outline", type: "line", source: "test", paint: { "line-color": "#0a7fb2cc" } },
         ]}
-        styleColors={["#ffffff", "#0A7FB2"]}
         selectedLayerIndex={0}
         onLayersChange={vi.fn()}
         onLayerSelect={onLayerSelect}
@@ -65,15 +64,17 @@ describe("LayerList selected item scroll and IntersectionObserver cleanup", () =
         errors={[]}
       />,
     )
-    const swatch = view.getAllByRole("button", { name: /Layers using/ })[1]
-    fireEvent.click(swatch)
-    expect(view.queryByText("base")).toBeNull()
-    expect(view.queryByText("outline")).toBeNull()
-    expect(view.getByText("water")).toBeTruthy()
+    expect(view.queryByRole("group", { name: "Filter layers by color" })).toBeNull()
+    expect(view.queryByRole("button", { name: /Layers using/ })).toBeNull()
+    const order = () => Array.from(view.container.querySelectorAll("li[data-wd-key^='layer-list-item:']"),
+      item => item.getAttribute("data-wd-key")?.split(":")[1])
+    expect(order()).toEqual(["outline", "shore", "water", "base"])
+    fireEvent.click(view.getByText("outline"))
+    expect(onLayerSelect).toHaveBeenLastCalledWith(3)
+    fireEvent.change(view.getByRole("textbox", { name: "Search layers" }), { target: { value: "line" } })
+    expect(order()).toEqual(["outline", "shore"])
     fireEvent.click(view.getByText("shore"))
-    expect(onLayerSelect).toHaveBeenCalledWith(2)
-    fireEvent.click(swatch)
-    expect(view.getByText("base")).toBeTruthy()
+    expect(onLayerSelect).toHaveBeenLastCalledWith(2)
   })
 
   it("matches source names and translated source layers without changing layer indices", () => {

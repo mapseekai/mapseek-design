@@ -8,7 +8,7 @@ import { useTranslation } from "react-i18next"
 import SpecObjectEditor from "./SpecObjectEditor"
 import FieldFunction from "./FieldFunction"
 import Block from "./Block"
-import InputJson from "./InputJson"
+import JsonFieldButton from "./JsonFieldButton"
 import { Button } from "../ui/components/button"
 import FieldArray from "./FieldArray"
 import FieldNumber from "./FieldNumber"
@@ -246,7 +246,7 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
               children: (
                 <div className="flex flex-col gap-2 px-3 py-2">
                   <Block
-                    label={t("Font definitions (JSON)")}
+                    label={t("Font definitions")}
                     fieldSpec={latest.$root["font-faces"]}
                     wideMode
                     action={
@@ -260,7 +260,7 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
                       </Button>
                     }
                   >
-                    <InputJson
+                    <JsonFieldButton visual="fonts" label={t("Custom fonts")}
                       lintType="json"
                       spec={latest.$root["font-faces"]}
                       propertyKey="font-faces"

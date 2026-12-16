@@ -1,4 +1,5 @@
 import React from "react"
+import { IconDatabase } from "@tabler/icons-react"
 import type { GeoJSONFeatureWithSourceLayer } from "@maplibre/maplibre-gl-inspect"
 
 export type InspectFeature = GeoJSONFeatureWithSourceLayer & {
@@ -15,9 +16,9 @@ function displayValue(value: unknown) {
 
 function renderKeyValueTableRow(key: string, value: string | undefined) {
   return (
-    <tr key={key}>
-      <td>{key}</td>
-      <td>{value}</td>
+    <tr key={key} className="border-b border-border/60 last:border-b-0">
+      <td className="px-3 py-1.5 align-top text-muted-foreground">{key}</td>
+      <td className="py-1.5 pe-3 ps-1 align-top font-mono tabular-nums">{value ?? "—"}</td>
     </tr>
   )
 }
@@ -26,9 +27,12 @@ function renderFeature({ feature, count }: FeatureGroup, idx: number) {
   return (
     <React.Fragment key={idx}>
       <tr>
-        <td colSpan={2}>
-          {feature.layer["source"]}: {feature.layer["source-layer"]}
-          {count > 1 && <span> × {count}</span>}
+        <td colSpan={2} className="border-b border-border bg-muted/50 py-2 ps-3 pe-9">
+          <div className="flex items-center gap-1.5 font-semibold">
+            <IconDatabase size={15} stroke={1.75} className="shrink-0 text-primary" aria-hidden="true" />
+            <span>{[feature.layer.source, feature.layer["source-layer"]].filter(Boolean).join(" / ")}</span>
+            {count > 1 && <span className="shrink-0 bg-selection-bg px-1.5 text-primary">× {count}</span>}
+          </div>
         </td>
       </tr>
       {renderKeyValueTableRow("$type", feature.geometry.type)}
@@ -80,8 +84,9 @@ class FeaturePropertyPopup extends React.Component<FeaturePropertyPopupProps> {
   render() {
     const features = groupFeatures(this.props.features)
     return (
-      <div className="max-h-40vh overflow-auto" dir="ltr" data-wd-key="feature-property-popup">
-        <table>
+      <div className="max-h-40vh w-56 max-w-full overflow-auto font-sans text-body-md leading-5 text-popover-foreground" dir="ltr" data-wd-key="feature-property-popup">
+        <table className="w-full table-fixed border-collapse wrap-anywhere">
+          <colgroup><col className="w-2/5" /><col /></colgroup>
           <tbody>{features.map(renderFeature)}</tbody>
         </table>
       </div>

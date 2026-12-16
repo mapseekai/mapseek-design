@@ -89,19 +89,23 @@ function ZoomTrackPreview({
   }
 
   return (
-    <div className="flex flex-col gap-1">
+    <div
+      className="flex flex-col gap-1"
+      style={{ "--current-zoom": pct(currentZoom) } as React.CSSProperties}
+    >
       <div className="relative">
         {track}
         <span
-          title={`Z${currentZoom.toFixed(1)}`}
-          className="left-(--stop-left) pointer-events-none absolute inset-y-0 w-0.5 bg-foreground/60"
-          style={{ "--stop-left": pct(currentZoom) } as React.CSSProperties}
-        />
+          aria-hidden="true"
+          className="zoom-marker inset-y-0"
+        >
+          <span className="zoom-marker-tip" />
+        </span>
         {points.map((stop, idx) => (
           <button
             key={idx}
             type="button"
-            title={`Z${stop.zoom}`}
+            aria-label={`Z${stop.zoom}`} title={`Z${stop.zoom}`}
             onClick={() => onSelectStop(idx)}
             className={cn(
               "left-(--stop-left) bg-(--stop-bg) absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 cursor-pointer border-2 border-white shadow-sm transition-transform hover:scale-125",
@@ -119,9 +123,11 @@ function ZoomTrackPreview({
           />
         ))}
       </div>
-      <div className="flex justify-between font-mono text-body-xs tabular-nums text-muted-foreground">
+      <div className="relative flex justify-between font-mono text-body-xs tabular-nums text-muted-foreground">
         <span>Z0</span>
-        <span>Z{currentZoom.toFixed(1)}</span>
+        <span className="zoom-marker-label absolute -translate-x-1/2 px-1 font-semibold">
+          Z{currentZoom.toFixed(1)}
+        </span>
         <span>Z{MAX_ZOOM}</span>
       </div>
     </div>

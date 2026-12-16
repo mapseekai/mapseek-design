@@ -5,11 +5,19 @@ import { Label } from "../ui/components/label"
 import { Popover, PopoverTrigger, PopoverContent } from "../ui/components/popover"
 import { lazyPanel } from "./lazy-panel"
 
-const Doc = lazyPanel(
+export const Doc = lazyPanel(
   () => import("./Doc"),
   "Loading documentation…",
   "Could not open documentation.",
+  function DocPreview({ fieldSpec }) {
+    const { t } = useTranslation()
+    return <div className="text-body-sm leading-snug text-muted-foreground">
+      {t(fieldSpec.doc || fieldSpec.docUrlLinkText || "Loading documentation…")}
+    </div>
+  },
 )
+
+export const preloadDocumentation = Doc.preload
 
 type FieldDocLabelProps = {
   label: ReactNode
@@ -68,6 +76,8 @@ const FieldDocLabel: React.FC<FieldDocLabelProps> = ({ label, fieldSpec }) => {
             type="button"
             aria-label={docAriaLabel}
             data-wd-key={docWdKey}
+            onPointerEnter={preloadDocumentation}
+            onFocus={preloadDocumentation}
             onClick={() => setOpen(true)}
             className="inline-flex size-4 shrink-0 items-center justify-center text-muted-foreground/55 hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none"
           >

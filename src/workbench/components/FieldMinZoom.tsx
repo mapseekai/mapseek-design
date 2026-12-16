@@ -1,5 +1,5 @@
 import React from "react"
-import { layer } from "@maplibre/maplibre-gl-style-spec/dist/latest.json"
+import latest from "../../style-spec"
 import Block from "./Block"
 import { NumberRangeInput } from "../ui/blocks/number-range-input/index"
 import { useTranslation } from "react-i18next"
@@ -15,7 +15,7 @@ const FieldMinZoom: React.FC<FieldMinZoomProps> = ({ value, onChange, error }) =
   return (
     <Block
       label={t("Min Zoom")}
-      fieldSpec={layer.minzoom}
+      fieldSpec={latest.layer.minzoom}
       error={error}
       inline={false}
       data-wd-key="min-zoom"
@@ -23,9 +23,9 @@ const FieldMinZoom: React.FC<FieldMinZoomProps> = ({ value, onChange, error }) =
       <NumberRangeInput
         value={value}
         onChange={onChange}
-        min={layer.minzoom.minimum}
-        max={layer.minzoom.maximum}
-        defaultValue={layer.minzoom.minimum}
+        min={latest.layer.minzoom.minimum}
+        max={latest.layer.minzoom.maximum}
+        defaultValue={latest.layer.minzoom.minimum}
         data-wd-key="min-zoom.input"
         aria-label={t("Min Zoom")}
       />

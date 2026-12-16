@@ -102,6 +102,10 @@ export function MapSearchControl({ map, placeholder, className }: MapSearchContr
   const [searched, setSearched] = React.useState(false)
   const [inputText, setInputText] = React.useState("")
   const [expanded, setExpanded] = React.useState(false)
+  const searchInput = React.useRef<HTMLInputElement>(null)
+  React.useLayoutEffect(() => {
+    if (expanded) searchInput.current?.focus()
+  }, [expanded])
   const [results, setResults] = React.useState<NominatimFeature[]>([])
   const [loading, setLoading] = React.useState(false)
   const [error, setError] = React.useState(false)
@@ -241,7 +245,7 @@ export function MapSearchControl({ map, placeholder, className }: MapSearchContr
               if (results.length > 0 || error || (searched && !loading)) setOpen(true)
             }}
             placeholder={placeholder}
-            autoFocus
+            ref={searchInput}
             onKeyDown={(event) => {
               if (event.key === "Escape") {
                 clearSearch()
@@ -279,7 +283,7 @@ export function MapSearchControl({ map, placeholder, className }: MapSearchContr
           ) : (
             <ul className="max-h-64 overflow-auto py-1">
               {results.length === 0 && (
-                <li role="status" className="p-3">
+                <li aria-live="polite" className="p-3">
                   {t("No results found.")}
                 </li>
               )}

@@ -5,7 +5,7 @@ import { validateStyleMin } from "@maplibre/maplibre-gl-style-spec"
 import latest from "../../style-spec"
 import FieldFunction from "./FieldFunction"
 import FieldSpec from "./FieldSpec"
-import InputJson from "./InputJson"
+import JsonFieldButton from "./JsonFieldButton"
 import Block from "./Block"
 import { Button } from "../ui/components/button"
 
@@ -119,7 +119,7 @@ export default function SpecObjectEditor({
                 />
               ) : complex ? (
                 <Block
-                  label={`${label} · ${t("JSON editor")}`}
+                  label={label}
                   fieldSpec={fieldSpec}
                   wideMode
                 >
@@ -148,7 +148,7 @@ export default function SpecObjectEditor({
                       {t("Configure {{name}}", { name: label })}
                     </Button>
                   ) : (
-                    <InputJson
+                    <JsonFieldButton label={label}
                       lintType="json"
                       spec={fieldSpec}
                       propertyKey={key}

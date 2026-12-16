@@ -153,6 +153,13 @@
 
 /* Mapseek UI registry/theme: semantic colors and typography. */
 :root {
+  --json-string: #0063a6;
+  --json-number: #994e00;
+  --zoom-marker-color: var(--color-orange-600);
+  --zoom-marker-text: var(--color-orange-700);
+  --zoom-marker-width: 2px;
+  --zoom-marker-tip-width: 5px;
+  --zoom-marker-tip-height: 6px;
   --headline-md-font-size: 16px;
   --headline-md-line-height: 1.25;
   --headline-md-font-weight: 600;
@@ -260,6 +267,9 @@
 
 /* ─── Semantic tokens — dark mode ───────────────────────────────────── */
 .dark {
+  --json-string: #80cdff;
+  --json-number: #ffbf70;
+  --zoom-marker-text: var(--color-orange-300);
   --background: oklch(0.1500 0.0100 149);
   --foreground: oklch(0.9500 0.0050 149);
   --card: oklch(0.2000 0.0100 149);
@@ -349,6 +359,47 @@
   .tnum {
     font-variant-numeric: tabular-nums;
   }
+}
+
+@utility icon-list-item {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 54px;
+}
+@utility grid-cols-anchor-fields {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) 1.75rem;
+}
+@utility grid-cols-font-files {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) 1.75rem;
+}
+@utility h-json-field {
+  height: min(50vh, 24rem);
+}
+
+@utility zoom-marker {
+  position: absolute;
+  pointer-events: none;
+  left: var(--current-zoom);
+  transform: translateX(-50%);
+  border-left: var(--zoom-marker-width) dashed var(--zoom-marker-color);
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 90%);
+}
+@utility zoom-marker-stroke {
+  stroke: var(--zoom-marker-color);
+  stroke-width: var(--zoom-marker-width);
+  stroke-dasharray: calc(2 * var(--zoom-marker-width)) var(--zoom-marker-width);
+}
+@utility zoom-marker-tip {
+  position: absolute;
+  top: -4px;
+  left: calc(var(--zoom-marker-width) / -2);
+  translate: -50%;
+  border-inline: var(--zoom-marker-tip-width) solid transparent;
+  border-top: var(--zoom-marker-tip-height) solid var(--zoom-marker-color);
+}
+@utility zoom-marker-label {
+  left: clamp(3rem, var(--current-zoom), 100% - 3rem);
+  background: color-mix(in oklab, var(--zoom-marker-color) 10%, transparent);
+  color: var(--zoom-marker-text);
 }
 
 @utility transition-width {

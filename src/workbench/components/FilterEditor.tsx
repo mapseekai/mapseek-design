@@ -1,14 +1,13 @@
 import type * as ReactTypes from "react"
 import React from "react"
-import { IconMathFunction, IconPlaylistAdd } from "@tabler/icons-react"
+import { IconMathFunction, IconPlus, IconChecks, IconCheck, IconBan } from "@tabler/icons-react"
 import isEqual from "lodash.isequal"
 import { type ExpressionSpecification, type LegacyFilterSpecification } from "maplibre-gl"
 import { migrate, convertFilter } from "@maplibre/maplibre-gl-style-spec"
 import latest from "../../style-spec"
 
 import { combiningFilterOps } from "../lib/filterops"
-import InputSelect from "./InputSelect"
-import Block from "./Block"
+import FieldDocLabel from "./FieldDocLabel"
 import SingleFilterEditor from "./SingleFilterEditor"
 import FilterEditorBlock from "./FilterEditorBlock"
 import { Button } from "../ui/components/button"
@@ -106,6 +105,7 @@ function hasNestedCombiningFilter(filter: LegacyFilterSpecification | Expression
 
 type FilterEditorInternalProps = {
   filter?: LegacyFilterSpecification | ExpressionSpecification | unknown[]
+  rowsOnly?: boolean
   errors?: MappedLayerErrors
   onChange(value: LegacyFilterSpecification | ExpressionSpecification): void
 } & WithTranslation
@@ -120,28 +120,11 @@ class FilterEditorInternal extends React.Component<FilterEditorInternalProps, Fi
     filter: ["all"],
   }
 
-  private combiningOptionsCache?: [string, string][]
-  private combiningOptionsT?: FilterEditorInternalProps["t"]
-
   constructor(props: FilterEditorInternalProps) {
     super(props)
     this.state = {
-      displaySimpleFilter: checkIfSimpleFilter(combiningFilter(props)),
+      displaySimpleFilter: props.rowsOnly || checkIfSimpleFilter(combiningFilter(props)),
     }
-  }
-
-  private getCombiningOptions(t: FilterEditorInternalProps["t"]) {
-    if (this.combiningOptionsT !== t || !this.combiningOptionsCache) {
-      const options: [string, string][] = [
-        ["all", t("every filter matches")],
-        ["none", t("no filter matches")],
-        ["any", t("any filter matches")],
-      ]
-      this.combiningOptionsT = t
-      this.combiningOptionsCache = options
-      return options
-    }
-    return this.combiningOptionsCache
   }
 
   // Convert filter to combining filter
@@ -183,7 +166,7 @@ class FilterEditorInternal extends React.Component<FilterEditorInternalProps, Fi
     props: Readonly<FilterEditorInternalProps>,
     state: FilterEditorState,
   ) {
-    const displaySimpleFilter = checkIfSimpleFilter(combiningFilter(props))
+    const displaySimpleFilter = props.rowsOnly || checkIfSimpleFilter(combiningFilter(props))
 
     // Upgrade but never downgrade
     if (!displaySimpleFilter && state.displaySimpleFilter === true) {
@@ -212,7 +195,11 @@ class FilterEditorInternal extends React.Component<FilterEditorInternalProps, Fi
         t("Combine multiple filters together by using a compound filter."),
     }
     const defaultFilter = ["all"] as LegacyFilterSpecification | ExpressionSpecification
-    const combiningOptions = this.getCombiningOptions(t)
+    const combiningOptions = [
+      ["all", t("Match all"), IconChecks],
+      ["any", t("Match any"), IconCheck],
+      ["none", t("Match none"), IconBan],
+    ] as const
 
     const isNestedCombiningFilter =
       displaySimpleFilter && hasNestedCombiningFilter(combiningFilter(this.props))
@@ -234,20 +221,6 @@ class FilterEditorInternal extends React.Component<FilterEditorInternalProps, Fi
       const filter = combiningFilter(this.props)
       const combiningOp = filter[0]
       const filters = filter.slice(1) as (LegacyFilterSpecification | ExpressionSpecification)[]
-
-      const actions = (
-        <div>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-xs"
-            onClick={this.makeExpression}
-            title={t("Convert to expression")}
-          >
-            <IconMathFunction stroke={1.75} />
-          </Button>
-        </div>
-      )
 
       const editorBlocks = filters.map((f, idx) => {
         const error = errors?.[`filter[${idx + 1}]`]
@@ -271,38 +244,43 @@ class FilterEditorInternal extends React.Component<FilterEditorInternalProps, Fi
 
       return (
         <>
-          <Block key="top" fieldSpec={fieldSpec} label={t("Filter")} action={actions}>
-            <InputSelect
-              value={combiningOp}
-              onChange={(value: string) => this.onFilterPartChanged(0, value)}
-              options={combiningOptions}
-            />
-          </Block>
+          <fieldset className="grid grid-cols-3 border-b border-border"  aria-label={t("Filter")}>
+            {combiningOptions.map(([op, label, Icon]) => (
+              <button
+                key={op}
+                type="button"
+                aria-pressed={combiningOp === op}
+                onClick={() => this.onFilterPartChanged(0, op)}
+                className="flex h-9 cursor-pointer items-center justify-center gap-1 border-b-2 border-transparent text-body-sm text-muted-foreground hover:bg-selection-bg aria-pressed:border-primary aria-pressed:text-primary"
+              >
+                <Icon size={14} stroke={1.75} />
+                {label}
+              </button>
+            ))}
+          </fieldset>
+          {!this.props.rowsOnly && <div className="mt-3 flex items-center justify-between">
+            <FieldDocLabel fieldSpec={fieldSpec} label={t("Filter")} />
+            <Button type="button" variant="ghost" size="icon-xs" onClick={this.makeExpression} title={t("Convert to expression")}>
+              <IconMathFunction stroke={1.75} />
+            </Button>
+          </div>}
           {editorBlocks}
-          {editorBlocks.length === 0 && (
-            // Without this hint the Data tab looks empty after the
-            // "Filter" / "Add filter" header — users couldn't tell whether
-            // the layer matches everything or whether the panel had failed
-            // to load.
-            <p
-              key="empty-hint"
-              className="mt-2 px-1 text-body-sm leading-relaxed text-muted-foreground"
-            >
-              {t(
-                "No filters yet — every feature in the source layer is included. Click 'Add filter' to restrict the layer.",
-              )}
+          {!editorBlocks.length && (
+            <p className="py-3 text-center text-body-sm text-muted-foreground">
+              {combiningOp === "any" ? t("No features") : t("All features")}
             </p>
           )}
           <StyleFilterEditorActions key="buttons">
             <Button
               type="button"
               data-wd-key="layer-filter-button"
+              className="w-full"
               onClick={this.addFilterItem}
-              variant="outline"
+              variant="dashed"
               size="sm"
             >
-              <IconPlaylistAdd data-icon="inline-start" stroke={1.75} />
-              {t("Add filter")}
+              <IconPlus data-icon="inline-start" stroke={1.75} />
+              {t("Add condition")}
             </Button>
           </StyleFilterEditorActions>
         </>

@@ -1,8 +1,10 @@
+import { IconTypography } from "@tabler/icons-react"
 import { isExpression } from "@maplibre/maplibre-gl-style-spec"
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
 import { useEditorUiStore } from "../lib/store/editor-ui-store"
 import {
+  StyleEditorPanelCard,
   StyleEditorPanelContent,
   StyleEditorPanelEmpty,
   StyleEditorPanelHeader,
@@ -10,7 +12,7 @@ import {
   StyleEditorPanelSection,
 } from "../ui/blocks/style-editor-panel/index"
 import { Input } from "../ui/components/input"
-import FieldUrl from "./FieldUrl"
+import ResourceDialog from "./ResourceDialog"
 import type { SourcesPanelProps } from "./SourcesPanel"
 
 function collectLayerFonts(layers: SourcesPanelProps["mapStyle"]["layers"]) {
@@ -30,15 +32,17 @@ function collectLayerFonts(layers: SourcesPanelProps["mapStyle"]["layers"]) {
 
 export default function FontsPanel({ mapStyle, onStyleChanged }: SourcesPanelProps) {
   const { t } = useTranslation()
+  const saveGlyphs = (glyphs?: string) => onStyleChanged({ ...mapStyle, glyphs })
   const [search, setSearch] = useState("")
   const fontNames = useEditorUiStore((state) => state.fontNames)
   const glyphNames = useEditorUiStore((state) => state.spec.$root.glyphs?.values)
-  const fonts = Object.entries(fontNames)
-  if (!fonts.length && Array.isArray(glyphNames)) {
+  const catalog = new Map(Object.entries(fontNames))
+  if (Array.isArray(glyphNames)) {
     for (const name of glyphNames) {
-      if (typeof name === "string") fonts.push([name, name])
+      if (typeof name === "string" && !catalog.has(name)) catalog.set(name, name)
     }
   }
+  const fonts = [...catalog]
   const hasCatalog = fonts.length > 0
   if (!hasCatalog) {
     for (const name of collectLayerFonts(mapStyle.layers)) fonts.push([name, name])
@@ -51,26 +55,33 @@ export default function FontsPanel({ mapStyle, onStyleChanged }: SourcesPanelPro
 
   return (
     <StyleEditorPanelRoot>
-      <StyleEditorPanelHeader title={t("Fonts")} />
+      <StyleEditorPanelHeader
+        title={t("Fonts")}
+        actions={<ResourceDialog kind="font" currentGlyphs={mapStyle.glyphs} onSave={saveGlyphs} />}
+      />
       <StyleEditorPanelContent>
-        <StyleEditorPanelSection className="gap-1">
-          <FieldUrl
-            wideMode
-            label={t("Glyphs URL")}
-            value={mapStyle.glyphs ?? ""}
-            onChange={(glyphs) => onStyleChanged({ ...mapStyle, glyphs })}
+        {mapStyle.glyphs && (
+          <ResourceDialog
+            kind="font"
+            initial={{ id: "glyphs", url: mapStyle.glyphs }}
+            onSave={saveGlyphs}
+            onRemove={() => saveGlyphs()}
           />
-          <p className="text-body-sm text-muted-foreground">
-            {t("Use a glyph URL template with {fontstack} and {range}.")}
-          </p>
-        </StyleEditorPanelSection>
-        <StyleEditorPanelSection title={t(showingLayerFonts ? "Fonts used by layers" : "Available fonts")}>
-          {showingLayerFonts && (
-            <p className="text-body-sm text-muted-foreground">
-              {t("These names come from the style. Font availability is unknown.")}
-            </p>
-          )}
-          {fonts.length > 0 && (
+        )}
+        {!fonts.length && !mapStyle.glyphs ? (
+          <StyleEditorPanelEmpty
+            icon={<IconTypography size={28} stroke={1.5} />}
+            hint={t("Connect a font service to browse fonts for map labels.")}
+          >
+            {t("No fonts available.")}
+          </StyleEditorPanelEmpty>
+        ) : fonts.length > 0 ? (
+          <StyleEditorPanelSection title={t(showingLayerFonts ? "Fonts used by layers" : "Available fonts")}>
+            {showingLayerFonts && (
+              <p className="text-body-sm text-muted-foreground">
+                {t("These names come from the style. Font availability is unknown.")}
+              </p>
+            )}
             <Input
               type="search"
               aria-label={t("Search fonts")}
@@ -78,26 +89,25 @@ export default function FontsPanel({ mapStyle, onStyleChanged }: SourcesPanelPro
               value={search}
               onChange={(event) => setSearch(event.target.value)}
             />
-          )}
-          {matchingFonts.length > 0 ? (
-            <ul className="m-0 list-none divide-y divide-border border-y border-border p-0">
-              {matchingFonts.map(([id, name]) => (
-                <li key={id} className="px-2 py-1.5">
-                  <span className="block text-body-sm font-medium wrap-anywhere">{name}</span>
-                  {name !== id && (
-                    <span className="block text-body-sm text-muted-foreground wrap-anywhere">
-                      {id}
-                    </span>
-                  )}
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <StyleEditorPanelEmpty>
-              {t(fonts.length ? "No matching fonts." : "No fonts available.")}
-            </StyleEditorPanelEmpty>
-          )}
-        </StyleEditorPanelSection>
+            {matchingFonts.length > 0 ? (
+              <ul className="m-0 flex list-none flex-col gap-2 p-0">
+                {matchingFonts.map(([id, name]) => (
+                  <li key={id}>
+                    <StyleEditorPanelCard
+                      title={name}
+                      subtitle={name !== id ? id : undefined}
+                      icon={<IconTypography size={19} stroke={1.7} />}
+                    />
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <StyleEditorPanelEmpty>
+                {t("No matching fonts.")}
+              </StyleEditorPanelEmpty>
+            )}
+          </StyleEditorPanelSection>
+        ) : null}
       </StyleEditorPanelContent>
     </StyleEditorPanelRoot>
   )

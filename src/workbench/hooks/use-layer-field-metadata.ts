@@ -32,11 +32,11 @@ function inferType(samples: Array<string | number | boolean>): LayerFieldInferre
  * derived from source schema, inspected vector tile attributes, and GeoJSON features.
  */
 export function extractLayerFieldMetadata(
-  layer: LayerSpecification,
+  layer: LayerSpecification | undefined,
   source?: { type?: string; data?: unknown; fields?: Record<string, string[]> } | null,
   vectorLayerProps?: VectorLayerProperties,
 ): LayerFieldMetadata[] {
-  const sourceLayer = "source-layer" in layer ? layer["source-layer"] : undefined
+  const sourceLayer = layer && "source-layer" in layer ? layer["source-layer"] : undefined
   const sampleMap = new Map<string, Set<string | number | boolean>>()
 
   const addField = (name: string) => {

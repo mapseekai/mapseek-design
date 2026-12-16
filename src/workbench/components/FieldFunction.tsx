@@ -1,5 +1,7 @@
+import { IconChevronRight } from "@tabler/icons-react"
+import capitalize from "lodash.capitalize"
 import React, { useMemo, useState } from "react"
-import { Color, isExpression } from "@maplibre/maplibre-gl-style-spec"
+import { isExpression } from "@maplibre/maplibre-gl-style-spec"
 import { useTranslation } from "react-i18next"
 import { type LayerFieldMetadata } from "../hooks/use-layer-field-metadata"
 import { type MappedLayerErrors } from "../lib/definitions"
@@ -9,6 +11,7 @@ import { cn } from "../ui/lib/utils"
 import labelFromFieldName from "../lib/label-from-field-name"
 import {
   isLegacyStyleFunction,
+  isStyleList,
   parsePropertyStyle,
   supportsAdvancedStyling,
 } from "../../style-property-mode"
@@ -84,9 +87,7 @@ export type FieldFunctionProps = {
   fieldSpec?: StyleFieldSpec
   errors?: MappedLayerErrors
   value?: unknown
-  palette?: string[]
   isCommon?: boolean
-  showPalette?: boolean
   layerFields?: LayerFieldMetadata[]
   transitionValue?: { duration?: number; delay?: number }
   transitionSpec?: TransitionSpec
@@ -105,9 +106,7 @@ const FieldFunction: React.FC<FieldFunctionProps> = ({
   fieldSpec,
   errors = {},
   value,
-  palette,
   isCommon,
-  showPalette,
   layerFields,
   transitionValue,
   transitionSpec,
@@ -118,7 +117,7 @@ const FieldFunction: React.FC<FieldFunctionProps> = ({
   const storeIsOpen = useIsFieldPopoverOpen(fieldName)
   const setStoreActiveField = useSetActivePopoverField()
   const [localOpen, setLocalOpen] = useState(false)
-  const sliderLabelId = React.useId()
+  const sliderId = React.useId()
   const label = t(fieldType === "projection" ? "Projection" : labelFromFieldName(fieldName))
 
   const displayedValue = value ?? fieldSpec?.default
@@ -126,7 +125,15 @@ const FieldFunction: React.FC<FieldFunctionProps> = ({
     () => parsePropertyStyle(displayedValue, fieldSpec, fieldName),
     [displayedValue, fieldSpec, fieldName],
   )
-  const isDynamic = parsed.mode !== "fixed" || isExpression(displayedValue)
+  const offsets = fieldSpec?.type === "variableAnchorOffsetCollection"
+  const isList = isStyleList(fieldSpec)
+  const isDynamic = parsed.mode !== "fixed" || (!isList && isExpression(displayedValue))
+  const listValue = isList && parsed.mode === "fixed" && Array.isArray(parsed.value) ? parsed.value : []
+  const editList = isList && !isDynamic && supportsAdvancedStyling(fieldSpec, fieldName)
+  const listSummary = !editList ? "" : !listValue.length ? t("Not configured")
+    : offsets && listValue.length > 2 ? t("{{count}} anchors", { count: listValue.length / 2 })
+    : offsets ? t(capitalize(String(listValue[0]))) + " · " + (Array.isArray(listValue[1]) ? listValue[1].join(", ") : "")
+    : listValue.map(item => t(capitalize(String(item)))).join("、")
   const hasTransition = transitionValue !== undefined
   const isPopoverOpen = setStoreActiveField ? storeIsOpen : localOpen
 
@@ -156,25 +163,12 @@ const FieldFunction: React.FC<FieldFunctionProps> = ({
 
   const fieldKey = fieldType ? `${fieldType}.${fieldName}` : fieldName
   const error = findPropertyOrTransitionError(errors, fieldKey)
-  const sliderRange = isCommon && !isDynamic ? getSliderRange(fieldName, fieldSpec) : undefined
-  const sliderValue = sliderRange && typeof displayedValue === "number" && Number.isFinite(displayedValue)
-    ? Math.min(sliderRange.max, Math.max(sliderRange.min, displayedValue))
-    : undefined
   const slider = useSliderDraft<number>(
     (next) => onPreview?.(fieldName, next),
     (next) => {
       if (next !== displayedValue) handleFieldChange(next)
     },
   )
-  const [initialPalette] = useState(() => {
-    if (!showPalette || fieldSpec?.type !== "color") return []
-    const colors = (palette ?? []).filter((color) => Color.parse(color))
-    if (typeof value === "string" && Color.parse(value) && !colors.slice(0, 8).includes(value)) {
-      return [...colors.slice(0, 7), value]
-    }
-    return colors.slice(0, 8)
-  })
-
   const isWide =
     !isDynamic &&
     (fieldSpec?.type === "padding" ||
@@ -189,16 +183,67 @@ const FieldFunction: React.FC<FieldFunctionProps> = ({
     [isDynamic, fieldSpec, fieldName, handleTransitionChange],
   )
 
+  function renderFixedInput(inPopover: boolean) {
+    const sliderLabelId = inPopover ? `${sliderId}-popover` : sliderId
+    const sliderRange = (isCommon || inPopover) ? getSliderRange(fieldName, fieldSpec) : undefined
+    const sliderValue = sliderRange && typeof displayedValue === "number" && Number.isFinite(displayedValue)
+      ? Math.min(sliderRange.max, Math.max(sliderRange.min, displayedValue))
+      : undefined
+    return (
+      <div className={cn(
+        "min-w-0",
+        sliderValue !== undefined && "flex items-center gap-2 max-xs:flex-col-reverse max-xs:gap-0",
+      )}>
+        {sliderRange && sliderValue !== undefined && (
+          <div className="min-w-0 flex-1 px-1.5 py-2 max-xs:w-full">
+            <span id={sliderLabelId} className="sr-only">
+              {t("Adjust {{property}}", { property: label })}
+            </span>
+            <Slider
+              aria-labelledby={sliderLabelId}
+              thumbAlignment="center"
+              min={sliderRange.min}
+              max={sliderRange.max}
+              step={sliderRange.step}
+              value={slider.draft ?? sliderValue}
+              onValueChange={(next) => {
+                if (typeof next === "number") slider.onValueChange(next)
+              }}
+              onValueCommitted={(next, details) => {
+                if (typeof next === "number") slider.onValueCommitted(next, details)
+              }}
+            />
+          </div>
+        )}
+        <div className={sliderValue === undefined ? "min-w-0" : "w-17 shrink-0 max-xs:w-full"}>
+          <InputSpec
+            fieldName={fieldName}
+            fieldSpec={fieldSpec}
+            value={editList ? listValue : slider.draft ?? value}
+            aria-label={isCommon || inPopover ? label : undefined}
+            inlineDasharrayRows={isCommon || inPopover ? "custom" : false}
+            onChange={(_, next) => handleFieldChange(editList && Array.isArray(next) && !next.length ? undefined : next)}
+          />
+        </div>
+      </div>
+    )
+  }
+
   const actionSlot = showStylingPopover ? (
     <PropertyStylingPopover
       fieldName={fieldName}
       fieldType={fieldType}
       fieldSpec={fieldSpec}
       value={value}
-      palette={palette}
       layerFields={layerFields}
       transitionValue={transitionValue}
       transitionSpec={transitionSpec}
+      fixedEditor={isPopoverOpen && !isDynamic ? editList ? renderFixedInput(true) : (
+        <div className={cn("flex min-w-0 gap-2", isWide ? "flex-col" : "items-center")}>
+          <span className="max-w-28 shrink-0 text-body-sm text-muted-foreground">{label}</span>
+          <div className="min-w-0 flex-1">{renderFixedInput(true)}</div>
+        </div>
+      ) : null}
       isDynamic={isDynamic}
       open={isPopoverOpen}
       onOpenChange={setPopoverOpen}
@@ -215,11 +260,10 @@ const FieldFunction: React.FC<FieldFunctionProps> = ({
       className={cn(
         "[&_[data-slot=input-block-action]]:w-7 [&_[data-slot=input-block-action]]:flex-none [&_[data-slot=input-block-action]]:basis-7",
         "[&_[data-slot=input-block-label]]:text-body-sm [&_[data-slot=input-block-label]]:font-medium",
-        !isWide && (isCommon
-          ? label.length <= 4
-            ? "[&_[data-slot=input-block-label]]:w-20"
-            : "[&_[data-slot=input-block-label]]:w-25"
-          : "[&_[data-slot=input-block-label]]:w-27 [&_[data-slot=input-block-label]]:text-muted-foreground"),
+        !isWide && (isCommon && label.length <= 4
+          ? "[&_[data-slot=input-block-label]]:w-20"
+          : "[&_[data-slot=input-block-label]]:w-25"),
+        !isWide && !isCommon && "[&_[data-slot=input-block-label]]:text-muted-foreground [&_fieldset>label[data-slot=choice]]:px-2",
       )}
     >
       <Block
@@ -231,76 +275,24 @@ const FieldFunction: React.FC<FieldFunctionProps> = ({
         wideMode={isWide}
         inline={!isWide}
       >
-        <div className={cn(
-          "min-w-0",
-          sliderValue !== undefined && "flex items-center gap-2 max-xs:flex-col-reverse max-xs:gap-0",
-        )}>
-          {sliderRange && sliderValue !== undefined && (
-            <div className="min-w-0 flex-1 px-1.5 py-2 max-xs:w-full">
-              <span id={sliderLabelId} className="sr-only">
-                {t("Adjust {{property}}", { property: label })}
-              </span>
-              <Slider
-                aria-labelledby={sliderLabelId}
-                thumbAlignment="center"
-                min={sliderRange.min}
-                max={sliderRange.max}
-                step={sliderRange.step}
-                value={slider.draft ?? sliderValue}
-                onValueChange={(next) => {
-                  if (typeof next === "number") slider.onValueChange(next)
-                }}
-                onValueCommitted={(next, details) => {
-                  if (typeof next === "number") slider.onValueCommitted(next, details)
-                }}
-              />
-            </div>
-          )}
-          <div className={sliderValue === undefined ? "min-w-0" : "w-17 shrink-0 max-xs:w-full"}>
-            {isDynamic ? (
-              <PropertyModeSummary
-                fieldName={fieldName}
-                fieldSpec={fieldSpec}
-                value={displayedValue}
-                hasTransition={hasTransition}
-                active={isPopoverOpen}
-                onClick={() => setPopoverOpen(!isPopoverOpen)}
-              />
-            ) : (
-              <InputSpec
-                fieldName={fieldName}
-                fieldSpec={fieldSpec}
-                value={slider.draft ?? value}
-                palette={palette}
-                aria-label={isCommon ? label : undefined}
-                inlineDasharrayRows={isCommon ? "custom" : false}
-                onChange={(_, next) => handleFieldChange(next)}
-              />
-            )}
-          </div>
-        </div>
+        {isDynamic ? (
+          <PropertyModeSummary
+            fieldName={fieldName}
+            fieldSpec={fieldSpec}
+            value={displayedValue}
+            hasTransition={hasTransition}
+            active={isPopoverOpen}
+            onClick={() => setPopoverOpen(!isPopoverOpen)}
+          />
+        ) : editList ? (
+          <button type="button" aria-expanded={isPopoverOpen} title={listSummary}
+            className="flex h-7 w-full min-w-0 cursor-pointer items-center justify-between gap-1 border border-input bg-card px-2 text-body-sm hover:border-primary aria-expanded:border-primary aria-expanded:bg-selection-bg"
+            onClick={() => setPopoverOpen(!isPopoverOpen)}>
+            <span className={cn("truncate", !listValue.length && "text-muted-foreground")}>{listSummary}</span>
+            <IconChevronRight size={12} className="shrink-0 text-muted-foreground" />
+          </button>
+        ) : renderFixedInput(false)}
       </Block>
-      {!isDynamic && initialPalette.length > 0 && (
-        <div className="flex items-center gap-2 pb-1 pt-0.5">
-          <span className="w-20 shrink-0 text-body-sm text-muted-foreground">{t("Style palette")}</span>
-          <div role="group" aria-label={t("Colors used in this style")} className="grid min-w-0 flex-1 grid-cols-8 gap-1">
-            {initialPalette.map((color) => (
-              <button
-                key={color}
-                type="button"
-                aria-label={t("Use color {{color}}", { color })}
-                title={color}
-                aria-pressed={color === displayedValue}
-                className="aspect-square w-full max-w-5 cursor-pointer rounded-sm border border-border-strong bg-(--swatch-color) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-pressed:ring-1 aria-pressed:ring-offset-1 aria-pressed:ring-ring hover:ring-1 hover:ring-ring"
-                style={{ "--swatch-color": color } as React.CSSProperties}
-                onClick={() => {
-                  if (color !== displayedValue) handleFieldChange(color)
-                }}
-              />
-            ))}
-          </div>
-        </div>
-      )}
       {!isCommon &&
         !isDynamic &&
         fieldName === "line-dasharray" &&

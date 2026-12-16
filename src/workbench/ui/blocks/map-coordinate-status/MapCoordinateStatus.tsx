@@ -118,6 +118,7 @@ export function MapCoordinateStatus({
   className,
   pickerClassName,
 }: MapCoordinateStatusProps) {
+  const trigger = React.useRef<HTMLButtonElement>(null)
   const [open, setOpen] = React.useState(false)
   const labels = { ...DEFAULT_LABELS, ...labelsProp }
   const projected = isProjectedCrs(crs)
@@ -150,14 +151,14 @@ export function MapCoordinateStatus({
         <Popover open={open} onOpenChange={setOpen}>
           <PopoverTrigger
             render={
-              <Button variant="ghost" aria-label={labels.switchCrs} size="xs">
+              <Button ref={trigger} variant="ghost" aria-label={`${crs} · ${labels.switchCrs}`} size="xs">
                 <CrsIcon size={11} stroke={1.75} className="shrink-0" />
                 {crs}
                 <IconChevronDown size={10} data-icon="inline-end" className="opacity-70" />
               </Button>
             }
           />
-          <PopoverContent padding="none" side="top" align="start" sideOffset={8} className="w-auto">
+          <PopoverContent finalFocus={trigger} padding="none" side="top" align="start" sideOffset={8} className="w-auto">
             <CrsPicker
               value={crs}
               allowedEpsgs={allowedEpsgs}

@@ -108,7 +108,7 @@ function ModalExportBody({
       {format === "json" ? (
         <Textarea aria-label={t("Style JSON")} readOnly value={json} className="max-h-80" />
       ) : null}
-      {message && <p role="status">{message}</p>}
+      {message && <output >{message}</output>}
       <div className="flex gap-2">
         {format === "json" ? (
           <>

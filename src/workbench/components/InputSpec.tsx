@@ -1,3 +1,4 @@
+import { IconDatabase, IconSortDescending, IconWand } from "@tabler/icons-react"
 import type { StyleFieldSpec } from "../../style-spec-types"
 import { InputLineChoice } from "../../InputLineChoice"
 import "../../line-choice.css"
@@ -18,7 +19,7 @@ import InputColor, { type InputColorProps } from "./InputColor"
 import InputDynamicArray, { type InputDynamicArrayProps } from "./InputDynamicArray"
 import InputEnum, { type InputEnumProps } from "./InputEnum"
 import InputFont, { type InputFontProps } from "./InputFont"
-import InputJson from "./InputJson"
+import JsonFieldButton from "./JsonFieldButton"
 import InputLineDasharray from "./InputLineDasharray"
 import InputSprite from "./InputSprite"
 import { AnchorOffsetsEditor, ProjectionEditor } from "./StructuredValueEditor"
@@ -79,12 +80,13 @@ const InputSpec: React.FC<InputSpecProps> = ({
       Object.keys(fieldSpec?.values || {}).map((v) => [v, t(capitalize(v))] as [string, string]),
     [fieldSpec?.values, t],
   )
+  const values = fieldSpec?.values
   const autocompleteOptions = React.useMemo(
     () =>
-      (Array.isArray(fieldSpec?.values) ? fieldSpec.values : []).map(
+      (Array.isArray(values) ? values : []).map(
         (f) => [f, f] as [string, string],
       ),
-    [fieldSpec?.values],
+    [values],
   )
   const normalizedArrayValue = React.useMemo(
     () =>
@@ -133,6 +135,26 @@ const InputSpec: React.FC<InputSpecProps> = ({
         return input
       }
       case "enum": {
+        if (fieldName === "symbol-z-order") {
+          return (
+            <InputMultiInput
+              name={fieldName}
+              aria-label={commonProps["aria-label"]}
+              value={String(value ?? fieldSpec.default ?? "auto")}
+              options={[
+                ["auto", t("Auto")],
+                ["viewport-y", t("Viewport-y")],
+                ["source", t("Source order")],
+              ]}
+              icons={{
+                auto: <IconWand size={14} aria-hidden="true" />,
+                "viewport-y": <IconSortDescending size={14} aria-hidden="true" />,
+                source: <IconDatabase size={14} aria-hidden="true" />,
+              }}
+              onChange={commonProps.onChange}
+            />
+          )
+        }
         if (fieldName === "line-cap" || fieldName === "line-join") {
           return (
             <InputLineChoice
@@ -166,7 +188,9 @@ const InputSpec: React.FC<InputSpecProps> = ({
         if (fieldName === "text-field") {
           return (
             <InputAutocomplete
+              emptyText={t("No results found.")}
               {...(commonProps as Omit<InputAutocompleteProps, "options">)}
+              controlSize="sm"
               options={autocompleteOptions}
             />
           )
@@ -182,8 +206,8 @@ const InputSpec: React.FC<InputSpecProps> = ({
             name={fieldName}
             aria-label={commonProps["aria-label"]}
             options={[
-              ["true", "true"],
-              ["false", "false"],
+              ["true", t("true")],
+              ["false", t("false")],
             ]}
             value={checked ? "true" : "false"}
             onChange={(next: string) => commonProps.onChange(next === "true")}
@@ -195,6 +219,7 @@ const InputSpec: React.FC<InputSpecProps> = ({
           return (
             <InputFont
               {...(commonProps as InputFontProps)}
+              onChange={next => commonProps.onChange(next.length ? next : undefined)}
               fonts={Array.isArray(fieldSpec.values) ? (fieldSpec.values as string[]) : undefined}
             />
           )
@@ -284,29 +309,15 @@ const InputSpec: React.FC<InputSpecProps> = ({
         )
       case "variableAnchorOffsetCollection":
         return (
-          <div className="flex flex-col gap-2">
-            <AnchorOffsetsEditor
-              value={Array.isArray(value) ? value : undefined}
-              onChange={(next) => onChange?.(fieldName, next)}
-            />
-            {value !== undefined && (
-              <details>
-                <summary>{t("JSON editor")}</summary>
-                <InputJson
-                  lintType="json"
-                  spec={fieldSpec}
-                  propertyKey={fieldName}
-                  value={value}
-                  onChange={(next) => onChange?.(fieldName, next)}
-                />
-              </details>
-            )}
-          </div>
+          <AnchorOffsetsEditor
+            value={Array.isArray(value) ? value : undefined}
+            onChange={(next) => onChange?.(fieldName, next.length ? next : undefined)}
+          />
         )
       default:
         console.warn(`No proper field input for ${fieldName} type: ${fieldSpec?.type}`)
         return (
-          <InputJson
+          <JsonFieldButton label={label ?? fieldName ?? t("JSON editor")}
             lintType="json"
             value={value ?? fieldSpec.default ?? {}}
             onChange={(next) => onChange?.(fieldName, next)}

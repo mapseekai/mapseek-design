@@ -17,7 +17,13 @@ import FieldSelect from "../FieldSelect"
 import FieldDynamicArray from "../FieldDynamicArray"
 import FieldArray from "../FieldArray"
 import FieldJson from "../FieldJson"
-import FieldCheckbox from "../FieldCheckbox"
+import { lazyPanel } from "../lazy-panel"
+
+const GeoJsonSettings = lazyPanel(
+  () => import("../GeoJsonSettings"),
+  "Loading advanced settings…",
+  "Could not open advanced settings.",
+)
 
 const DEFAULT_COORDINATE: [number, number] = [0, 0]
 const EMPTY_URLS: string[] = []
@@ -310,16 +316,6 @@ class GeoJSONSourceFieldJsonEditor extends React.Component<GeoJSONSourceFieldJso
             }}
           />
         </Block>
-        <FieldCheckbox
-          label={t("Cluster")}
-          value={Boolean(this.props.source.cluster)}
-          onChange={(cluster) => {
-            this.props.onChange({
-              ...this.props.source,
-              cluster: cluster,
-            } as SourceSpecification)
-          }}
-        />
       </div>
     )
   }
@@ -354,7 +350,21 @@ class PMTilesSourceEditor extends React.Component<PMTilesSourceEditorProps> {
   }
 }
 
+export function SourceAdvancedSettings({ value, onChange, onInvalid }: {
+  onInvalid?(invalid: boolean): void
+  value: Record<string, unknown>
+  onChange(value: Record<string, unknown>): void
+}) {
+  const key = `source_${String(value.type).replace(/-/g, "_")}`
+  const schema = ((latest as StyleSpecRoot)[key] ?? {}) as Record<string, StyleFieldSpec>
+  if (value.type === "geojson") {
+    return <GeoJsonSettings onInvalid={onInvalid} value={value} schema={schema} onChange={onChange} />
+  }
+  return <SpecObjectEditor value={value} spec={schema} exclude={["type"]} onChange={onChange} />
+}
+
 type ModalSourcesTypeEditorInternalProps = {
+  basicOnly?: boolean
   mode: EditorMode
   source: SourceSpecification | SourceFieldsView
   onChange(source: SourceSpecification): unknown
@@ -444,10 +454,7 @@ class ModalSourcesTypeEditorInternal extends React.Component<ModalSourcesTypeEdi
   }
   render() {
     const { source, onChange, t } = this.props
-    const specRoot = latest as StyleSpecRoot
-    const sourceTypeKey =
-      typeof source.type === "string" ? `source_${source.type.replace(/-/g, "_")}` : ""
-    const schema = (specRoot[sourceTypeKey] ?? {}) as Record<string, StyleFieldSpec>
+    if (this.props.basicOnly) return this.renderMain()
     return (
       <div className="flex flex-col gap-3">
         {this.renderMain()}
@@ -456,7 +463,7 @@ class ModalSourcesTypeEditorInternal extends React.Component<ModalSourcesTypeEdi
           size="sm"
           onClick={() => this.setState({ draft: structuredClone(source) })}
         >
-          {t("All source properties")}
+          {t("Advanced settings")}
         </Button>
         <Dialog
           open={this.state.draft !== null}
@@ -465,16 +472,14 @@ class ModalSourcesTypeEditorInternal extends React.Component<ModalSourcesTypeEdi
           }}
         >
           <DialogContent
-            title={t("All source properties")}
+            title={t("Advanced settings")}
             width="48rem"
             className="overflow-hidden"
           >
             <DialogBody className="min-h-0 overflow-y-auto">
               {this.state.draft && (
-                <SpecObjectEditor
+                <SourceAdvancedSettings
                   value={this.state.draft}
-                  spec={schema}
-                  exclude={["type"]}
                   onChange={(draft) => this.setState({ draft })}
                 />
               )}

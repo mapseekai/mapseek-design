@@ -1,3 +1,4 @@
+import { preloadJsonEditor } from "./InputJson"
 import type { FC } from "react"
 import { useTranslation } from "react-i18next"
 import {
@@ -34,6 +35,8 @@ const AppIconRail: FC<IconRailProps> = ({ onViewChange }) => {
       {items.map(([view, Icon, label]) => (
         <Button
           key={view}
+          onPointerEnter={view === "codeEditor" ? preloadJsonEditor : undefined}
+          onFocus={view === "codeEditor" ? preloadJsonEditor : undefined}
           type="button"
           variant="navigation"
           aria-pressed={activeView === view}

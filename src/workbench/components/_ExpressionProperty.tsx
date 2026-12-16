@@ -49,10 +49,12 @@ const ExpressionProperty: React.FC<ExpressionPropertyProps> = ({
     useEditorUiStore.getState().setDraftErrors(draftId, [])
     return () => useEditorUiStore.getState().setDraftErrors(draftId, [])
   }, [value, draftId])
-  React.useEffect(() => {
+  const [previousValue, setPreviousValue] = React.useState(value)
+  if (!Object.is(previousValue, value)) {
+    setPreviousValue(value)
     setDraft(value)
     setEditError("")
-  }, [value])
+  }
   const changeForm = (next: unknown) => {
     setDraft(next)
     const errors = validateSpecValue(next, fieldSpec, fieldName, fieldType)
@@ -121,7 +123,7 @@ const ExpressionProperty: React.FC<ExpressionPropertyProps> = ({
           {editError}
         </p>
       )}
-      <details>
+      {fieldName !== "filter" && <details>
         <summary className="cursor-pointer text-body-sm text-muted-foreground">高级表达式</summary>
         <FieldJson
           lintType="expression"
@@ -133,7 +135,7 @@ const ExpressionProperty: React.FC<ExpressionPropertyProps> = ({
           value={value}
           onChange={onChange}
         />
-      </details>
+      </details>}
     </Block>
   )
 }

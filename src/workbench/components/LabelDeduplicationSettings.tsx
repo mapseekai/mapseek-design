@@ -23,8 +23,8 @@ export default function LabelDeduplicationSettings({
       [LABEL_DEDUP_KEY]: { enabled, field },
     })
   return (
-    <section className="mb-4 flex flex-col gap-3 border-b border-border pb-4">
-      <div className="flex items-center justify-between gap-2">
+    <section className="mb-2 flex flex-col gap-2 border-b border-border pb-2">
+      <div className="flex min-h-7 items-center justify-between gap-2">
         <span>{t("Deduplicate polygon labels")}</span>
         <Switch
           aria-label={t("Deduplicate polygon labels")}

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
+import { readFolders } from "../lib/layer-folders"
 import { isValidElement } from "react"
 
 const { mapMaplibreGlMock } = vi.hoisted(() => ({
@@ -106,23 +107,6 @@ describe("App toolbar wiring", () => {
       writable: true,
       configurable: true,
     })
-  })
-
-  it("keeps the layer being edited when managing resources and returning to layers", () => {
-    const app = new App({ confirm: async () => true })
-    vi.spyOn(app, "setState").mockImplementation(() => {})
-    vi.spyOn(app, "setStateInUrl").mockImplementation(() => {})
-    useEditorUiStore.getState().setSelectedLayer(0, "background")
-    for (const view of ["sources", "fonts", "icons", "layers"] as const) {
-      app.setSideView(view)
-      expect(useEditorUiStore.getState()).toMatchObject({
-        activeSideView: view,
-        selectedLayerIndex: 0,
-        selectedLayerOriginalId: "background",
-      })
-    }
-    app.onLayerClose()
-    expect(useEditorUiStore.getState().selectedLayerIndex).toBeNull()
   })
 
   it("stops offering names from a previous font or icon source as soon as its URL changes", async () => {
@@ -517,10 +501,16 @@ describe("layer editing and persistence", () => {
     app.onLayerSelect(2)
     app.onLayerPreview(1, layer(0.5))
     expect(app.mapRenderer().props.children.props.mapStyle).toBe(app.state.mapStyle)
-    for (const view of ["settings", "codeEditor"] as const) {
+    for (const view of ["sources", "fonts", "icons", "settings", "codeEditor"] as const) {
       app.onLayerSelect(1)
       app.onLayerPreview(1, layer(0.3))
       app.setSideView(view)
+      expect(useEditorUiStore.getState()).toMatchObject({
+        activeSideView: view,
+        selectedLayerIndex: null,
+        selectedLayerOriginalId: undefined,
+      })
+      app.setSideView("layers")
       expect(useEditorUiStore.getState().selectedLayerIndex).toBeNull()
       expect(app.mapRenderer().props.children.props.mapStyle).toBe(app.state.mapStyle)
     }
@@ -592,15 +582,31 @@ describe("layer editing and persistence", () => {
     expect(app.state.mapStyle.layers.map(layer => layer.id)).toEqual(["a", "b"])
   })
 
+  it("tracks folder members through layer edits, moves and undo", () => {
+    const app = editor()
+    const members = () => readFolders(app.state.mapStyle.metadata)[0].ids
+    app.onLayersChange(app.state.mapStyle.layers, [{ name: "道路", ids: ["b", "c"], position: 1 }])
+    app.onLayerIdChange(1, "b", "road")
+    app.onLayerCopy(1)
+    expect(members()).toEqual(["road", "road-copy", "c"])
+    app.onLayerDestroy(2)
+    expect(members()).toEqual(["road", "c"])
+    app.onMoveLayer({ oldIndex: 1, newIndex: 0 })
+    expect(members()).toEqual(["c"])
+    expect(app.state.mapStyle.layers.map(l => l.id)).toEqual(["road", "a", "c"])
+    app.onUndo()
+    expect(members()).toEqual(["road", "c"])
+  })
+
   it("allocates free copy names across repeated copies and undo", () => {
     const app = editor()
     app.onLayerCopy(0)
-    app.onLayerCopy(1)
+    app.onLayerCopy(0)
     app.onUndo()
-    app.onLayerCopy(1)
+    app.onLayerCopy(0)
     const ids = app.state.mapStyle.layers.map(l => l.id)
     expect(new Set(ids).size).toBe(5)
-    expect(ids).toContain("a-copy")
+    expect(ids.slice(0, 3)).toEqual(["a", "a-copy-2", "a-copy"])
     expect(useEditorUiStore.getState().errors).toEqual([])
   })
 

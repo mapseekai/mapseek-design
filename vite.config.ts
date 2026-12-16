@@ -1,3 +1,4 @@
+import { demoAssets } from "./demo-assets.ts"
 import { resolve } from "node:path"
 import replace from "@rollup/plugin-replace"
 import tailwindcss from "@tailwindcss/vite"
@@ -29,6 +30,7 @@ export default defineConfig(
       }),
       react(),
       tailwindcss(),
+      mode !== "library" && demoAssets(),
     ],
     define: { global: "globalThis" },
     resolve: {

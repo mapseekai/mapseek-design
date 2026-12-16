@@ -56,7 +56,7 @@ describe("SpecObjectEditor", () => {
     try {
       expect(view.getByText("数据源地址")).toBeTruthy()
       expect(view.getByText("瓦片编号方式")).toBeTruthy()
-      expect(view.getByText("要素 ID 字段 · JSON 编辑器")).toBeTruthy()
+      expect(view.getByText("要素 ID 字段")).toBeTruthy()
       expect(view.getByText("将属性字段用作要素 ID，可按源图层分别设置。")).toBeTruthy()
       expect(view.getByText("XYZ")).toBeTruthy()
       fireEvent.change(view.getByLabelText("minzoom"), {

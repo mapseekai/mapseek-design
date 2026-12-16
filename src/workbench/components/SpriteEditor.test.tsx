@@ -30,7 +30,7 @@ describe("muse-regressions", () => {
     cleanup()
     useEditorUiStore.setState(useEditorUiStore.getInitialState(), true)
   })
-  it("renders and preserves multiple sprites", () => {
+  it("renders and preserves multiple sprites", async () => {
     const value = [
       {
         id: "default",
@@ -51,20 +51,18 @@ describe("muse-regressions", () => {
     ).toEqual([])
     const onChange = vi.fn()
     render(<SpriteEditor value={value} onChange={onChange} />)
-    expect(
-      screen.getAllByRole("textbox", {
-        name: "Sprite URL",
-      }),
-    ).toHaveLength(2)
-    const input = screen.getAllByRole("textbox", {
-      name: "Sprite ID",
-    })[1]
+    expect(screen.queryByRole("textbox")).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: /extra/ }))
+    await screen.findByRole("textbox", { name: "Sprite URL" })
+    const input = screen.getByRole("textbox", { name: "Sprite ID" })
     fireEvent.change(input, {
       target: {
         value: "other",
       },
     })
     fireEvent.blur(input)
+    expect(onChange).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole("button", { name: "Save" }))
     expect(onChange).toHaveBeenLastCalledWith([
       value[0],
       {

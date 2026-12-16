@@ -27,3 +27,12 @@ bun run build:demo
 ```
 
 `demo-dist/` 是独立界面的静态产物。原有样式操作和小组件包仍可用 `bun run build` 构建。
+
+### 静态资源压缩与缓存
+
+运行 `bun run build:demo` 后，用 `bun run preview` 验证独立界面。构建会为至少 1 KiB 的 HTML、JS 和 CSS 生成体积更小的 `.br` 和 `.gz` 副本，保留原文件。组件包构建不生成这些副本。
+
+部署时将整个 `demo-dist/` 上传到静态服务器，并启用预压缩文件协商。浏览器仍请求原始 URL，服务器根据 `Accept-Encoding` 返回对应内容，保留原文件的 MIME 类型，设置 `Content-Encoding` 和 `Vary: Accept-Encoding`。普通静态文件服务器可能只返回原文件。
+
+- 入口 HTML 使用 `Cache-Control: no-cache`，每次访问都向服务器确认版本。
+- `assets/` 下带内容哈希的 JS、CSS 和 WOFF2 使用 `Cache-Control: public, max-age=31536000, immutable`。发布时先上传静态资源，再更新 HTML，并为仍在使用旧页面的用户保留旧资源。

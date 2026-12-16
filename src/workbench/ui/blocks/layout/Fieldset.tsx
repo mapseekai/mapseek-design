@@ -28,13 +28,13 @@ export const Fieldset: React.FC<FieldsetProps> = (props) => {
       value={{ labelId, errorId: props.error ? errorId : undefined }}
     >
       <div ref={rootRef} className="w-full" data-invalid={props.error ? true : undefined}>
-        <div
+        <fieldset
           className={cn(
             "flex flex-col gap-2 border-t border-border/60 pt-3 first:border-t-0 first:pt-0",
             { "text-destructive": props.error },
             props.className,
           )}
-          role="group"
+          aria-labelledby={labelId}
         >
           <div className="flex items-start justify-between gap-3">
             <div id={labelId} className="min-w-0 flex-1">
@@ -48,7 +48,7 @@ export const Fieldset: React.FC<FieldsetProps> = (props) => {
           </div>
 
           <div className="flex flex-col gap-2">{props.children}</div>
-        </div>
+        </fieldset>
         {props.error && (
           <p id={errorId} role="alert" className="text-body-sm text-destructive">
             {props.error.message}

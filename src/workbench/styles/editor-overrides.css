@@ -140,3 +140,34 @@
 ) {
   border-radius: var(--radius);
 }
+
+/* Only the feature inspector uses a full-width table in MapLibre's popup. */
+.mapseek-workbench .maplibregl-popup:has([data-wd-key="feature-property-popup"]) {
+  .maplibregl-popup-content {
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: 0;
+    background: var(--popover);
+    box-shadow: var(--shadow-map-float);
+  }
+
+  .maplibregl-popup-close-button {
+    top: 6px;
+    right: 6px;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    color: var(--muted-foreground);
+    font: 16px/24px var(--font-sans);
+  }
+
+  .maplibregl-popup-close-button:hover {
+    color: var(--primary);
+    background: var(--selection-bg);
+  }
+
+  &[class*="popup-anchor-bottom"] .maplibregl-popup-tip { border-top-color: var(--popover); }
+  &[class*="popup-anchor-top"] .maplibregl-popup-tip { border-bottom-color: var(--popover); }
+  &.maplibregl-popup-anchor-left .maplibregl-popup-tip { border-right-color: var(--popover); }
+  &.maplibregl-popup-anchor-right .maplibregl-popup-tip { border-left-color: var(--popover); }
+}

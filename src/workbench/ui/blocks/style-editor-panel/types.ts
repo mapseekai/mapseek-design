@@ -26,17 +26,21 @@ export type StyleEditorPanelSectionProps = {
 
 export type StyleEditorPanelCardProps = {
   title: React.ReactNode
+  icon?: React.ReactNode
   subtitle?: React.ReactNode
   meta?: React.ReactNode
   action?: React.ReactNode
   children?: React.ReactNode
   className?: string
+  onOpenDialog?: () => void
   /** 传入后卡片可折叠：折叠时只显示标题行。 */
   open?: boolean
   onOpenChange?: (open: boolean) => void
 }
 
 export type StyleEditorPanelEmptyProps = {
+  icon?: React.ReactNode
+  hint?: React.ReactNode
   children: React.ReactNode
   className?: string
 }

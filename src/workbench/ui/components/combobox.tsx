@@ -67,6 +67,7 @@ function ComboboxClear({ className, ...props }: ComboboxPrimitive.Clear.Props) {
 }
 
 type ComboboxInputProps = ComboboxPrimitive.Input.Props & {
+  controlSize?: "sm" | "default"
   showTrigger?: boolean
   showClear?: boolean
   disabled?: boolean
@@ -77,13 +78,14 @@ function ComboboxInput({
   className,
   children,
   disabled = false,
+  controlSize,
   showTrigger = true,
   showClear = false,
   ref,
   ...props
 }: ComboboxInputProps) {
   return (
-    <InputGroup className={cn("w-auto", className)}>
+    <InputGroup controlSize={controlSize} className={cn("w-auto", className)}>
       <ComboboxPrimitive.Input
         ref={ref}
         render={<InputGroupInput disabled={disabled} />}

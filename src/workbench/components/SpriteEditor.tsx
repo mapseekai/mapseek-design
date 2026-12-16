@@ -1,76 +1,40 @@
 import type { StyleSpecification } from "maplibre-gl"
-import { useTranslation } from "react-i18next"
-import FieldUrl from "./FieldUrl"
-import FieldString from "./FieldString"
-import { Button } from "../ui/components/button"
+import ResourceDialog from "./ResourceDialog"
+
+type Sprite = StyleSpecification["sprite"]
+
+export function spriteEntries(value: Sprite) {
+  return Array.isArray(value) ? value : value ? [{ id: "default", url: value }] : []
+}
 
 export default function SpriteEditor({
   value,
   onChange,
 }: {
-  value: StyleSpecification["sprite"]
-  onChange(value: StyleSpecification["sprite"]): void
+  value: Sprite
+  onChange(value: Sprite): void
 }) {
-  const { t } = useTranslation()
-  if (!Array.isArray(value))
-    return (
-      <div className="flex flex-col gap-2">
-        <FieldUrl
-          wideMode
-          label={t("Sprite URL")}
-          value={value ?? ""}
-          onChange={(url) => onChange(url || undefined)}
-        />
-        <Button
-          size="sm"
-          variant="outline"
-          onClick={() => onChange(value ? [{ id: "default", url: value }] : [])}
-        >
-          {t("Use multiple sprites")}
-        </Button>
-      </div>
-    )
+  const sprites = spriteEntries(value)
+  if (!sprites.length) return null
+  const ids = sprites.map(({ id }) => id)
   return (
-    <div className="flex flex-col gap-3">
-      {value.map((sprite, index) => (
-        <div key={index} className="flex flex-col gap-2">
-          <FieldString
-            label={t("Sprite ID")}
-            value={sprite.id}
-            onChange={(id) =>
-              onChange(value.map((entry, i) => (i === index ? { ...entry, id: id ?? "" } : entry)))
-            }
-          />
-          <FieldUrl
-            wideMode
-            label={t("Sprite URL")}
-            value={sprite.url}
-            onChange={(url) =>
-              onChange(
-                value.map((entry, i) => (i === index ? { ...entry, url: url ?? "" } : entry)),
-              )
-            }
-          />
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => onChange(value.filter((_, i) => i !== index))}
-          >
-            {t("Remove sprite")}
-          </Button>
-        </div>
+    <div className="flex flex-col gap-2">
+      {sprites.map((sprite, index) => (
+        <ResourceDialog
+          key={index}
+          kind="sprite"
+          initial={sprite}
+          existingIds={ids}
+          onSave={(url, id) => {
+            if (!Array.isArray(value) && id === "default") onChange(url)
+            else onChange(sprites.map((entry, i) => i === index ? { ...entry, id, url } : entry))
+          }}
+          onRemove={() => {
+            const remaining = sprites.filter((_, i) => i !== index)
+            onChange(remaining.length ? remaining : undefined)
+          }}
+        />
       ))}
-      <Button
-        size="sm"
-        variant="outline"
-        onClick={() => {
-          let id = "default"
-          for (let i = 1; value.some((entry) => entry.id === id); i++) id = `sprite${i}`
-          onChange([...value, { id, url: "" }])
-        }}
-      >
-        {t("Add sprite")}
-      </Button>
     </div>
   )
 }

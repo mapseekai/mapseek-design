@@ -1,7 +1,7 @@
 import React, { type JSX } from "react"
 import { Button } from "../ui/components/button"
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "../ui/components/input-group"
-import { IconPlus, IconSearch, IconX } from "@tabler/icons-react"
+import { IconFolderPlus, IconPlus, IconSearch, IconX } from "@tabler/icons-react"
 import {
   DndContext,
   PointerSensor,
@@ -12,6 +12,9 @@ import {
 } from "@dnd-kit/core"
 import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable"
 
+import { LayerFolder, FolderName } from "./LayerFolder"
+import { layerStack, moveInto, readFolders, serializeStack, toggleFolder, type Entry, type Folder } from "../lib/layer-folders"
+import { isLayerHidden } from "../lib/layer-visibility"
 import LayerListGroup from "./LayerListGroup"
 import LayerListItem from "./LayerListItem"
 import IconLayer from "./IconLayer"
@@ -26,9 +29,9 @@ import { type MappedError, type OnMoveLayerCallback } from "../lib/definitions"
 
 type LayerListContainerProps = {
   layers: LayerSpecification[]
-  styleColors?: string[]
   selectedLayerIndex: number
-  onLayersChange(layers: LayerSpecification[]): unknown
+  metadata?: unknown
+  onLayersChange(layers: LayerSpecification[], folders?: Folder[]): unknown
   onLayerSelect(index: number): void
   onLayerDestroy?(...args: unknown[]): unknown
   onLayerCopy(...args: unknown[]): unknown
@@ -41,7 +44,7 @@ type LayerListContainerInternalProps = LayerListContainerProps & WithTranslation
 // List of collapsible layer editors
 const LayerListContainerInternal: React.FC<LayerListContainerInternalProps> = ({
   layers,
-  styleColors,
+  metadata,
   selectedLayerIndex,
   onLayersChange,
   onLayerSelect,
@@ -54,7 +57,7 @@ const LayerListContainerInternal: React.FC<LayerListContainerInternalProps> = ({
 }) => {
   const [collapsedGroups, setCollapsedGroups] = React.useState<Record<string, boolean>>({})
   const [areAllGroupsExpanded, setAreAllGroupsExpanded] = React.useState(false)
-  const [filter, setFilter] = React.useState<{ text: string; color?: boolean }>({ text: "" })
+  const [filter, setFilter] = React.useState("")
   const [typeFilter, setTypeFilter] = React.useState<string | null>(null)
   const [modalOpen, setModalOpen] = React.useState({ add: false })
 
@@ -65,58 +68,49 @@ const LayerListContainerInternal: React.FC<LayerListContainerInternalProps> = ({
     setModalOpen((prev) => ({ ...prev, [modalName]: !prev[modalName as keyof typeof prev] }))
   }
 
-  const groupedLayers = React.useMemo(() => {
-    const groups: (LayerSpecification & { key: string })[][] = []
-    const layerIdCount = new Map()
+  const [editing, setEditing] = React.useState<string | null>(null)
+  const folders = React.useMemo(() => readFolders(metadata), [metadata])
+  const names = React.useMemo(() => folders.map(f => f.name), [folders])
+  const stack = React.useMemo(() => layerStack(layers, folders), [layers, folders])
+  const saveStack = (next: Entry[]) => {
+    const result = serializeStack(next)
+    onLayersChange(result.layers, result.folders)
+  }
 
-    for (let i = 0; i < layers.length; i++) {
-      const origLayer = layers[i]
-      const previousLayer = layers[i - 1]
-      layerIdCount.set(origLayer.id, (layerIdCount.get(origLayer.id) || 0) + 1)
-      const layer = {
-        ...origLayer,
-        key: `layers-list-${origLayer.id}-${layerIdCount.get(origLayer.id)}`,
-      }
-      if (previousLayer && layerPrefix(previousLayer.id) === layerPrefix(layer.id)) {
-        groups[groups.length - 1].push(layer)
-      } else {
-        groups.push([layer])
-      }
+  // The style paints bottom to top. Display the top layer first, retaining style indices.
+  const rows = React.useMemo(() => {
+    let styleIndex = layers.length
+    const result: { name?: string; position: number; indices: number[] }[] = []
+    for (let position = stack.length - 1; position >= 0; position--) {
+      const entry = stack[position]
+      const indices = entry.layers.map(() => --styleIndex)
+      const last = result.at(-1)
+      // Retain prefix-based grouping for styles without explicit folders.
+      if (!folders.length && last && layerPrefix(layers[last.indices[0]].id) === layerPrefix(layers[indices[0]].id)) {
+        last.indices.push(...indices)
+      } else result.push({ name: entry.name, position, indices })
     }
-    return groups
-  }, [layers])
-
+    return result
+  }, [layers, folders, stack])
+  const closeName = (name?: string) => {
+    if (name && name !== editing) {
+      const next = stack.slice()
+      if (!editing) next.push({ name, layers: [] })
+      else {
+        const i = next.findIndex(e => e.name === editing)
+        if (i < 0) return setEditing(null)
+        next[i] = { ...next[i], name }
+      }
+      saveStack(next)
+      setCollapsedGroups(prev => ({ ...prev, [name]: false }))
+    }
+    setEditing(null)
+  }
   const toggleLayers = () => {
-    let idx = 0
-    const newGroups: Record<string, boolean> = {}
-
-    groupedLayers.forEach((layersGrp) => {
-      const groupPrefix = layerPrefix(layersGrp[0].id)
-      const lookupKey = [groupPrefix, idx].join("-")
-      if (layersGrp.length > 1) {
-        newGroups[lookupKey] = areAllGroupsExpanded
-      }
-      idx += layersGrp.length
-    })
-
-    setCollapsedGroups(newGroups)
+    const collapsed: Record<string, boolean> = {}
+    for (const row of rows) collapsed[row.name ?? row.position] = areAllGroupsExpanded
+    setCollapsedGroups(collapsed)
     setAreAllGroupsExpanded(!areAllGroupsExpanded)
-  }
-
-  const isCollapsed = (groupPrefix: string, idx: number) => {
-    const collapsed = collapsedGroups[[groupPrefix, idx].join("-")]
-    return collapsed === undefined ? true : collapsed
-  }
-
-  const toggleLayerGroup = (groupPrefix: string, idx: number) => {
-    const lookupKey = [groupPrefix, idx].join("-")
-    setCollapsedGroups((prev) => {
-      const wasCollapsed = prev[lookupKey] ?? true
-      return {
-        ...prev,
-        [lookupKey]: !wasCollapsed,
-      }
-    })
   }
 
   React.useEffect(() => {
@@ -144,8 +138,8 @@ const LayerListContainerInternal: React.FC<LayerListContainerInternalProps> = ({
   }, [selectedLayerIndex])
 
   const listItems: JSX.Element[] = []
-  let globalIdx = 0
-  const needle = filter.text.trim().toLowerCase()
+  const visibleIds: string[] = []
+  const needle = filter.trim().toLowerCase()
 
   const errorLayerIndices = React.useMemo(() => {
     const set = new Set<number>()
@@ -157,13 +151,27 @@ const LayerListContainerInternal: React.FC<LayerListContainerInternalProps> = ({
     return set
   }, [errors])
 
-  const renderItem = (layer: LayerSpecification & { key: string }, currentIdx: number) => {
+  const fileLayer = React.useCallback((index: number, name?: string) => {
+    const next = layerStack(layers, folders)
+    moveInto(next, layers[index], name ? next.find(e => e.name === name) : undefined)
+    const result = serializeStack(next)
+    onLayersChange(result.layers, result.folders)
+    if (name) setCollapsedGroups(prev => ({ ...prev, [name]: false }))
+  }, [layers, folders, onLayersChange])
+
+  const renderItem = (currentIdx: number, folder?: string) => {
+    const layer = layers[currentIdx]
+    visibleIds.push(layer.id)
     const hasError = errorLayerIndices.has(currentIdx)
     return (
       <LayerListItem
         hasError={hasError}
-        key={layer.key}
-        id={layer.key}
+        key={`layer-${layer.id}-${currentIdx}`}
+        id={`layers-list-${currentIdx}`}
+        folders={names}
+        folder={folder}
+        indent={!!folder && !filtering}
+        onFile={fileLayer}
         layerId={layer.id}
         paint={layer.paint}
         layerName={friendlyLayerName(layer)}
@@ -185,66 +193,60 @@ const LayerListContainerInternal: React.FC<LayerListContainerInternalProps> = ({
   const activeType =
     typeFilter && layerTypes.some((layerType) => layerType === typeFilter) ? typeFilter : null
   const filtering = needle.length > 0 || activeType !== null
-  if (filtering) {
-    groupedLayers.flat().forEach((layer, index) => {
-      if (activeType && layer.type !== activeType) return
-      const source = "source" in layer ? layer.source : ""
-      const sourceLayer = "source-layer" in layer ? layer["source-layer"] ?? "" : ""
-      const matches = filter.color
-        ? Object.entries(layer.paint ?? {}).some(([key, value]) =>
-            key.endsWith("-color") && typeof value === "string" && value.toLowerCase() === needle,
-          )
-        : [
-            layer.id,
-            friendlyLayerName(layer),
-            layer.type,
-            t(layerTypeLabelKey(layer.type)),
-            source,
-            sourceLayer,
-            friendlyGroupName(sourceLayer),
-          ].some((term) => term?.toLowerCase().includes(needle))
-      if (matches) listItems.push(renderItem(layer, index))
-    })
+  if (editing === "") listItems.push(<FolderName key="create" names={names} onClose={closeName} />)
+  for (const { name, position, indices } of rows) {
+    const entry = stack[position]
+    const key = name ?? String(position)
+    const collapsed = Object.hasOwn(collapsedGroups, key) ? collapsedGroups[key] : !name
+    const toggle = () => setCollapsedGroups(prev => ({ ...prev, [key]: !collapsed }))
+    if (!filtering && name) {
+      const hidden = !!indices.length && entry.layers.every(l => isLayerHidden(l.layout?.visibility))
+      listItems.push(editing === name
+        ? <FolderName key={`edit-${name}`} name={name} names={names} onClose={closeName} />
+        : <LayerFolder key={`folder-${name}`} name={name} count={indices.length} position={position}
+            total={stack.length} collapsed={collapsed} hidden={hidden} onCollapse={toggle}
+            onRename={() => setEditing(name)}
+            onMove={direction => {
+              const next = stack.slice()
+              next.splice(position, 1)
+              next.splice(position + direction, 0, entry)
+              saveStack(next)
+            }}
+            onVisibility={() => {
+              const next = stack.slice()
+              next[position] = toggleFolder(entry)
+              saveStack(next)
+            }}
+            onUngroup={() => {
+              const next = stack.slice()
+              const members = hidden && entry.restore ? toggleFolder(entry).layers : entry.layers
+              next.splice(position, 1, ...members.map(layer => ({ layers: [layer] })))
+              saveStack(next)
+            }}
+          />)
+    } else if (!filtering && indices.length > 1) {
+      const prefix = layerPrefix(layers[indices[0]].id)
+      listItems.push(<LayerListGroup key={`prefix-${position}`} data-wd-key={`${prefix}-${position}`}
+        aria-controls={indices.map(i => `layers-list-${i}`).join(" ")}
+        title={friendlyGroupName(prefix)} count={indices.length} isActive={!collapsed} onActiveToggle={toggle} />)
+    }
+    for (const i of indices) {
+      const layer = layers[i]
+      if (filtering) {
+        if (activeType && layer.type !== activeType) continue
+        const source = "source" in layer ? layer.source : ""
+        const sourceLayer = "source-layer" in layer ? layer["source-layer"] ?? "" : ""
+        if (![name, layer.id, friendlyLayerName(layer), layer.type, t(layerTypeLabelKey(layer.type)),
+          source, sourceLayer, friendlyGroupName(sourceLayer)].some(term => term?.toLowerCase().includes(needle))) continue
+      } else if (collapsed && (name || (indices.length > 1 && i !== selectedLayerIndex))) continue
+      listItems.push(renderItem(i, name))
+    }
   }
 
-  ;(filtering ? [] : groupedLayers).forEach((layersGrp) => {
-    const groupPrefix = layerPrefix(layersGrp[0].id)
-    const firstIdxInGroup = globalIdx
-
-    if (layersGrp.length > 1) {
-      listItems.push(
-        <LayerListGroup
-          data-wd-key={[groupPrefix, firstIdxInGroup].join("-")}
-          aria-controls={layersGrp.map((l) => l.key).join(" ")}
-          key={`group-${groupPrefix}-${firstIdxInGroup}`}
-          title={friendlyGroupName(groupPrefix)}
-          count={layersGrp.length}
-          isActive={!isCollapsed(groupPrefix, firstIdxInGroup)}
-          onActiveToggle={() => toggleLayerGroup(groupPrefix, firstIdxInGroup)}
-        />,
-      )
-    }
-
-    layersGrp.forEach((layer, _idxInGroup) => {
-      const currentIdx = globalIdx
-      // Use conditional rendering instead of CSS hiding to prevent DOM bloat
-      const shouldRender =
-        layersGrp.length === 1 || // Always render single layers
-        !isCollapsed(groupPrefix, firstIdxInGroup) || // Render if group is expanded
-        currentIdx === selectedLayerIndex // Always render selected layer
-
-      if (shouldRender) {
-        listItems.push(renderItem(layer, currentIdx))
-      }
-      globalIdx++
-    })
-  })
-
   return (
-    <section
+    <aside
       className="flex h-full min-h-0 flex-col"
       data-wd-key="layer-list"
-      role="complementary"
       aria-label={t("Layers list")}
     >
       {modalOpen.add && (
@@ -268,7 +270,7 @@ const LayerListContainerInternal: React.FC<LayerListContainerInternalProps> = ({
         </span>
         <div className="grow" />
         <div className="flex items-center gap-1">
-          {!filtering && groupedLayers.some((group) => group.length > 1) && (
+          {!filtering && !folders.length && rows.some(row => row.indices.length > 1) && (
             <Button
               type="button"
               variant="subtle"
@@ -280,6 +282,15 @@ const LayerListContainerInternal: React.FC<LayerListContainerInternalProps> = ({
               {areAllGroupsExpanded ? t("Collapse") : t("Expand")}
             </Button>
           )}
+          <Button type="button" variant="ghost-primary" size="icon-xs" title="新建分组" aria-label="新建分组"
+            onClick={() => {
+              setTypeFilter(null)
+              setFilter("")
+              setEditing("")
+              if (scrollContainerRef.current) scrollContainerRef.current.scrollTop = 0
+            }}>
+            <IconFolderPlus />
+          </Button>
           <Button
             type="button"
             variant="ghost-primary"
@@ -298,22 +309,21 @@ const LayerListContainerInternal: React.FC<LayerListContainerInternalProps> = ({
             <IconSearch size={14} stroke={1.75} aria-hidden />
           </InputGroupAddon>
           <InputGroupInput
-            value={filter.text}
-            onChange={(event) => setFilter({ text: event.target.value })}
+            value={filter}
+            onChange={(event) => setFilter(event.target.value)}
             placeholder={t("Search layers")}
             aria-label={t("Search layers")}
           />
-          {filter.text && (
+          {filter && (
             <InputGroupAddon align="inline-end">
-              <InputGroupButton size="icon-xs" aria-label={t("Clear search")} onClick={() => setFilter({ text: "" })}>
+              <InputGroupButton size="icon-xs" aria-label={t("Clear search")} onClick={() => setFilter("")}>
                 <IconX />
               </InputGroupButton>
             </InputGroupAddon>
           )}
         </InputGroup>
         {layerTypes.length > 1 && (
-          <div
-            role="group"
+          <fieldset
             aria-label={t("Filter by layer type")}
             className="mt-2 flex flex-wrap items-center gap-0.5 xl:gap-1"
           >
@@ -340,11 +350,13 @@ const LayerListContainerInternal: React.FC<LayerListContainerInternalProps> = ({
                 <IconLayer type={type} />
               </Button>
             ))}
-          </div>
+          </fieldset>
         )}
       </div>
       <nav aria-label={t("Layers list")} ref={scrollContainerRef} className="min-h-0 flex-1 overflow-y-auto">
-        <ul className="m-0 flex flex-col gap-px p-0 pt-2 pb-6">{listItems}</ul>
+        <SortableContext items={visibleIds} strategy={verticalListSortingStrategy}>
+          <ul className="m-0 flex flex-col gap-px p-0 pt-2 pb-6">{listItems}</ul>
+        </SortableContext>
         {filtering && listItems.length === 0 && (
           <div className="flex flex-col items-center gap-2 p-4 text-center">
             <p>{t("No layers match the current filter")}</p>
@@ -352,7 +364,7 @@ const LayerListContainerInternal: React.FC<LayerListContainerInternalProps> = ({
               size="sm"
               variant="outline"
               onClick={() => {
-                setFilter({ text: "" })
+                setFilter("")
                 setTypeFilter(null)
               }}
             >
@@ -361,40 +373,7 @@ const LayerListContainerInternal: React.FC<LayerListContainerInternalProps> = ({
           </div>
         )}
       </nav>
-      {styleColors && styleColors.length > 0 && (
-        <div className="shrink-0 border-t border-border px-3 py-3" role="group" aria-label={t("Filter layers by color")}>
-          <div className="mb-2 flex items-center gap-2 text-body-sm font-medium text-muted-foreground">
-            {t("Filter layers by color")}
-          </div>
-          <div className="grid grid-cols-8 gap-1">
-            {styleColors.map((color) => {
-              const selected = filter.color === true && needle === color.toLowerCase()
-              return (
-                <button
-                  key={color}
-                  type="button"
-                  className="grid h-6 min-w-0 cursor-pointer place-items-center rounded-sm outline-ring hover:bg-muted focus-visible:outline-2"
-                  title={t("Layers using {{color}}", { color })}
-                  aria-label={t("Layers using {{color}}", { color })}
-                  aria-pressed={selected}
-                  onClick={() => {
-                    setTypeFilter(null)
-                    setFilter(selected ? { text: "" } : { text: color, color: true })
-                  }}
-                >
-                  <span
-                    className={selected
-                      ? "size-4 rounded-sm border border-foreground/15 bg-(--swatch-color) ring-1 ring-ring ring-offset-1 ring-offset-card"
-                      : "size-4 rounded-sm border border-foreground/15 bg-(--swatch-color)"}
-                    style={{ "--swatch-color": color } as React.CSSProperties}
-                  />
-                </button>
-              )
-            })}
-          </div>
-        </div>
-      )}
-    </section>
+    </aside>
   )
 }
 
@@ -407,28 +386,34 @@ type LayerListProps = LayerListContainerProps & {
 const LayerList: React.FC<LayerListProps> = React.memo((props) => {
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }))
 
+  const { layers, metadata, onLayersChange, onMoveLayer } = props
   const handleDragEnd = React.useCallback(
     (event: DragEndEvent) => {
       const { active, over } = event
       if (!over) return
 
-      const oldIndex = props.layers.findIndex((layer) => layer.id === active.id)
-      const newIndex = props.layers.findIndex((layer) => layer.id === over.id)
+      const oldIndex = layers.findIndex((layer) => layer.id === active.id)
+      if (oldIndex !== -1 && typeof over.id === "number") {
+        const stack = layerStack(layers, readFolders(metadata))
+        const target = stack[-over.id - 1]
+        if (!target?.name) return
+        moveInto(stack, layers[oldIndex], target)
+        const next = serializeStack(stack)
+        onLayersChange(next.layers, next.folders)
+        return
+      }
+      const newIndex = layers.findIndex((layer) => layer.id === over.id)
 
       if (oldIndex !== -1 && newIndex !== -1 && oldIndex !== newIndex) {
-        props.onMoveLayer({ oldIndex, newIndex })
+        onMoveLayer({ oldIndex, newIndex })
       }
     },
-    [props.layers, props.onMoveLayer],
+    [layers, metadata, onMoveLayer, onLayersChange],
   )
-
-  const layerIds = React.useMemo(() => props.layers.map((layer) => layer.id), [props.layers])
 
   return (
     <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-      <SortableContext items={layerIds} strategy={verticalListSortingStrategy}>
-        <LayerListContainer {...props} />
-      </SortableContext>
+      <LayerListContainer {...props} />
     </DndContext>
   )
 })

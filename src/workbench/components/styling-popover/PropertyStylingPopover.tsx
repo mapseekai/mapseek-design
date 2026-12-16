@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react"
+import React, { useMemo, useRef, useState } from "react"
 import { isExpression } from "@maplibre/maplibre-gl-style-spec"
 import { IconAdjustmentsHorizontal, IconX } from "@tabler/icons-react"
 import { useTranslation } from "react-i18next"
@@ -11,7 +11,9 @@ import { validateSpecValue } from "../../../spec-validation"
 import {
   collapseToFixedValue,
   createDefaultModelForMode,
+  getExpressionDefaultValue,
   getSupportedStyleModes,
+  isStyleList,
   parsePropertyStyle,
   serializePropertyStyle,
   type PropertyStyleModel,
@@ -42,6 +44,7 @@ export type PropertyStylingPopoverProps = {
   open?: boolean
   onOpenChange?(open: boolean): void
   trigger?: React.ReactElement
+  fixedEditor?: React.ReactNode
   extraActions?: React.ReactNode
   isDynamic?: boolean
 }
@@ -74,15 +77,18 @@ const PropertyStylingPopoverBody: React.FC<PropertyStylingPopoverBodyProps> = ({
   onChange,
   onTransitionChange,
   onClose,
+  fixedEditor,
   extraActions,
 }) => {
   const { t } = useTranslation()
   const [forceRawJson, setForceRawJson] = useState(false)
   const [validationError, setValidationError] = useState("")
 
-  useEffect(() => {
+  const [previous, setPrevious] = useState({ value, fieldName })
+  if (previous.fieldName !== fieldName || !Object.is(previous.value, value)) {
+    setPrevious({ value, fieldName })
     setValidationError("")
-  }, [value, fieldName])
+  }
 
   const supported = useMemo(
     () => getSupportedStyleModes(fieldSpec, fieldName),
@@ -96,6 +102,7 @@ const PropertyStylingPopoverBody: React.FC<PropertyStylingPopoverBodyProps> = ({
     () => parsePropertyStyle(effectiveInput, fieldSpec, fieldName),
     [effectiveInput, fieldSpec, fieldName],
   )
+  const listField = isStyleList(fieldSpec)
   const isJsonTab = forceRawJson || parsedModel.mode === "expression" || (!hasVisualModes && supported.expression)
   const effectiveModel: PropertyStyleModel = isJsonTab
     ? {
@@ -103,7 +110,7 @@ const PropertyStylingPopoverBody: React.FC<PropertyStylingPopoverBodyProps> = ({
         raw:
           effectiveInput !== undefined
             ? effectiveInput
-            : serializePropertyStyle(
+            : listField ? getExpressionDefaultValue(fieldSpec, fieldName) : serializePropertyStyle(
                 createDefaultModelForMode("expression", value, fieldSpec, { fieldName }),
                 fieldSpec,
               ),
@@ -123,7 +130,7 @@ const PropertyStylingPopoverBody: React.FC<PropertyStylingPopoverBodyProps> = ({
 
   const switchToMode = (targetMode: StyleModeId) => {
     if (targetMode === "expression") {
-      if (!isExpression(value)) {
+      if (!listField && !isExpression(value)) {
         const exprModel = createDefaultModelForMode("expression", value, fieldSpec, { fieldName })
         commitModel(exprModel)
       }
@@ -154,7 +161,6 @@ const PropertyStylingPopoverBody: React.FC<PropertyStylingPopoverBodyProps> = ({
   }
 
   const fieldTitle = t(labelFromFieldName(fieldName))
-  const hasDynamic = effectiveModel.mode !== "fixed"
 
   return (
     <>
@@ -247,34 +253,18 @@ const PropertyStylingPopoverBody: React.FC<PropertyStylingPopoverBodyProps> = ({
           />
         ) : (
           <>
-            {(supported.zoom || supported.property || supported.zoomProperty || supported.lineGradient) && (
-              <div className="flex flex-col gap-2">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-body-sm font-medium text-foreground">
-                    {t("Style by")}
-                  </span>
-                  {hasDynamic && (
-                    <Button
-                      type="button"
-                      size="sm-compact"
-                      variant="ghost"
-                      onClick={() => switchToMode("fixed")}
-                    >
-                      {t("Revert to fixed value")}
-                    </Button>
-                  )}
-                </div>
-                <ModeSelectorCards
-                  activeMode={effectiveModel.mode}
-                  fieldSpec={fieldSpec}
-                  supported={supported}
-                  onSelect={(mode) => switchToMode(mode)}
-                />
-              </div>
+            {hasVisualModes && (
+              <ModeSelectorCards
+                activeMode={effectiveModel.mode}
+                supported={supported}
+                onSelect={switchToMode}
+              />
             )}
 
+            {effectiveModel.mode === "fixed" && fixedEditor}
+
             {effectiveModel.mode === "zoom" && (
-              <div className="border-t border-border/60 pt-3.5">
+              <div>
                 <ZoomStylingSection
                   fieldName={fieldName}
                   fieldSpec={fieldSpec}
@@ -286,7 +276,7 @@ const PropertyStylingPopoverBody: React.FC<PropertyStylingPopoverBodyProps> = ({
             )}
 
             {effectiveModel.mode === "property" && (
-              <div className="border-t border-border/60 pt-3.5">
+              <div>
                 <PropertyStylingSection
                   fieldName={fieldName}
                   fieldSpec={fieldSpec}
@@ -299,7 +289,7 @@ const PropertyStylingPopoverBody: React.FC<PropertyStylingPopoverBodyProps> = ({
             )}
 
             {effectiveModel.mode === "zoom_property" && (
-              <div className="border-t border-border/60 pt-3.5">
+              <div>
                 <ZoomPropertyStylingSection
                   fieldName={fieldName}
                   fieldSpec={fieldSpec}
@@ -312,7 +302,7 @@ const PropertyStylingPopoverBody: React.FC<PropertyStylingPopoverBodyProps> = ({
             )}
 
             {effectiveModel.mode === "line_gradient" && (
-              <div className="border-t border-border/60 pt-3.5">
+              <div>
                 <LineGradientStylingSection
                   palette={palette}
                   model={effectiveModel}
@@ -352,6 +342,7 @@ export const PropertyStylingPopover: React.FC<PropertyStylingPopoverProps> = ({
   open: controlledOpen,
   onOpenChange: controlledOnOpenChange,
   trigger,
+  fixedEditor,
   extraActions,
   isDynamic: propIsDynamic,
 }) => {
@@ -427,9 +418,10 @@ export const PropertyStylingPopover: React.FC<PropertyStylingPopoverProps> = ({
       <PopoverTrigger render={trigger ?? defaultTrigger} />
       <PopoverContent
         ref={contentRef}
-        side="left"
+        side="right"
         align="start"
-        sideOffset={12}
+        sideOffset={40}
+        collisionAvoidance={{ side: "shift", align: "shift" }}
         padding="none"
         className="max-h-popover-styling w-popover-styling overflow-hidden"
       >
@@ -446,6 +438,7 @@ export const PropertyStylingPopover: React.FC<PropertyStylingPopoverProps> = ({
             onChange={onChange}
             onTransitionChange={onTransitionChange}
             onClose={() => setOpen(false)}
+            fixedEditor={fixedEditor}
             extraActions={extraActions}
           />
         ) : null}

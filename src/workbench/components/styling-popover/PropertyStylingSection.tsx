@@ -1,5 +1,5 @@
 import React from "react"
-import { IconPalette, IconPlus, IconSparkles, IconTrash } from "@tabler/icons-react"
+import { IconPlus, IconSparkles, IconTrash } from "@tabler/icons-react"
 import { useTranslation } from "react-i18next"
 import { InputNumber, InputString } from "../../ui/blocks/form-inputs/index"
 import { Button } from "../../ui/components/button"
@@ -102,17 +102,6 @@ export const PropertyStylingSection: React.FC<PropertyStylingSectionProps> = ({
     onChange({ ...model, categories })
   }
 
-  const applyCategoricalPalette = () => {
-    if (fieldSpec?.type !== "color") return
-    onChange({
-      ...model,
-      categories: model.categories.map((row, idx) => ({
-        ...row,
-        value: CATEGORICAL_SWATCHES[idx % CATEGORICAL_SWATCHES.length],
-      })),
-    })
-  }
-
   const applySequentialRamp = (colors: string[]) => {
     if (fieldSpec?.type !== "color") return
     const stops = model.stops
@@ -161,30 +150,18 @@ export const PropertyStylingSection: React.FC<PropertyStylingSectionProps> = ({
 
       {model.strategy === "match" && (
         <div className="flex flex-col gap-2.5 border-t border-border/60 pt-3">
-          <div className="flex flex-wrap items-center gap-1.5">
-            {sampleValues.length > 0 && (
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={importSamplesAsCategories}
-              >
-                <IconSparkles data-icon="inline-start" stroke={1.75} />
-                {t("Import categories ({{count}})", { count: Math.min(sampleValues.length, 10) })}
-              </Button>
-            )}
-            {fieldSpec?.type === "color" && (
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                onClick={applyCategoricalPalette}
-              >
-                <IconPalette data-icon="inline-start" stroke={1.75} />
-                {t("Auto palette")}
-              </Button>
-            )}
-          </div>
+          {sampleValues.length > 0 && (
+            <Button
+              type="button"
+              size="sm"
+              className="self-start"
+              variant="outline"
+              onClick={importSamplesAsCategories}
+            >
+              <IconSparkles data-icon="inline-start" stroke={1.75} />
+              {t("Import categories ({{count}})", { count: Math.min(sampleValues.length, 10) })}
+            </Button>
+          )}
 
           <div className="flex flex-col gap-1.5">
             <div className="grid-cols-category-row grid gap-2 px-1 text-body-sm text-muted-foreground">
@@ -299,7 +276,7 @@ export const PropertyStylingSection: React.FC<PropertyStylingSectionProps> = ({
                   <button
                     key={ramp.label}
                     type="button"
-                    title={ramp.label}
+                    aria-label={ramp.label} title={ramp.label}
                     onClick={() => applySequentialRamp(ramp.colors)}
                     className="bg-dynamic h-4 w-12 cursor-pointer border border-border"
                     style={

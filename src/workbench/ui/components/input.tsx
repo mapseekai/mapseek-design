@@ -10,11 +10,13 @@ function Input({
   controlSize = "default",
   density = "default",
   font = "default",
+  centered,
   adornment,
   ...props
 }: React.ComponentProps<"input"> & {
   controlSize?: "sm" | "default" | "lg"
   density?: "default" | "compact" | "tight"
+  centered?: boolean
   font?: "default" | "mono"
   adornment?: "start" | "end" | "both"
 }) {
@@ -30,6 +32,7 @@ function Input({
         controlSize === "lg" && "h-9 px-3",
         density === "compact" && "px-1.5",
         density === "tight" && "px-1",
+        centered && "px-0.5 text-center tabular-nums",
         font === "mono" && "font-mono",
         (adornment === "start" || adornment === "both") && "ps-8",
         (adornment === "end" || adornment === "both") && "pe-8",

@@ -1,13 +1,8 @@
 import { useEffect, useRef } from "react"
-
-import { createRoot, type Root } from "react-dom/client"
-import * as MapLibreGl from "maplibre-gl"
-import { type Map, type StyleSpecification } from "maplibre-gl"
-import MaplibreInspect from "@maplibre/maplibre-gl-inspect"
+import { createRoot } from "react-dom/client"
+import { Popup, type Map, type MapMouseEvent, type StyleSpecification } from "maplibre-gl"
+import type MaplibreInspect from "@maplibre/maplibre-gl-inspect"
 import MapMaplibreGlLayerPopup from "../components/MapMaplibreGlLayerPopup"
-import MapMaplibreGlFeaturePropertyPopup, {
-  type InspectFeature,
-} from "../components/MapMaplibreGlFeaturePropertyPopup"
 
 type UseMapInspectProps = {
   map: Map | null
@@ -24,100 +19,73 @@ export const useMapInspect = ({
   suspended = false,
   onLayerSelect,
 }: UseMapInspectProps) => {
-  const inspectRef = useRef<MaplibreInspect | null>(null)
-  const popupRootRef = useRef<Root | null>(null)
-
-  // Refs for current props to avoid stale closures in MaplibreInspect callbacks
-  const propsRef = useRef({
-    inspectModeEnabled,
-    mapStyle,
-    onLayerSelect,
-  })
-
+  const propsRef = useRef({ mapStyle, onLayerSelect })
   useEffect(() => {
-    propsRef.current = {
-      inspectModeEnabled,
-      mapStyle,
-      onLayerSelect,
-    }
-  }, [inspectModeEnabled, mapStyle, onLayerSelect])
+    propsRef.current = { mapStyle, onLayerSelect }
+  }, [mapStyle, onLayerSelect])
 
   useEffect(() => {
     if (!map || suspended) return
 
-    const tmpNode = document.createElement("div")
-    popupRootRef.current = createRoot(tmpNode)
-    const popupRoot = popupRootRef.current
+    const node = document.createElement("div")
+    const root = createRoot(node)
+    const popup = new Popup({ closeOnClick: false })
+    let inspect: MaplibreInspect | undefined
+    let disposed = false
 
-    const inspectPopup = new MapLibreGl.Popup({
-      closeOnClick: false,
-    })
+    function selectLayer(id: string) {
+      const { mapStyle, onLayerSelect } = propsRef.current
+      const index = mapStyle.layers.findIndex((layer) => layer.id === id)
+      if (index >= 0) onLayerSelect(index)
+    }
 
-    const inspect = new MaplibreInspect({
-      popup: inspectPopup,
-      useInspectStyle: false,
-      showMapPopup: true,
-      showMapPopupOnHover: false,
-      showInspectMapPopupOnHover: true,
-      showInspectButton: false,
-      blockHoverPopupOnClick: true,
-      renderPopup: (features: InspectFeature[]) => {
-        const { inspectModeEnabled, onLayerSelect } = propsRef.current
+    // Match the inspector's five-pixel hit area without loading it for ordinary clicks.
+    const showLayers = ({ point: { x, y }, lngLat }: MapMouseEvent) => {
+      const features = map.queryRenderedFeatures([[x - 5, y + 5], [x + 5, y - 5]])
+      if (!features.length) {
+        popup.remove()
+        return
+      }
+      root.render(
+        <MapMaplibreGlLayerPopup features={features} onLayerSelect={selectLayer} zoom={map.getZoom()} />,
+      )
+      popup.setLngLat(lngLat).setDOMContent(node).addTo(map)
+    }
 
-        if (inspectModeEnabled) {
-          inspectPopup.once("open", () => {
-            popupRootRef.current?.render(<MapMaplibreGlFeaturePropertyPopup features={features} />)
-          })
-          return tmpNode
-        } else {
-          inspectPopup.once("open", () => {
-            const onLayerSelectById = (id: string) => {
-              const globalStyle = propsRef.current.mapStyle
-              const index = globalStyle.layers.findIndex((layer) => layer.id === id)
-              if (index < 0) return
-              onLayerSelect(index)
-            }
-            // We need current zoom. Map instance has it.
-            const zoom = map.getZoom()
-            popupRootRef.current?.render(
-              <MapMaplibreGlLayerPopup
-                features={features}
-                onLayerSelect={onLayerSelectById}
-                zoom={zoom}
-              />,
-            )
-          })
-          return tmpNode
-        }
-      },
-    })
-
-    map.addControl(inspect)
-    inspectRef.current = inspect
+    if (inspectModeEnabled) {
+      void Promise.all([
+        import("@maplibre/maplibre-gl-inspect"),
+        import("../components/MapMaplibreGlFeaturePropertyPopup"),
+      ]).then(([{ default: Inspect }, { default: FeaturePopup }]) => {
+        if (disposed) return
+        inspect = new Inspect({
+          popup,
+          useInspectStyle: false,
+          showInspectMap: true,
+          showInspectButton: false,
+          blockHoverPopupOnClick: true,
+          renderPopup: (features) => {
+            root.render(<FeaturePopup features={features} />)
+            return node
+          },
+        })
+        map.addControl(inspect)
+      }).catch((error) => {
+        if (!disposed) console.warn("Failed to load map inspector", error)
+      })
+    } else {
+      map.on("click", showLayers)
+    }
 
     return () => {
-      inspectRef.current = null
-      inspectPopup.remove()
-      // Cleanup if necessary
-      try {
-        if (map.hasControl(inspect)) map.removeControl(inspect)
-      } catch (err) {
-        console.warn("Failed to remove inspect control", err)
+      disposed = true
+      map.off("click", showLayers)
+      popup.remove()
+      if (inspect && map.hasControl(inspect)) {
+        map.removeControl(inspect)
+        map.getCanvas().style.cursor = ""
       }
-      // Dispose this exact root after the parent's React commit finishes.
-      queueMicrotask(() => popupRoot.unmount())
+      queueMicrotask(() => root.unmount())
     }
-  }, [map, suspended])
-
-  useEffect(() => {
-    const inspect = inspectRef.current
-    if (!inspect || !map) return
-
-    if (inspect._showInspectMap !== inspectModeEnabled) {
-      inspect.options.popup.remove()
-      inspect.toggleInspector()
-    }
-  }, [inspectModeEnabled, map, suspended])
-
-  return inspectRef.current
+  }, [map, suspended, inspectModeEnabled])
 }

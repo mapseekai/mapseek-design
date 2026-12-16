@@ -183,6 +183,10 @@ it("keeps matching sprite atlases through rename and only loads the modified atl
 
   await app.updateIcons(current)
   const getPreviews = () => useEditorUiStore.getState().spritePreviews
+  expect(useEditorUiStore.getState().spriteSources).toEqual([
+    { id: "default", icons: ["pin"] },
+    { id: "extra", icons: ["extra:pin"] },
+  ])
   const primary = getPreviews().pin
   expect(Object.keys(getPreviews())).toEqual(["pin", "extra:pin"])
   expect(fetch).toHaveBeenCalledTimes(4)

@@ -40,7 +40,7 @@ const FieldSourceLayer: React.FC<FieldSourceLayerProps> = ({
         />
         <datalist id={listId}>
           {sourceLayerIds.map((id) => (
-            <option key={id} value={id} />
+            <option key={id} value={id}>{id}</option>
           ))}
         </datalist>
       </div>

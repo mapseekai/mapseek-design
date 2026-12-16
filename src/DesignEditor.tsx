@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Map as MapLibreMap, NavigationControl, type ErrorEvent, type StyleSpecification } from 'maplibre-gl'
 import { InputLineChoice } from './InputLineChoice.js'
 import { assertStyleDocument } from './style-document.js'
@@ -23,7 +23,6 @@ export interface DesignEditorProps {
 }
 
 export function DesignEditor({ style, onStyleChange }: DesignEditorProps) {
-  const container = useRef<HTMLDivElement>(null)
   const map = useRef<MapLibreMap>(null)
   const [layerId, setLayerId] = useState('')
   const [editError, setEditError] = useState('')
@@ -41,11 +40,11 @@ export function DesignEditor({ style, onStyleChange }: DesignEditorProps) {
   const color = layer && control && (paint.find(([property]) => property === control.property)?.[1]
     ?? mapStyleControlFallback(layer, control))
 
-  useEffect(() => {
-    if (!container.current) return
+  const attachMap = useCallback((container: HTMLDivElement | null) => {
+    if (!container) return
     let preview: MapLibreMap | undefined
     try {
-      preview = new MapLibreMap({ container: container.current })
+      preview = new MapLibreMap({ container })
       preview.addControl(new NavigationControl())
     } catch (error) {
       preview?.remove()
@@ -168,7 +167,7 @@ export function DesignEditor({ style, onStyleChange }: DesignEditorProps) {
         {editError && <p role="alert">{editError}</p>}
       </aside>
       <section className="design-editor__preview" aria-label="地图预览">
-        <div ref={container} className="design-editor__map" />
+        <div ref={attachMap} className="design-editor__map" />
         <p role={previewError ? 'alert' : 'status'} className="design-editor__status">
           {previewError || (currentResult ? '地图预览已加载' : '正在加载地图预览')}
         </p>

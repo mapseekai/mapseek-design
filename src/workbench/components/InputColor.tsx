@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next"
-import React, { useState, useMemo, useEffect, useId, useRef } from "react"
+import React, { useState, useEffect, useId } from "react"
 import throttle from "lodash.throttle"
 import { useActiveColorStore } from "../lib/store/active-color-store"
 import { StyleColorInput, type StyleColorInputMode } from "../ui/blocks/style-color-input/index"
@@ -51,31 +51,18 @@ const InputColor: React.FC<InputColorProps> = ({
     }
   }, [open, value, defaultValue, isActive, id, setActiveColor])
 
-  // Stable ref so throttle doesn't reset when parent passes a new onChange identity
-  const onChangeRef = useRef(onChange)
-  useEffect(() => {
-    onChangeRef.current = onChange
-  }, [onChange])
-
-  // Throttle updates to prevent lag during drag — created once
-  const throttledOnChange = useMemo(
-    () => throttle((v: string | undefined) => onChangeRef.current(v), 1000 / 30),
-    [],
+  // Keep the throttle stable, passing the callback with each drag sample.
+  const [emitColor] = useState(() =>
+    throttle((emit: typeof onChange, value: string | undefined) => emit(value), 1000 / 30),
   )
-
-  // Cancel throttle on unmount
-  useEffect(() => {
-    return () => {
-      throttledOnChange.cancel()
-    }
-  }, [throttledOnChange])
+  useEffect(() => () => emitColor.cancel(), [emitColor])
 
   const handleUpdate = (v: unknown, formatted?: string) => {
     // If we have a formatted string from the picker (based on mode), use it directly.
     // This allows the input to match the picker's mode (Hex, HSL, etc.)
     if (formatted) {
       updateColor(formatted)
-      throttledOnChange(formatted)
+      emitColor(onChange, formatted)
       return
     }
 
@@ -91,7 +78,7 @@ const InputColor: React.FC<InputColorProps> = ({
     const newValue = `rgba(${safeR}, ${safeG}, ${safeB}, ${a})`
 
     updateColor(newValue)
-    throttledOnChange(newValue)
+    emitColor(onChange, newValue)
   }
 
   const handleOpenChange = (isOpen: boolean) => {
@@ -102,7 +89,7 @@ const InputColor: React.FC<InputColorProps> = ({
       // Finish pending edits once. Re-emitting the current value here creates
       // a duplicate history entry immediately before an outside Undo click.
       if (isActive) {
-        throttledOnChange.flush()
+        emitColor.flush()
         clearActiveColor()
       }
     }
@@ -126,7 +113,7 @@ const InputColor: React.FC<InputColorProps> = ({
       onPickerChange={handleUpdate}
       onTextBlur={() => {
         if (isActive) {
-          throttledOnChange.flush()
+          emitColor.flush()
           if (!open) clearActiveColor()
         }
       }}
@@ -136,7 +123,7 @@ const InputColor: React.FC<InputColorProps> = ({
         } else {
           updateColor(val)
         }
-        throttledOnChange(val === "" ? undefined : val)
+        emitColor(onChange, val === "" ? undefined : val)
       }}
     />
   )

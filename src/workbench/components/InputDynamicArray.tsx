@@ -41,25 +41,28 @@ const DeleteValueInputButton: React.FC<{ onClick?(): void }> = ({ onClick }) => 
   )
 }
 
+const EMPTY_VALUES: NonNullable<InputDynamicArrayProps["value"]> = []
+
 const InputDynamicArray: React.FC<InputDynamicArrayProps> = (props) => {
   const { t } = useTranslation()
   // Guard against a non-array value: during a function-conversion the parent
   // briefly feeds us a `{ stops: ... }` object before its dataType state
   // catches up and swaps in ZoomProperty/DataProperty. .map would crash
   // here, so coerce to [] in that case.
+  const { onChange } = props
   const values = Array.isArray(props.value)
     ? props.value
     : Array.isArray(props.default)
       ? props.default
-      : []
+      : EMPTY_VALUES
 
   const changeValue = useCallback(
     (idx: number, newValue: string | number | undefined) => {
       const nextValues = [...values]
       nextValues[idx] = newValue
-      props.onChange?.(nextValues)
+      onChange?.(nextValues)
     },
-    [values, props.onChange],
+    [values, onChange],
   )
 
   const addValue = useCallback(() => {
@@ -76,16 +79,16 @@ const InputDynamicArray: React.FC<InputDynamicArrayProps> = (props) => {
     } else {
       nextValues.push("")
     }
-    props.onChange?.(nextValues)
-  }, [values, props.type, props.fieldSpec, props.onChange])
+    onChange?.(nextValues)
+  }, [values, props.type, props.fieldSpec, onChange])
 
   const deleteValue = useCallback(
     (idx: number) => {
       const nextValues = [...values]
       nextValues.splice(idx, 1)
-      props.onChange?.(nextValues)
+      onChange?.(nextValues)
     },
-    [values, props.onChange],
+    [values, onChange],
   )
 
   const inputs = values.map((v, i) => {
@@ -147,7 +150,7 @@ const InputDynamicArray: React.FC<InputDynamicArrayProps> = (props) => {
 
     return (
       <div key={i} className="group flex items-center gap-2">
-        <div className="w-auto min-w-0">{input}</div>
+        <div className="min-w-0 flex-1">{input}</div>
         <div className="shrink-0 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
           <DeleteValueInputButton onClick={() => deleteValue(i)} />
         </div>

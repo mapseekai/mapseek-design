@@ -14,6 +14,7 @@ export type InputNumberProps = {
   "data-wd-key"?: string
   required?: boolean
   "aria-label"?: string
+  centered?: boolean
   className?: string
   controlSize?: "sm" | "default" | "lg"
   density?: "default" | "compact" | "tight"
@@ -36,6 +37,7 @@ export const InputNumber: React.FC<InputNumberProps> = ({
   "data-wd-key": dataWdKey,
   required,
   "aria-label": ariaLabel,
+  centered,
   className,
   controlSize = "sm",
   density = "default",
@@ -117,6 +119,7 @@ export const InputNumber: React.FC<InputNumberProps> = ({
       aria-label={ariaLabel}
       aria-invalid={isInputInvalid ? true : undefined}
       spellCheck="false"
+      centered={centered}
       className={cn("w-full", className)}
       placeholder={defaultValue?.toString()}
       value={displayValue === undefined ? "" : displayValue}

@@ -90,7 +90,7 @@ describe("spec-alignment", () => {
     layerProperties.flatMap((property) =>
       modeButtons.map((action) => ({ ...property, action })),
     ),
-  )("generates a spec-valid value via popover for $group.$key: $action", ({ group, key, spec, action }) => {
+  )("generates a spec-valid value via popover for $group.$key: $action", async ({ group, key, spec, action }) => {
     const onChange = vi.fn()
     render(
       <FieldFunction
@@ -110,6 +110,13 @@ describe("spec-alignment", () => {
         : screen.queryByRole("button", { name: exactStart })
     if (modeItem) {
       fireEvent.click(modeItem)
+      if (action === "JSON" && ["text-variable-anchor", "text-variable-anchor-offset", "text-writing-mode"].includes(key)) {
+        const editor = await waitForJsonEditor()
+        const draft = JSON.parse(editor.state.doc.toString())
+        expect(validateSpecValue(draft, spec, key, group.split("_")[0])).toEqual([])
+        expect(onChange).not.toHaveBeenCalled()
+        return
+      }
       expect(onChange.mock.calls.length, `${key}: ${action}`).toBe(1)
       expect(
         validateSpecValue(onChange.mock.calls[0][1], spec, key, group.split("_")[0]),
@@ -136,8 +143,8 @@ describe("spec-alignment", () => {
     )
     const trueOption = screen.getByRole("radio", { name: "true" })
     const falseOption = screen.getByRole("radio", { name: "false" })
-    expect(trueOption.getAttribute("aria-checked")).toBe("true")
-    expect(falseOption.getAttribute("aria-checked")).toBe("false")
+    expect((trueOption as HTMLInputElement).checked).toBe(true)
+    expect((falseOption as HTMLInputElement).checked).toBe(false)
     fireEvent.click(falseOption)
     expect(onChange).toHaveBeenLastCalledWith(key, false)
   })
@@ -168,7 +175,7 @@ describe("spec-alignment", () => {
     const summary = screen.getByRole("button", { name: /x/ })
     fireEvent.click(summary)
     const propertyCard = screen.getByRole("button", { pressed: true })
-    expect(propertyCard.textContent).toContain("Property styling")
+    expect(propertyCard.getAttribute("aria-label")).toBe("Property styling")
     fireEvent.click(screen.getByRole("tab", { name: "JSON" }))
     const expr = serializePropertyStyle(
       parsePropertyStyle(original, radius, "circle-radius"),
@@ -278,6 +285,8 @@ describe("right styling popover interactions", () => {
 
     render(<Wrapper />)
     fireEvent.click(screen.getByRole("button", { name: "Value options" }))
+    const fixed = screen.getByRole("button", { name: "Fixed value", pressed: true })
+    expect(fixed.parentElement?.children).toHaveLength(4)
     fireEvent.click(screen.getByRole("button", { name: /Zoom & Property styling/ }))
 
     const latestExpr = onChange.mock.calls.at(-1)?.[0]
@@ -291,7 +300,8 @@ describe("right styling popover interactions", () => {
     const afterAdd = onChange.mock.calls.at(-1)?.[0]
     expect(afterAdd[4].length).toBeGreaterThan(latestExpr[4].length)
 
-    fireEvent.click(screen.getByRole("button", { name: "Revert to fixed value" }))
+    fireEvent.click(screen.getByRole("button", { name: "Fixed value", pressed: false }))
+    screen.getByRole("button", { name: "Fixed value", pressed: true })
     expect(typeof onChange.mock.calls.at(-1)?.[0]).toBe("number")
   })
 

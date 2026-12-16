@@ -77,16 +77,21 @@ const MapCoordinateOverlay: React.FC<MapCoordinateOverlayProps> = ({
   const [cursorView, setCursorView] = React.useState<MapViewState | null>(null)
   const [crs, setCrs] = React.useState(() => projectionTypeToCrs(projectionType))
 
-  React.useEffect(() => {
+  const [previousProjection, setPreviousProjection] = React.useState(projectionType)
+  if (previousProjection !== projectionType) {
+    setPreviousProjection(projectionType)
     setCrs(projectionTypeToCrs(projectionType))
-  }, [projectionType])
+  }
+
+  const [previousMap, setPreviousMap] = React.useState(map)
+  if (previousMap !== map) {
+    setPreviousMap(map)
+    setCursorView(null)
+    setMapView(null)
+  }
 
   React.useEffect(() => {
-    if (!map) {
-      setCursorView(null)
-      setMapView(null)
-      return
-    }
+    if (!map) return
 
     const syncView = () => {
       const center = map.getCenter()
@@ -170,7 +175,7 @@ const MapMaplibreGlInternal: React.FC<MapMaplibreGlInternalProps> = React.memo(
     onProjectionChange,
     t,
   }) => {
-    const [container, setContainer] = React.useState<HTMLDivElement | null>(null)
+    const [container, setContainer] = React.useState<HTMLElement | null>(null)
     const initialViewRef = React.useRef<MapViewState | null>(null)
 
     const resolvedStyle = React.useMemo(
@@ -238,9 +243,8 @@ const MapMaplibreGlInternal: React.FC<MapMaplibreGlInternalProps> = React.memo(
 
     return (
       <div className="@container relative size-full">
-        <div
+        <section
           className="size-full"
-          role="region"
           aria-label={t("Map view")}
           ref={setContainer}
           data-wd-key="maplibre:map"

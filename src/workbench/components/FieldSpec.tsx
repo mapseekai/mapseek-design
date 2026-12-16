@@ -43,7 +43,7 @@ function getElementFromType(fieldSpec?: StyleFieldSpec): typeof Fieldset | typeo
 export type FieldSpecProps = InputSpecProps & BlockProps & FieldsetProps
 
 const FieldSpec: React.FC<FieldSpecProps> = (props) => {
-  const TypeBlock = getElementFromType(props.fieldSpec)
+  const Wrapper = getElementFromType(props.fieldSpec)
 
   // When FunctionButtons are present (action slot), use wideMode so the input
   // gets full width instead of being compressed to ~140px in the three-column layout.
@@ -66,21 +66,15 @@ const FieldSpec: React.FC<FieldSpecProps> = (props) => {
       props.fieldSpec?.type === "boolean" ||
       props.fieldSpec?.type === "color")
 
-  return (
-    <TypeBlock
-      label={props.label}
-      action={props.action}
-      fieldSpec={props.fieldSpec}
-      error={props.error}
-      actionPosition={props.actionPosition}
-      wideMode={isWide}
-      inline={isInline}
-    >
-      <div className="min-w-0">
-        <InputSpec {...props} />
-      </div>
-    </TypeBlock>
-  )
+  const blockProps = {
+    label: props.label, action: props.action, fieldSpec: props.fieldSpec, error: props.error,
+    actionPosition: props.actionPosition, wideMode: isWide, inline: isInline,
+  }
+  const content = <div className="min-w-0"><InputSpec {...props} /></div>
+  return Wrapper === Fieldset
+    ? <Fieldset {...blockProps}>{content}</Fieldset>
+    : <Block {...blockProps}>{content}</Block>
+
 }
 
 export default FieldSpec

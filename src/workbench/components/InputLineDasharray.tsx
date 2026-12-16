@@ -1,3 +1,4 @@
+import { Choice } from "../ui/components/choice"
 import React, { useState } from "react"
 import { IconDots, IconPlus, IconTrash } from "@tabler/icons-react"
 import { useTranslation } from "react-i18next"
@@ -119,6 +120,7 @@ export const InputLineDasharray: React.FC<InputLineDasharrayProps> = ({
 }) => {
   const { t } = useTranslation()
   const matchedPreset = DASH_PRESETS.find((preset) => matchesPattern(value, preset.pattern))
+  const groupId = React.useId()
   const [forceCustom, setForceCustom] = useState(false)
   const activeId: DashPresetId =
     forceCustom || (!matchedPreset && value && value.length > 0)
@@ -135,23 +137,16 @@ export const InputLineDasharray: React.FC<InputLineDasharrayProps> = ({
           const selected = activeId === preset.id
           const label = t(preset.labelKey)
           return (
-            <button
+            <Choice
               key={preset.id}
-              type="button"
-              role="radio"
-              aria-checked={selected}
-              aria-label={label}
+              checked={selected}
+              name={groupId} value={preset.id}
               title={label}
-              onClick={() => {
+              onChange={() => {
                 setForceCustom(false)
                 onChange?.(preset.pattern ? [...preset.pattern] : undefined)
               }}
-              className={cn(
-                "z-0 -ml-px flex h-7 min-w-0 flex-1 cursor-pointer items-center justify-center border border-input px-0.5 transition-colors first:ml-0 first:rounded-s-md hover:bg-muted/60 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring focus-visible:outline-none",
-                selected
-                  ? "z-10 border-primary/50 bg-selection-bg text-primary hover:bg-selection-bg"
-                  : "bg-card text-muted-foreground",
-              )}
+              icon
             >
               <svg
                 width="16"
@@ -172,30 +167,23 @@ export const InputLineDasharray: React.FC<InputLineDasharrayProps> = ({
                   strokeDasharray={preset.svgDash}
                 />
               </svg>
-            </button>
+            </Choice>
           )
         })}
-        <button
-          type="button"
-          role="radio"
-          aria-checked={activeId === "custom"}
-          aria-label={t("Custom dasharray")}
+        <Choice
+          checked={activeId === "custom"}
+          name={groupId} value="custom"
           title={t("Custom dasharray")}
-          onClick={() => {
+          onChange={() => {
             setForceCustom(true)
             if (!value || value.length === 0) {
               onChange?.([4, 2])
             }
           }}
-          className={cn(
-            "z-0 -ml-px flex h-7 min-w-0 flex-1 cursor-pointer items-center justify-center rounded-e-md border border-input px-0.5 transition-colors hover:bg-muted/60 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring focus-visible:outline-none",
-            activeId === "custom"
-              ? "z-10 border-primary/50 bg-selection-bg text-primary hover:bg-selection-bg"
-              : "bg-card text-muted-foreground",
-          )}
+          icon
         >
           <IconDots size={14} stroke={1.75} aria-hidden="true" />
-        </button>
+        </Choice>
       </fieldset>
 
       {(inlineRows === true || (inlineRows === "custom" && activeId === "custom")) &&

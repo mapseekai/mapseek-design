@@ -16,6 +16,7 @@ import clamp from "lodash.clamp"
 import buffer from "buffer"
 import get from "lodash.get"
 import { arrayMoveMutable } from "array-move"
+import { folderKey, layerStack, moveInStack, readFolders, serializeStack, type Folder } from "../lib/layer-folders"
 import hash from "string-hash"
 import { PMTiles } from "pmtiles"
 import type {
@@ -25,7 +26,7 @@ import type {
   ValidationError,
   SourceSpecification,
 } from "maplibre-gl"
-import { Color, validateStyleMin } from "@maplibre/maplibre-gl-style-spec"
+import { validateStyleMin } from "@maplibre/maplibre-gl-style-spec"
 import { RevisionStore } from "../../revisions"
 import type { StyleFieldSpec, StyleSpecRoot } from "../../style-spec-types"
 
@@ -40,21 +41,24 @@ import AppIconRail from "./AppIconRail"
 
 import i18n from "../i18n"
 import EditorFeedback from "./EditorFeedback"
+import SettingsPanel from "./SettingsPanel"
+import CodeEditor from "./CodeEditor"
+import SourcesPanel from "./SourcesPanel"
+import FontsPanel from "./FontsPanel"
+import IconsPanel from "./IconsPanel"
 import { lazyPanel } from "./lazy-panel"
 
 const MapOpenLayers = React.lazy(() => import("./MapOpenLayers"))
-const CodeEditor = React.lazy(() => import("./CodeEditor"))
 const MapDesignTools = lazyPanel(
   () => import("./MapDesignTools"),
   "Loading map design tools…",
   "Could not open map design tools.",
 )
 const resourcePanels = {
-  sources: React.lazy(() => import("./SourcesPanel")),
-  fonts: React.lazy(() => import("./FontsPanel")),
-  icons: React.lazy(() => import("./IconsPanel")),
+  sources: SourcesPanel,
+  fonts: FontsPanel,
+  icons: IconsPanel,
 }
-const SettingsPanel = React.lazy(() => import("./SettingsPanel"))
 const ModalExport = React.lazy(() => import("./modals/ModalExport"))
 const ModalSources = React.lazy(() => import("./modals/ModalSources"))
 const ModalOpen = React.lazy(() => import("./modals/ModalOpen"))
@@ -75,6 +79,7 @@ import {
   type SourceWithLayers,
   useEditorUiStore,
 } from "../lib/store/editor-ui-store"
+import { useActiveColorStore } from "../lib/store/active-color-store"
 import LayerWatcher from "../lib/layerwatcher"
 import tokens from "../config/tokens.json"
 import isEqual from "lodash.isequal"
@@ -137,6 +142,7 @@ function updateRootSpec(
 }
 
 type SpriteAtlas = {
+  id: string
   icons?: string[]
   previews?: Record<string, SpritePreview>
   pending?: Promise<void>
@@ -366,10 +372,9 @@ export class App extends React.Component<AppProps, AppState> {
 
   setSideView = (view: AppSideView) => {
     this.setState({ editingMode: "manual", toolsOpen: false, historyPreview: undefined })
-    const uiState = useEditorUiStore.getState()
-    uiState.setActiveSideView(view)
-    if (view === "settings" || view === "codeEditor") this.onLayerClose()
-    else this.setStateInUrl()
+    useEditorUiStore.getState().setActiveSideView(view)
+    if (view !== "layers" && this.state.layerPreview) this.setState({ layerPreview: undefined })
+    this.setStateInUrl()
   }
 
   toggleModal = (modalName: ModalTypes) => {
@@ -434,8 +439,10 @@ export class App extends React.Component<AppProps, AppState> {
 
   handleShortcutKeyUp = (e: KeyboardEvent) => {
     if (e.key === "Escape") {
-      ;(e.target as HTMLElement).blur()
-      document.body.focus()
+      // Popovers and dialogs restore focus to their trigger on Escape.
+      if (e.defaultPrevented || !(e.target instanceof HTMLElement) ||
+          e.target.closest('[role="dialog"], [aria-haspopup], [data-slot="popover-content"]')) return
+      e.target.blur()
       return
     }
 
@@ -488,8 +495,12 @@ export class App extends React.Component<AppProps, AppState> {
     }
   }
 
-  async componentDidMount() {
+  componentDidMount() {
     this.isUnmounted = false
+    return this.initializeStyleStore()
+  }
+
+  private async initializeStyleStore() {
     const store = await createStyleStore(
       (mapStyle, opts) => {
         if (!this.isUnmounted) this.onStyleChanged(mapStyle, opts)
@@ -634,19 +645,22 @@ export class App extends React.Component<AppProps, AppState> {
         Object.entries(previews ?? {}),
       ),
     )
-    const icons = [
-      ...new Set(Array.from(this.spriteAtlases.values(), (atlas) => atlas.icons ?? []).flat()),
-    ]
+    const spriteSources = Array.from(this.spriteAtlases.values(), ({ id, icons }) => ({
+      id, icons: icons ?? [],
+    }))
+    const icons = [...new Set(spriteSources.flatMap(source => source.icons))]
     const state = useEditorUiStore.getState()
     if (
       state.spec.$root.sprite?.values &&
       isEqual(state.spec.$root.sprite.values, icons) &&
+      isEqual(state.spriteSources, spriteSources) &&
       Object.keys(state.spritePreviews).length === Object.keys(previews).length &&
       Object.entries(previews).every(([key, value]) => state.spritePreviews[key] === value)
     ) {
       return
     }
     useEditorUiStore.setState({
+      spriteSources,
       spritePreviews: previews,
       spec: updateRootSpec(state.spec, "sprite", icons),
     })
@@ -668,7 +682,7 @@ export class App extends React.Component<AppProps, AppState> {
         continue
       }
 
-      const atlas: SpriteAtlas = {}
+      const atlas: SpriteAtlas = { id: entry.id }
       atlas.pending = downloadSpriteMetadata([entry], (previews) => {
         atlas.previews = previews
       })
@@ -884,6 +898,9 @@ export class App extends React.Component<AppProps, AppState> {
         (validateStyleMin(this.state.mapStyle).length ? style.emptyStyle : this.state.mapStyle))
       : undefined
 
+    if (newStyle["font-faces"] !== this.state.mapStyle["font-faces"]) {
+      useEditorUiStore.setState({ customFonts: Object.keys(newStyle["font-faces"] ?? {}) })
+    }
     if (newStyle.glyphs !== this.state.mapStyle.glyphs) {
       this.updateFonts(newStyle.glyphs as string)
     }
@@ -919,6 +936,8 @@ export class App extends React.Component<AppProps, AppState> {
               : "idle",
       },
       () => {
+        // An open picker holds a local color draft. Resync it after undo/redo commits.
+        if (opts.addRevision === false) useActiveColorStore.getState().clearActiveColor()
         this.scheduleFetchSources()
         this.scheduleSetStateInUrl()
       },
@@ -1030,17 +1049,42 @@ export class App extends React.Component<AppProps, AppState> {
     newIndex = clamp(newIndex, 0, layers.length - 1)
     if (oldIndex === newIndex) return
 
+    const folders = readFolders(this.state.mapStyle.metadata)
+    if (folders.length) {
+      const stack = layerStack(layers, folders)
+      moveInStack(stack, layers[oldIndex], layers[newIndex], newIndex > oldIndex)
+      const next = serializeStack(stack)
+      this.onLayersChange(next.layers, next.folders)
+      return
+    }
     layers = layers.slice(0)
     arrayMoveMutable(layers, oldIndex, newIndex)
     this.onLayersChange(layers)
   }
 
-  onLayersChange = (changedLayers: LayerSpecification[]) => {
+  onLayersChange = (changedLayers: LayerSpecification[], folders?: Folder[]) => {
     const changedStyle = {
       ...this.state.mapStyle,
       layers: changedLayers,
     }
+    if (folders) {
+      const metadata = { ...(changedStyle.metadata as Record<string, unknown>) }
+      if (folders.length) metadata[folderKey] = folders
+      else delete metadata[folderKey]
+      changedStyle.metadata = metadata
+    }
     this.onStyleChanged(changedStyle)
+  }
+
+  private updateFolderMember(id: string, replacements: string[]) {
+    const folders = readFolders(this.state.mapStyle.metadata)
+    if (!folders.some(folder => folder.ids.includes(id))) return
+    const replace = (old: string) => old === id ? replacements : [old]
+    return folders.map(folder => ({
+      ...folder,
+      ids: folder.ids.flatMap(replace),
+      restore: folder.restore?.flatMap(replace),
+    }))
   }
 
   onLayerDestroy = (index: number) => {
@@ -1050,7 +1094,7 @@ export class App extends React.Component<AppProps, AppState> {
     const layers = this.state.mapStyle.layers
     const remainingLayers = layers.slice(0)
     remainingLayers.splice(index, 1)
-    this.onLayersChange(remainingLayers)
+    this.onLayersChange(remainingLayers, this.updateFolderMember(layers[index].id, []))
   }
 
   onLayerCopy = (index: number) => {
@@ -1062,8 +1106,9 @@ export class App extends React.Component<AppProps, AppState> {
     const base = clonedLayer.id + "-copy"
     clonedLayer.id = base
     for (let i = 2; names.has(clonedLayer.id); i++) clonedLayer.id = `${base}-${i}`
-    changedLayers.splice(index, 0, clonedLayer)
-    this.onLayersChange(changedLayers)
+    changedLayers.splice(index + 1, 0, clonedLayer)
+    const id = layers[index].id
+    this.onLayersChange(changedLayers, this.updateFolderMember(id, [id, clonedLayer.id]))
   }
 
   onLayerVisibilityToggle = (index: number) => {
@@ -1103,7 +1148,7 @@ export class App extends React.Component<AppProps, AppState> {
     if (previous.id !== layer.id) this.renamedLayers.set(layer, previous)
     changedLayers[index] = layer
 
-    this.onLayersChange(changedLayers)
+    this.onLayersChange(changedLayers, previous.id === layer.id ? undefined : this.updateFolderMember(previous.id, [layer.id]))
   }
 
   setMapState = (newState: MapState) => {
@@ -1546,18 +1591,17 @@ export class App extends React.Component<AppProps, AppState> {
       switch (activeSideView) {
         case "settings":
           return (
-            <React.Suspense fallback={null}>
-              <SettingsPanel
-                mapStyle={mapStyle}
-                onUseCurrentView={this.getActiveMap() ? this.applyCurrentView : undefined}
-                onStyleChanged={this.onStyleChanged}
-                onChangeMetadataProperty={this.onChangeMetadataProperty}
-              />
-            </React.Suspense>
+            <SettingsPanel
+              mapStyle={mapStyle}
+              onUseCurrentView={this.getActiveMap() ? this.applyCurrentView : undefined}
+              onStyleChanged={this.onStyleChanged}
+              onChangeMetadataProperty={this.onChangeMetadataProperty}
+            />
           )
         case "layers":
           return (
             <LayerList
+              metadata={mapStyle.metadata}
               onMoveLayer={this.onMoveLayer}
               onLayerDestroy={this.onLayerDestroy}
               onLayerCopy={this.onLayerCopy}
@@ -1565,7 +1609,6 @@ export class App extends React.Component<AppProps, AppState> {
               onLayersChange={this.onLayersChange}
               onLayerSelect={this.onLayerSelect}
               selectedLayerIndex={resolvedSelectedLayerIndex}
-              styleColors={collectStyleColors(mapStyle.layers)}
               layers={mapStyle.layers}
               sources={sources}
               errors={errors}
@@ -1576,13 +1619,11 @@ export class App extends React.Component<AppProps, AppState> {
         default: {
           const ResourcePanel = resourcePanels[activeSideView]
           return (
-            <React.Suspense fallback={null}>
-              <ResourcePanel
-                mapStyle={mapStyle}
-                onStyleChanged={this.onStyleChanged}
-                onRetryMetadata={this.retrySourceMetadata}
-              />
-            </React.Suspense>
+            <ResourcePanel
+              mapStyle={mapStyle}
+              onStyleChanged={this.onStyleChanged}
+              onRetryMetadata={this.retrySourceMetadata}
+            />
           )
         }
       }
@@ -1813,9 +1854,7 @@ export class App extends React.Component<AppProps, AppState> {
         listWidth={activeSideView !== "layers" && activeSideView !== "codeEditor" ? "wide" : "default"}
         codeEditor={
           activeSideView === "codeEditor" ? (
-            <React.Suspense fallback={null}>
-              <CodeEditor value={mapStyle} onChange={this.onStyleChanged} />
-            </React.Suspense>
+            <CodeEditor value={mapStyle} onChange={this.onStyleChanged} />
           ) : undefined
         }
         layerEditor={
@@ -1828,7 +1867,6 @@ export class App extends React.Component<AppProps, AppState> {
               onLayerPreview={this.onLayerPreview}
               onLayerChanged={this.onLayerChanged}
               sources={sources}
-              styleColors={collectStyleColors(mapStyle.layers)}
               spec={spec}
               onLayerIdChange={this.onLayerIdChange}
               onLayerDestroy={this.onLayerDestroy}
@@ -1847,29 +1885,6 @@ export class App extends React.Component<AppProps, AppState> {
       />
     )
   }
-}
-
-/** Most-used literal colors across the style, for the quick-pick row in the layer editor. */
-const styleColorCache = new WeakMap<LayerSpecification[], string[]>()
-function collectStyleColors(layers: LayerSpecification[]): string[] {
-  const cached = styleColorCache.get(layers)
-  if (cached) return cached
-  const counts = new globalThis.Map<string, number>()
-  for (const layer of layers) {
-    const paint = (layer.paint ?? {}) as Record<string, unknown>
-    for (const [key, value] of Object.entries(paint)) {
-      if (key.endsWith("-color") && typeof value === "string" && Color.parse(value)) {
-        const color = value.toLowerCase()
-        counts.set(color, (counts.get(color) ?? 0) + 1)
-      }
-    }
-  }
-  const colors = [...counts]
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 16)
-    .map(([color]) => color)
-  styleColorCache.set(layers, colors)
-  return colors
 }
 
 export default function ConfirmableApp(props: Omit<React.ComponentProps<typeof App>, "confirm">) {

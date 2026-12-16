@@ -51,8 +51,10 @@ describe("muse-regressions", () => {
         onStyleChanged={onStyleChanged}
       />,
     )
+    expect(screen.getByRole("columnheader", { name: "Variable name" })).toBeTruthy()
+    expect(screen.getByRole("columnheader", { name: "Default value" })).toBeTruthy()
     const names = screen.getAllByRole("textbox", {
-      name: "Key",
+      name: "Variable name",
     })
     fireEvent.change(names[0], {
       target: {
@@ -62,7 +64,15 @@ describe("muse-regressions", () => {
     fireEvent.blur(names[0])
     expect(onStyleChanged).not.toHaveBeenCalled()
     expect(useEditorUiStore.getState().infos.join()).toContain("unique")
-    const view = await waitForJsonEditor(1)
+    fireEvent.click(screen.getByTitle("enabled"))
+    fireEvent.click(screen.getByRole("button", { name: "JSON" }))
+    const canceled = await waitForJsonEditor()
+    act(() => canceled.dispatch({ changes: { from: 0, to: 5, insert: "true" } }))
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }))
+    expect(onStyleChanged).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByTitle("enabled"))
+    fireEvent.click(screen.getByRole("button", { name: "JSON" }))
+    const view = await waitForJsonEditor()
     expect(view.state.doc.toString()).toBe("false")
     act(() =>
       view.dispatch({
@@ -73,6 +83,8 @@ describe("muse-regressions", () => {
         },
       }),
     )
+    expect(onStyleChanged).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }))
     expect(onStyleChanged.mock.calls.at(-1)?.[0].state).toEqual({
       count: {
         default: 0,

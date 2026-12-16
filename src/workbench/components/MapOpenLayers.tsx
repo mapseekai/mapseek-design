@@ -63,7 +63,7 @@ class MapOpenLayersInternal extends React.Component<
   private styleRequest = 0
   private camera: OpenLayersCamera | null = null
   map: Map | null = null
-  container: HTMLDivElement | null = null
+  container: HTMLElement | null = null
   overlay: Overlay | undefined
   popupContainer: HTMLElement | null = null
   private eventKeys: EventsKey[] = []
@@ -263,14 +263,13 @@ class MapOpenLayersInternal extends React.Component<
             </div>
           </div>
         )}
-        <div
+        <section
           ref={(x) => {
             this.container = x
           }}
           className="size-full"
-          role="region"
           aria-label={t("Map view")}
-        ></div>
+        ></section>
       </div>
     )
   }

@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo } from "react"
-import { IconEye, IconEyeOff, IconFilter, IconStack2 } from "@tabler/icons-react"
+import { IconEye, IconEyeOff, IconStack2 } from "@tabler/icons-react"
 import { v8 } from "@maplibre/maplibre-gl-style-spec"
 import type { TFunction } from "i18next"
 import type { LayerSpecification, SourceSpecification } from "maplibre-gl"
@@ -9,12 +9,13 @@ import type { MappedError, MappedLayerErrors, OnMoveLayerCallback } from "../lib
 import { changeProperty } from "../lib/layer"
 import { layerTypeLabelKey } from "../lib/layer-names"
 import { isLayerHidden } from "../lib/layer-visibility"
-import { LayerEditorGroup } from "../ui/blocks/layer-editor-group"
+import { LayerDataPopover } from "./LayerEditor/LayerDataPopover"
 import { LayerStyleEditor, type LayerStyleEditorTab } from "../ui/blocks/layer-style-editor"
 import { Button } from "../ui/components/button"
+import { preloadJsonEditor } from "./InputJson"
 import IconLayer from "./IconLayer"
 import { LayerAppearanceEditor, type LayerPropertyGroup } from "./LayerEditor/LayerAppearanceEditor"
-import LayerEditorFilter from "./LayerEditor/LayerEditorFilter"
+import { FilterPopover } from "./LayerEditor/FilterPopover"
 import LayerEditorJson from "./LayerEditor/LayerEditorJson"
 import LayerEditorLayer from "./LayerEditor/LayerEditorLayer"
 import { StylingPopoverProvider } from "./styling-popover"
@@ -64,7 +65,6 @@ export function getLayerPropertyGroups(
     ? symbolContent === "icon" ? ICON_FIELDS : TEXT_FIELDS
     : COMMON_FIELDS_BY_TYPE[type] ?? []
   add("common", "Common styles", common)
-  add("visibility", "Visibility zoom", ["visibility"])
 
   if (type === "line") {
     add("patterns", "Pattern and gradient", ["line-pattern", "line-gradient"])
@@ -149,7 +149,6 @@ interface LayerEditorProps extends WithTranslation {
   isLastLayer?: boolean
   layerIndex: number
   errors?: MappedError[]
-  styleColors?: string[]
   onClose?: () => void
 }
 
@@ -168,10 +167,10 @@ function LayerEditor({
   isLastLayer,
   layerIndex,
   errors,
-  styleColors,
   onClose,
   t,
 }: LayerEditorProps) {
+
   const hasText = layer.type === "symbol" && Boolean(layer.layout?.["text-field"])
   const hasIcon = layer.type === "symbol" && Boolean(layer.layout?.["icon-image"])
   const symbolContent = hasText === hasIcon ? "both" : hasText ? "text" : "icon"
@@ -210,6 +209,17 @@ function LayerEditor({
       keepMounted: true,
       content: (
         <StylingPopoverProvider key={layerKey}>
+          <LayerEditorLayer
+            part="settings"
+            onLayerPreview={onLayerPreview}
+            layer={layer}
+            layerIndex={layerIndex}
+            sources={sources}
+            errors={errorData}
+            onLayerIdChange={onLayerIdChange}
+            onLayerChanged={onLayerChanged}
+            onChangeProperty={changeLayerProperty}
+          />
           <LayerAppearanceEditor
             layer={layer}
             layerIndex={layerIndex}
@@ -217,10 +227,8 @@ function LayerEditor({
             spec={spec}
             sourceType={layerSource ? sources[layerSource]?.type : undefined}
             errors={errorData}
-            palette={styleColors}
             onLayerPreview={onLayerPreview}
             onShowLayer={isHidden ? () => onLayerVisibilityToggle(layerIndex) : undefined}
-            onLayerChanged={onLayerChanged}
             onChangeProperty={changeLayerProperty}
           />
         </StylingPopoverProvider>
@@ -232,42 +240,30 @@ function LayerEditor({
       id: "data",
       label: t("Data"),
       content: (
-        <div className="p-3">
-          <LayerEditorGroup
+        <div className="flex flex-col gap-2 p-3">
+          <LayerDataPopover
+            key={`source-${layerKey}`}
+            icon={IconStack2}
+            label={t("Layer data source")}
+            title={t("Data source settings")}
+            summary={sourceName || "—"}
+          >
+            <LayerEditorLayer
+              part="data"
+              layer={layer}
+              layerIndex={layerIndex}
+              sources={sources}
+              errors={errorData}
+              onLayerIdChange={onLayerIdChange}
+              onLayerChanged={onLayerChanged}
+              onChangeProperty={changeLayerProperty}
+            />
+          </LayerDataPopover>
+          <FilterPopover
             key={layerKey}
-            sections={[
-              {
-                id: "source",
-                title: t("Layer data source"),
-                icon: IconStack2,
-                dataWdKey: "Source",
-                children: (
-                  <LayerEditorLayer
-                    part="data"
-                    layer={layer}
-                    layerIndex={layerIndex}
-                    sources={sources}
-                    errors={errorData}
-                    onLayerIdChange={onLayerIdChange}
-                    onLayerChanged={onLayerChanged}
-                    onChangeProperty={changeLayerProperty}
-                  />
-                ),
-              },
-              {
-                id: "filter",
-                title: t("Filter"),
-                icon: IconFilter,
-                dataWdKey: t("Filter"),
-                children: (
-                  <LayerEditorFilter
-                    layer={layer}
-                    errors={errorData}
-                    onChangeProperty={changeLayerProperty}
-                  />
-                ),
-              },
-            ]}
+            layer={layer}
+            errors={errorData}
+            onChangeProperty={changeLayerProperty}
           />
         </div>
       ),
@@ -275,23 +271,8 @@ function LayerEditor({
   }
   tabs.push(
     {
-      id: "settings",
-      label: t("Settings"),
-      content: (
-        <LayerEditorLayer
-          part="settings"
-          layer={layer}
-          layerIndex={layerIndex}
-          sources={sources}
-          errors={errorData}
-          onLayerIdChange={onLayerIdChange}
-          onLayerChanged={onLayerChanged}
-          onChangeProperty={changeLayerProperty}
-        />
-      ),
-    },
-    {
       id: "json",
+      preload: preloadJsonEditor,
       label: t("JSON"),
       content: (
         <LayerEditorJson
@@ -352,15 +333,15 @@ function LayerEditor({
         {
           id: "moveLayerUp",
           label: t("Move layer up"),
-          disabled: isFirstLayer,
-          onSelect: () => onMoveLayer({ oldIndex: layerIndex, newIndex: layerIndex - 1 }),
+          disabled: isLastLayer,
+          onSelect: () => onMoveLayer({ oldIndex: layerIndex, newIndex: layerIndex + 1 }),
           dataWdKey: "menu-move-layer-up",
         },
         {
           id: "moveLayerDown",
           label: t("Move layer down"),
-          disabled: isLastLayer,
-          onSelect: () => onMoveLayer({ oldIndex: layerIndex, newIndex: layerIndex + 1 }),
+          disabled: isFirstLayer,
+          onSelect: () => onMoveLayer({ oldIndex: layerIndex, newIndex: layerIndex - 1 }),
           dataWdKey: "menu-move-layer-down",
         },
         {

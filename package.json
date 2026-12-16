@@ -39,6 +39,7 @@
     "dev": "vite",
     "build": "vite build --mode library && tsc -p tsconfig.build.json",
     "build:demo": "vite build --outDir demo-dist",
+    "preview": "vite preview --outDir demo-dist",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "lint": "oxlint"

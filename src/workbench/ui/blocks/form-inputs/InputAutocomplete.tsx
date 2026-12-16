@@ -9,6 +9,8 @@ import {
 } from "../../components/combobox"
 
 export type InputAutocompleteProps = {
+  emptyText?: string
+  controlSize?: "sm" | "default"
   value?: string
   options?: string[][]
   onChange?(value: string | undefined): unknown
@@ -20,10 +22,14 @@ const NOOP = () => {}
 
 export function InputAutocomplete({
   value,
+  emptyText,
+  controlSize,
   options = EMPTY_OPTIONS,
   onChange = NOOP,
   "aria-label": ariaLabel,
 }: InputAutocompleteProps) {
+  const labels = React.useMemo(() => new Map(options.map(([key, label]) => [key, label || key])), [options])
+  const items = React.useMemo(() => Array.from(labels.keys()), [labels])
   const [inputValue, setInputValue] = React.useState(value || "")
   const [prevValue, setPrevValue] = React.useState(value)
   const inputRef = React.useRef<HTMLInputElement>(null)
@@ -61,8 +67,9 @@ export function InputAutocomplete({
 
   return (
     <div className="w-full" data-slot="input-autocomplete">
-      <Combobox value={inputValue} onValueChange={handleValueChange}>
+      <Combobox items={items} value={inputValue} onValueChange={handleValueChange}>
         <ComboboxInput
+          controlSize={controlSize}
           ref={inputRef}
           value={inputValue}
           onChange={(event) => setInputValue(event.currentTarget.value)}
@@ -77,13 +84,13 @@ export function InputAutocomplete({
         />
         {options.length > 0 && (
           <ComboboxContent className="min-w-50">
-            <ComboboxEmpty>No results found.</ComboboxEmpty>
+            {emptyText && <ComboboxEmpty>{emptyText}</ComboboxEmpty>}
             <ComboboxList>
-              {options.map((option) => (
-                <ComboboxItem key={option[0]} value={option[0]}>
-                  {option[1] || option[0]}
+              {(key: string) => (
+                <ComboboxItem key={key} value={key}>
+                  {labels.get(key)}
                 </ComboboxItem>
-              ))}
+              )}
             </ComboboxList>
           </ComboboxContent>
         )}

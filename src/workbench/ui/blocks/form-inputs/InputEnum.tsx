@@ -38,27 +38,48 @@ export const InputEnum: React.FC<InputEnumProps> = ({
 }) => {
   const currentValue = value || defaultValue || ""
 
-  if (options.length <= 3 && optionsLabelLength(options) <= 20) {
-    return (
-      <InputMultiInput
-        name={name}
-        options={options}
-        value={currentValue}
-        onChange={onChange}
-        aria-label={ariaLabel || label}
-        controlSize={controlSize}
-      />
-    )
-  } else {
-    return (
-      <InputSelect
-        options={options}
-        value={currentValue}
-        onChange={onChange}
-        aria-label={ariaLabel || label}
-        placeholder={placeholder}
-        size={controlSize}
-      />
-    )
-  }
+  const canInline = options.length <= 3 && optionsLabelLength(options) <= 20
+  const container = React.useRef<HTMLDivElement>(null)
+  const layoutKey = canInline ? JSON.stringify([controlSize, options]) : ""
+  const [overflowKey, setOverflowKey] = React.useState<string | null>(null)
+
+  // Measure the translated buttons in their actual column, including borders and padding.
+  React.useLayoutEffect(() => {
+    const el = container.current
+    if (!el || !layoutKey || typeof ResizeObserver === "undefined") return
+    let minimum = 0
+    const measure = () => {
+      const group = el.querySelector("fieldset")
+      if (group && group.scrollWidth > group.clientWidth) minimum = group.scrollWidth
+      if (el.clientWidth) setOverflowKey(el.clientWidth < minimum ? layoutKey : null)
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [layoutKey])
+
+  return (
+    <div ref={container} className="min-w-0 w-full">
+      {canInline && overflowKey !== layoutKey ? (
+        <InputMultiInput
+          name={name}
+          options={options}
+          value={currentValue}
+          onChange={onChange}
+          aria-label={ariaLabel || label}
+          controlSize={controlSize}
+        />
+      ) : (
+        <InputSelect
+          options={options}
+          value={currentValue}
+          onChange={onChange}
+          aria-label={ariaLabel || label}
+          placeholder={placeholder}
+          size={controlSize}
+        />
+      )}
+    </div>
+  )
 }

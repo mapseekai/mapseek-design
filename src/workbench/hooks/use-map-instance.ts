@@ -1,6 +1,6 @@
 import isEqual from "lodash.isequal"
 import "../lib/maplibre-worker"
-import { useEffect, useRef, useState } from "react"
+import { useEffectEvent, useEffect, useRef, useState } from "react"
 import * as MapLibreGl from "maplibre-gl"
 import {
   type Map as MapLibreMap,
@@ -41,7 +41,7 @@ type UseMapInstanceOptions = Partial<MapOptions> & {
 const EMPTY_OPTIONS: UseMapInstanceOptions = {}
 
 type UseMapInstanceProps = {
-  container: HTMLDivElement | null
+  container: HTMLElement | null
   mapStyle: StyleSpecification
   options?: UseMapInstanceOptions
   onChange?: (value: { center: MapLibreGl.LngLat; zoom: number }) => void
@@ -86,8 +86,12 @@ export const useMapInstance = ({
     }
   }, [onChange, onDataChange, onMapLoaded, onMapRemoved, options.transformRequest])
 
+  // Read construction options only when attaching to a new container.
+  // Later updates use setStyle and debug setters without replacing the map.
+  const getInitialOptions = useEffectEvent(() => ({ options, mapStyle, prepareStyle }))
   useEffect(() => {
     if (!container || mapRef.current) return
+    const { options, mapStyle, prepareStyle } = getInitialOptions()
 
     let cancelled = false
     let hasLoaded = false

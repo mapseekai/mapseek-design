@@ -13,6 +13,7 @@ export interface LayerStyleEditorTab {
   id: string
   label: React.ReactNode
   content: React.ReactNode
+  preload?: () => void
   keepMounted?: boolean
 }
 

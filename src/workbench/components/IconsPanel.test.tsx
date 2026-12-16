@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
 import { useState } from "react"
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest"
 import i18n from "../i18n"
@@ -18,7 +18,15 @@ describe("Icons panel", () => {
     useEditorUiStore.setState(useEditorUiStore.getInitialState(), true)
   })
 
-  it("edits the single sprite URL and manages multiple sprite sources", () => {
+  it("shows only the empty state below the header without a sprite", () => {
+    render(<IconsPanel mapStyle={style.emptyStyle} onStyleChanged={vi.fn()} />)
+    screen.getByText("No icons available.")
+    expect(screen.queryByRole("textbox")).toBeNull()
+    expect(screen.queryByRole("heading", { name: "Available icons" })).toBeNull()
+    screen.getByRole("button", { name: "Add sprite" })
+  })
+
+  it("edits the single sprite URL and manages multiple sprite sources", async () => {
     const initialStyle = {
       ...style.emptyStyle,
       glyphs: "https://example.test/fonts/{fontstack}/{range}.pbf",
@@ -40,31 +48,35 @@ describe("Icons panel", () => {
     render(<Editor />)
 
     screen.getByRole("heading", { name: "Icons" })
-    screen.getByText("No icons available.")
+    expect(screen.queryByText("No icons available.")).toBeNull()
     expect(screen.queryByRole("button", { name: "Add New Source" })).toBeNull()
     expect(screen.queryByRole("textbox", { name: "Glyphs URL" })).toBeNull()
-    const field = screen.getByRole("textbox", { name: "Sprite URL" })
+    expect(screen.queryByRole("textbox", { name: "Sprite URL" })).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: /Sprite sheet/ }))
+    const edit = within(await screen.findByRole("dialog", { name: "Edit sprite" }))
+    const field = edit.getByRole("textbox", { name: "Sprite URL" })
     const url = "https://example.test/icons"
     fireEvent.change(field, { target: { value: url } })
     fireEvent.blur(field)
+    expect(onStyleChanged).not.toHaveBeenCalled()
+    fireEvent.click(edit.getByRole("button", { name: "Save" }))
     expect(onStyleChanged).toHaveBeenLastCalledWith({ ...initialStyle, sprite: url })
 
-    fireEvent.click(screen.getByRole("button", { name: "Use multiple sprites" }))
+    fireEvent.click(await screen.findByRole("button", { name: "Add sprite" }))
+    const dialog = within(await screen.findByRole("dialog"))
+    const extra = "https://example.test/extra"
+    fireEvent.change(dialog.getByRole("textbox", { name: "Sprite URL" }), { target: { value: extra } })
+    fireEvent.click(dialog.getByRole("button", { name: "Add" }))
     expect(onStyleChanged).toHaveBeenLastCalledWith({
       ...initialStyle,
-      sprite: [{ id: "default", url }],
+      sprite: [{ id: "default", url }, { id: "sprite1", url: extra }],
     })
 
-    fireEvent.click(screen.getByRole("button", { name: "Add sprite" }))
+    fireEvent.click(await screen.findByRole("button", { name: /Sprite sheet/ }))
+    fireEvent.click(await screen.findByRole("button", { name: "Remove sprite" }))
     expect(onStyleChanged).toHaveBeenLastCalledWith({
       ...initialStyle,
-      sprite: [{ id: "default", url }, { id: "sprite1", url: "" }],
-    })
-
-    fireEvent.click(screen.getAllByRole("button", { name: "Remove sprite" })[0])
-    expect(onStyleChanged).toHaveBeenLastCalledWith({
-      ...initialStyle,
-      sprite: [{ id: "sprite1", url: "" }],
+      sprite: [{ id: "sprite1", url: extra }],
     })
   })
 
@@ -94,7 +106,7 @@ describe("Icons panel", () => {
   })
 
 
-  it("mounts icon thumbnails in batches and searches the whole atlas", () => {
+  it("lists and searches the entire atlas without pagination", () => {
     const preview = { image: "data:image/png;base64,YQ==", x: 0, y: 0, width: 16, height: 16 }
     useEditorUiStore.setState({
       spritePreviews: Object.fromEntries(Array.from({ length: 500 }, (_, index) =>
@@ -103,19 +115,13 @@ describe("Icons panel", () => {
     })
     const { container } = render(<IconsPanel mapStyle={style.emptyStyle} onStyleChanged={vi.fn()} />)
     const count = () => container.querySelectorAll("image").length
-    expect(count()).toBeGreaterThan(0)
-    expect(count()).toBeLessThan(100)
-    const firstBatch = count()
-    const more = screen.getByRole("button", { name: "Show more icons" })
-    more.focus()
-    fireEvent.click(more)
-    expect(count()).toBe(firstBatch * 2)
-    expect(document.activeElement).toBe(more)
+    expect(count()).toBe(500)
+    expect(screen.queryByRole("button", { name: "Show more icons" })).toBeNull()
 
     const search = screen.getByRole("searchbox", { name: "Search icons" })
     fireEvent.change(search, { target: { value: "ICON-499" } })
     expect(screen.getByRole("listitem").textContent).toBe("icon-499")
     fireEvent.change(search, { target: { value: "" } })
-    expect(count()).toBe(firstBatch)
+    expect(count()).toBe(500)
   })
 })

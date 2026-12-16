@@ -1,7 +1,8 @@
+import { Choice } from "../../components/choice"
 import React from "react"
-import { cn } from "../../lib/utils"
 
 export type InputMultiInputProps = {
+  icons?: Record<string, React.ReactNode>
   name?: string
   value: string
   options: (string | [string, string])[]
@@ -14,6 +15,7 @@ export const InputMultiInput: React.FC<InputMultiInputProps> = ({
   name,
   value,
   options: propsOptions,
+  icons,
   onChange,
   "aria-label": ariaLabel,
   controlSize = "sm",
@@ -25,35 +27,27 @@ export const InputMultiInput: React.FC<InputMultiInputProps> = ({
       ? (propsOptions as string[]).map((v) => [v, v])
       : (propsOptions as [string, string][])
 
+  const groupId = React.useId()
   const selectedValue = value || (options.length > 0 ? options[0][0] : undefined)
-  const heightClass =
-    controlSize === "lg" ? "h-9" : controlSize === "default" ? "h-8" : "h-7"
-
   return (
     <fieldset className="m-0 flex min-w-0 items-center border-none p-0" aria-label={ariaLabel}>
       {options.map(([val, label]) => {
         const isSelected = val === selectedValue
         return (
-          <button
-            type="button"
+          <Choice
             key={val}
-            role="radio"
-            aria-checked={isSelected}
-            name={name}
+            icon={!!icons?.[val]}
+            title={icons?.[val] ? label : undefined}
+            checked={isSelected}
+            name={name ? `${name}-${groupId}` : groupId}
             value={val}
-            onClick={() => {
+            onChange={() => {
               if (!isSelected) onChange(val)
             }}
-            className={cn(
-              "z-0 -ml-px flex flex-1 cursor-pointer items-center justify-center border border-input px-3 text-body-sm-medium whitespace-nowrap transition-colors first:ml-0 hover:bg-muted/60 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring focus-visible:outline-none",
-              heightClass,
-              isSelected
-                ? "z-10 border-primary/50 bg-selection-bg text-primary hover:bg-selection-bg"
-                : "bg-card text-muted-foreground",
-            )}
+            size={controlSize}
           >
-            {label}
-          </button>
+            {icons?.[val] ?? label}
+          </Choice>
         )
       })}
     </fieldset>

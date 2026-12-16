@@ -43,8 +43,7 @@ describe("LayerListItem", () => {
       </ul>,
     )
 
-    // Label is a div with role=button (click area spans the whole label)
-    expect(markup).toContain('role="button"')
+    expect(markup).toMatch(/<button[^>]*aria-pressed="true"/)
     expect(markup).toContain('aria-pressed="true"')
     expect(markup).toContain("border-primary/20")
     expect(markup).toContain("bg-selection-bg")

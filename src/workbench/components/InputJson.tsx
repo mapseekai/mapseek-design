@@ -1,14 +1,36 @@
+import type { JsonEditorProps } from "../ui/blocks/json-editor/JsonEditor"
 import type { StyleFieldSpec } from "../../style-spec-types"
 import { useTranslation } from "react-i18next"
-import { Suspense, lazy, type FC, useCallback, useId, useEffect } from "react"
+import { type FC, useCallback, useId, useEffect } from "react"
 import { validate, validateStyleMin, latest } from "@maplibre/maplibre-gl-style-spec"
 import { validateSpecValue } from "../../spec-validation"
 import { useEditorUiStore } from "../lib/store/editor-ui-store"
+import { lazyPanel } from "./lazy-panel"
 import { cn } from "../lib/utils"
 
-const LazyJsonEditor = lazy(() =>
-  import("../ui/blocks/json-editor/JsonEditor").then((m) => ({ default: m.JsonEditor })),
+const LazyJsonEditor = lazyPanel<JsonEditorProps>(
+  () => import("../ui/blocks/json-editor/JsonEditor").then((m) => ({ default: m.JsonEditor })),
+  "JSON editor",
+  "Could not open JSON editor.",
+  function JsonPreview({ value, withScroll, editorClassName, ariaLabel }) {
+    return (
+      <pre
+        className={cn(
+          "m-0 h-90 max-h-full min-h-0 w-full overflow-auto border border-input bg-background p-2 font-mono text-body-md",
+          withScroll && "h-full",
+          editorClassName,
+        )}
+        data-wd-key="json-editor"
+        aria-label={ariaLabel}
+        aria-busy="true"
+      >
+        {JSON.stringify(value, null, 2)}
+      </pre>
+    )
+  },
 )
+
+export const preloadJsonEditor = LazyJsonEditor.preload
 
 export type InputJsonProps = {
   value: unknown
@@ -20,6 +42,8 @@ export type InputJsonProps = {
   spec?: StyleFieldSpec
   propertyKey?: string
   propertyType?: string
+  hideTitle?: boolean
+  onInvalidChange?(invalid: boolean): void
   validateValue?: (value: unknown) => string[]
   withScroll?: boolean
 }
@@ -35,6 +59,8 @@ const InputJson: FC<InputJsonProps> = ({
   spec,
   propertyKey = "value",
   propertyType = "",
+  hideTitle,
+  onInvalidChange,
   validateValue: customValidate,
 }) => {
   const { t } = useTranslation()
@@ -75,40 +101,29 @@ const InputJson: FC<InputJsonProps> = ({
     [lintType, spec, propertyKey, propertyType, customValidate, sources],
   )
   const onValidationChange = useCallback(
-    (errors: string[]) => useEditorUiStore.getState().setDraftErrors(id, errors),
-    [id],
+    (errors: string[]) => {
+      useEditorUiStore.getState().setDraftErrors(id, errors)
+      onInvalidChange?.(errors.length > 0)
+    },
+    [id, onInvalidChange],
   )
   useEffect(() => () => useEditorUiStore.getState().setDraftErrors(id, []), [id])
 
   return (
-    <Suspense
-      fallback={
-        <div
-          className={cn(
-            "relative flex h-90 max-h-full min-h-0 w-full flex-col overflow-hidden border border-input bg-background",
-            withScroll && "h-full",
-            className,
-          )}
-          data-wd-key="json-editor"
-          role="group"
-          aria-busy="true"
-        />
-      }
-    >
-      <LazyJsonEditor
-        value={value}
-        validate={validateValue}
-        onValidationChange={onValidationChange}
-        onChange={(nextValue) => onChange(nextValue as object)}
-        onFocus={onFocus}
-        onBlur={onBlur}
-        ariaLabel={t("JSON editor")}
-        title={t(lintType === "expression" ? "Expression" : "JSON editor")}
-        editorClassName={className}
-        theme="app"
-        withScroll={withScroll}
-      />
-    </Suspense>
+    <LazyJsonEditor
+      fullDocument={lintType === "style"}
+      value={value}
+      validate={validateValue}
+      onValidationChange={onValidationChange}
+      onChange={(nextValue) => onChange(nextValue as object)}
+      onFocus={onFocus}
+      onBlur={onBlur}
+      ariaLabel={t("JSON editor")}
+      title={hideTitle ? null : t(lintType === "expression" ? "Expression" : "JSON editor")}
+      editorClassName={className}
+      theme="app"
+      withScroll={withScroll}
+    />
   )
 }
 

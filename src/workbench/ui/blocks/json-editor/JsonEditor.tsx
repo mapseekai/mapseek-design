@@ -23,6 +23,7 @@ export type JsonEditorTheme = "app" | "light" | "dark" | "none" | Extension
 
 export interface JsonEditorProps {
   value: unknown
+  fullDocument?: boolean
   onChange(value: unknown): void
   title?: string | null
   ariaLabel?: string
@@ -119,8 +120,8 @@ const appJsonEditorTheme = EditorView.theme({
 const appJsonHighlightStyle = syntaxHighlighting(
   HighlightStyle.define([
     { tag: tags.propertyName, color: "var(--primary)" },
-    { tag: tags.string, color: "var(--cat-2)" },
-    { tag: tags.number, color: "var(--cat-3)" },
+    { tag: tags.string, color: "var(--json-string)" },
+    { tag: tags.number, color: "var(--json-number)" },
     { tag: tags.bool, color: "var(--cat-4)" },
     { tag: tags.null, color: "var(--muted-foreground)" },
     { tag: tags.punctuation, color: "var(--muted-foreground)" },
@@ -178,6 +179,7 @@ class EditorBoundary extends Component<
 
 export function JsonEditor({
   value,
+  fullDocument = false,
   onChange,
   title = null,
   ariaLabel = "JSON editor",
@@ -192,13 +194,21 @@ export function JsonEditor({
   validate,
   onValidationChange,
 }: JsonEditorProps) {
-  const [code, setCode] = useState(() => formatJsonValue(value))
+  // The compact formatter re-serializes each subtree. For full styles, use
+  // one native pass and keep numeric coordinate pairs together on one line.
+  const formattedValue = useMemo(() => {
+    if (!fullDocument) return formatJsonValue(value)
+    return JSON.stringify(value ?? {}, null, 2).replace(
+      /\[\n +([-+0-9.eE]+),\n +([-+0-9.eE]+)\n +\]/g,
+      "[$1, $2]",
+    )
+  }, [value, fullDocument])
+  const [code, setCode] = useState(formattedValue)
   const [isFocused, setIsFocused] = useState(false)
   const isFocusedRef = useRef(false)
   const formattedValueRef = useRef(code)
   const pendingFormattedValueRef = useRef<{ code: string } | null>(null)
 
-  const formattedValue = useMemo(() => formatJsonValue(value), [value])
   const getValidation = useMemo(() => createJsonValidator(validate), [validate])
   const extensions = useMemo(
     () => [
@@ -223,14 +233,14 @@ export function JsonEditor({
       theme === "app" ? [appJsonEditorTheme, appJsonHighlightStyle] : [],
       EditorState.tabSize.of(2),
       EditorView.lineWrapping,
-      EditorView.contentAttributes.of({ "aria-label": ariaLabel }),
+      EditorView.contentAttributes.of({ "aria-label": ariaLabel, tabindex: "0" }),
     ],
     [theme, getValidation, ariaLabel],
   )
   const { messages } = getValidation(code)
   const messageKey = JSON.stringify(messages)
   useEffect(() => {
-    onValidationChange?.(messages)
+    onValidationChange?.(JSON.parse(messageKey) as string[])
   }, [messageKey, onValidationChange])
 
   const codeMirrorTheme = theme === "app" ? "none" : theme
@@ -276,14 +286,13 @@ export function JsonEditor({
   }, [onBlur])
 
   return (
-    <div
+    <fieldset
       className={cn(
         "relative flex h-90 max-h-full min-h-0 w-full flex-col overflow-hidden border border-input bg-background",
         withScroll && "h-full",
         className,
       )}
       data-wd-key="json-editor"
-      role="group"
       aria-label={ariaLabel}
     >
       {title !== null ? (
@@ -341,6 +350,6 @@ export function JsonEditor({
           />
         </EditorBoundary>
       </div>
-    </div>
+    </fieldset>
   )
 }

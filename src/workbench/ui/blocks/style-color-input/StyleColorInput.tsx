@@ -74,6 +74,11 @@ export function StyleColorInput({
   const hasButton = mode === "button" || mode === "button-input"
   const hasInput = mode === "input" || mode === "button-input"
 
+  const updateOpen = (nextOpen: boolean, details?: StyleColorPopoverOpenChangeDetails) => {
+    if (!isControlled) setUncontrolledOpen(nextOpen)
+    onOpenChange?.(nextOpen, details)
+  }
+
   const setOpen = (nextOpen: boolean, details?: StyleColorPopoverOpenChangeDetails) => {
     if (disabled && nextOpen) {
       return
@@ -83,8 +88,7 @@ export function StyleColorInput({
       return
     }
 
-    if (!isControlled) setUncontrolledOpen(nextOpen)
-    onOpenChange?.(nextOpen, details)
+    updateOpen(nextOpen, details)
   }
 
   const handlePickerChange = (nextValue: unknown, formatted?: string) => {
@@ -100,7 +104,7 @@ export function StyleColorInput({
   const picker = isOpen
     ? (renderPicker?.({
         value: displayValue,
-        close: () => setOpen(false),
+        close: () => updateOpen(false),
       }) ?? (
         <div className="flex flex-col gap-3">
           <ColorPicker value={displayValue} onChange={handlePickerChange} className="w-64">
@@ -118,7 +122,7 @@ export function StyleColorInput({
           {palette && palette.length > 0 && (
             <div className="flex w-64 flex-col gap-1.5 border-t border-border pt-2">
               <div className="text-body-sm text-muted-foreground">{paletteLabel}</div>
-              <div role="group" aria-label={paletteLabel} className="flex flex-wrap gap-1">
+              <fieldset  aria-label={paletteLabel} className="flex flex-wrap gap-1">
                 {palette.map((color) => (
                   <button
                     key={color}
@@ -131,7 +135,7 @@ export function StyleColorInput({
                     style={{ "--palette-bg": color } as React.CSSProperties}
                   />
                 ))}
-              </div>
+              </fieldset>
             </div>
           )}
         </div>

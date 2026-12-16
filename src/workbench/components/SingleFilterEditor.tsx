@@ -61,6 +61,7 @@ export default class SingleFilterEditor extends React.Component<SingleFilterEdit
         }
         property={
           <InputAutocomplete
+              emptyText={i18n.t("No results found.")}
             aria-label={this.props.compact ? "字段" : "key"}
             value={propertyName}
             options={this.context}

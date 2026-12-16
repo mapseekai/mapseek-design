@@ -1,15 +1,17 @@
 import React, { useState, useRef } from "react"
-import { IconDots, IconPlus, IconTrash } from "@tabler/icons-react"
+import { IconDatabase, IconDots, IconSettings, IconPlus, IconTrash } from "@tabler/icons-react"
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "../ui/components/dropdown-menu"
 import type { SourceSpecification } from "maplibre-gl"
 import { useTranslation } from "react-i18next"
 
+import { Dialog, DialogBody, DialogContent, DialogFooter } from "../ui/components/dialog"
 import { Button } from "../ui/components/button"
 import { useConfirm } from "../ui/components/confirm-dialog"
 import {
@@ -20,7 +22,7 @@ import {
   StyleEditorPanelRoot,
   StyleEditorPanelSection,
 } from "../ui/blocks/style-editor-panel/index"
-import ModalSourcesTypeEditor from "./modals/ModalSourcesTypeEditor"
+import ModalSourcesTypeEditor, { SourceAdvancedSettings } from "./modals/ModalSourcesTypeEditor"
 
 import { getSourceEditorMode } from "../lib/source-editor-mode"
 
@@ -44,57 +46,98 @@ const ActiveModalSourcesTypeEditor: React.FC<ActiveModalSourcesTypeEditorProps> 
   onChange,
 }) => {
   const { t } = useTranslation()
-  const [open, setOpen] = useState(false)
+  const [invalidFilter, setInvalidFilter] = useState(false)
+  const [draft, setDraft] = useState<SourceSpecification | null>(null)
+  const [advanced, setAdvanced] = useState(false)
+  const openEditor = (showAdvanced: boolean) => {
+    setInvalidFilter(false)
+    setAdvanced(showAdvanced)
+    setDraft(structuredClone(source))
+  }
   const removeLabel = t("Remove '{{sourceId}}' source", { sourceId })
 
   return (
-    <StyleEditorPanelCard
-      title={sourceId}
-      open={open}
-      onOpenChange={setOpen}
-      meta={
-        <div className="flex items-center gap-1.5">
-          <span className="text-body-sm tabular-nums text-muted-foreground" title={t("Layers")}>
+    <>
+      <StyleEditorPanelCard
+        title={sourceId}
+        icon={<IconDatabase size={19} stroke={1.7} />}
+        subtitle={source.type === "geojson" ? "GeoJSON" : source.type.toUpperCase()}
+        onOpenDialog={() => openEditor(false)}
+        meta={
+          <span className="rounded-none bg-muted px-1.5 py-0.5 text-body-sm tabular-nums text-muted-foreground">
             {t("{{count}} layers", { count: layerCount })}
           </span>
-        </div>
-      }
-      action={
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            render={
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-xs"
-                aria-label={t("More actions")}
-                title={t("More actions")}
-              />
-            }
-          >
-            <IconDots size={14} stroke={1.75} />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="min-w-33">
-            <DropdownMenuGroup>
-              <DropdownMenuItem
-                variant="destructive"
-                aria-label={removeLabel}
-                onClick={() => onDelete(sourceId)}
-              >
-                <IconTrash size={14} stroke={1.75} />
-                {t("Remove")}
-              </DropdownMenuItem>
-            </DropdownMenuGroup>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      }
-    >
-      <ModalSourcesTypeEditor
-        onChange={onChange}
-        mode={getSourceEditorMode(source)}
-        source={source}
+        }
+        action={
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label={t("More actions")}
+                  title={t("More actions")}
+                />
+              }
+            >
+              <IconDots size={14} stroke={1.75} />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="min-w-33">
+              <DropdownMenuGroup>
+                <DropdownMenuItem onClick={() => openEditor(true)}>
+                  <IconSettings size={14} stroke={1.75} />
+                  {t("Advanced settings")}
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  variant="destructive"
+                  aria-label={removeLabel}
+                  onClick={() => onDelete(sourceId)}
+                >
+                  <IconTrash size={14} stroke={1.75} />
+                  {t("Remove")}
+                </DropdownMenuItem>
+              </DropdownMenuGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        }
       />
-    </StyleEditorPanelCard>
+      <Dialog open={draft !== null} onOpenChange={(open) => { if (!open) setDraft(null) }}>
+        <DialogContent
+          width={advanced ? "48rem" : "42rem"}
+          title={advanced
+            ? t("Advanced settings: {{sourceId}}", { sourceId })
+            : t("Edit source: {{sourceId}}", { sourceId })}
+        >
+          <DialogBody>
+            {draft && (advanced ? (
+              <SourceAdvancedSettings
+                onInvalid={setInvalidFilter}
+                value={draft}
+                onChange={(next) => setDraft(next as SourceSpecification)}
+              />
+            ) : (
+              <ModalSourcesTypeEditor
+                basicOnly
+                onChange={setDraft}
+                mode={getSourceEditorMode(source)}
+                source={draft}
+              />
+            ))}
+          </DialogBody>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDraft(null)}>{t("Cancel")}</Button>
+            <Button disabled={advanced && invalidFilter} onClick={() => {
+              if (draft) onChange(draft)
+              setDraft(null)
+            }}>
+              {t("Save")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
   )
 }
 
@@ -111,7 +154,7 @@ const SourcesPanel: React.FC<SourcesPanelProps> = ({ mapStyle, onStyleChanged, o
     Object.values(state.sources).some((source) => source.metadataLoadFailed),
   )
   const currentStyle = useRef(mapStyle)
-  currentStyle.current = mapStyle
+  React.useLayoutEffect(() => { currentStyle.current = mapStyle }, [mapStyle])
 
   const checkReferences = (sourceId: string) => {
     const references = sourceReferences(currentStyle.current, sourceId)
@@ -170,7 +213,7 @@ const SourcesPanel: React.FC<SourcesPanelProps> = ({ mapStyle, onStyleChanged, o
         }
       />
       <StyleEditorPanelContent>
-        <StyleEditorPanelSection title={t("Active Sources")} className="[&>h2]:border-b-0">
+        <StyleEditorPanelSection>
           {metadataFailed && onRetryMetadata && (
             <Button type="button" variant="outline" size="sm" onClick={onRetryMetadata}>
               {t("Retry source metadata")}
@@ -179,7 +222,12 @@ const SourcesPanel: React.FC<SourcesPanelProps> = ({ mapStyle, onStyleChanged, o
           {activeSources.length > 0 ? (
             <div className="flex flex-col gap-2">{activeSources}</div>
           ) : (
-            <StyleEditorPanelEmpty>{t("No active sources.")}</StyleEditorPanelEmpty>
+            <StyleEditorPanelEmpty
+              icon={<IconDatabase size={28} stroke={1.5} />}
+              hint={t("Add a data source to create layers from it.")}
+            >
+              {t("No active sources.")}
+            </StyleEditorPanelEmpty>
           )}
         </StyleEditorPanelSection>
       </StyleEditorPanelContent>

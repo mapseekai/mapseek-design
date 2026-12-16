@@ -6,9 +6,7 @@ import FieldId from "../FieldId"
 import FieldType from "../FieldType"
 import FieldSource from "../FieldSource"
 import FieldSourceLayer from "../FieldSourceLayer"
-import FieldMinZoom from "../FieldMinZoom"
-import FieldMaxZoom from "../FieldMaxZoom"
-import FieldComment from "../FieldComment"
+import { LayerZoomRange } from "./LayerZoomRange"
 import { changeType } from "../../lib/layer"
 import {
   acceptsSource,
@@ -22,9 +20,10 @@ type LayerEditorLayerProps = {
   layerIndex: number
   sources: { [key: string]: SourceSpecification & { layers: string[] } }
   errors: MappedLayerErrors
-  /** `data`: source and source-layer; `settings`: id, type, zoom range and comment. */
+  /** `data`: source and source-layer; `settings`: id, type and zoom range. */
   part: "data" | "settings"
   onLayerIdChange: (index: number, oldId: string, newId: string) => void
+  onLayerPreview?(index: number, layer?: LayerSpecification): void
   onLayerChanged: (index: number, layer: LayerSpecification) => void
   onChangeProperty: (
     group: keyof LayerSpecification | null,
@@ -41,15 +40,10 @@ const LayerEditorLayer: React.FC<LayerEditorLayerProps> = React.memo(
     errors,
     part,
     onLayerIdChange,
+    onLayerPreview,
     onLayerChanged,
     onChangeProperty,
   }) => {
-    let comment = ""
-    if (layer.metadata && typeof layer.metadata === "object") {
-      const metadata = layer.metadata as Record<string, unknown>
-      comment = typeof metadata["maputnik:comment"] === "string" ? metadata["maputnik:comment"] : ""
-    }
-
     let sourceLayerIds: string[] | undefined
     const layerSpec = layer as Exclude<LayerSpecification, BackgroundLayerSpecification>
     if (Object.prototype.hasOwnProperty.call(sources, layerSpec.source)) {
@@ -98,7 +92,7 @@ const LayerEditorLayer: React.FC<LayerEditorLayerProps> = React.memo(
     }
 
     return (
-      <div className="flex flex-col gap-3 bg-card p-4">
+      <div className="flex flex-col gap-1 border-b border-border bg-card px-4 py-2 [&_[data-slot=input-block-label]]:w-15">
         <FieldId
           value={layer.id}
           wdKey="layer-editor.layer-id"
@@ -115,22 +109,11 @@ const LayerEditorLayer: React.FC<LayerEditorLayerProps> = React.memo(
               onLayerChanged(layerIndex, changeType(layer, newType))
           }}
         />
-        <FieldMinZoom
-          error={errors.minzoom}
-          value={layer.minzoom}
-          onChange={(v) => onChangeProperty(null, "minzoom", v)}
-        />
-        <FieldMaxZoom
-          error={errors.maxzoom}
-          value={layer.maxzoom}
-          onChange={(v) => onChangeProperty(null, "maxzoom", v)}
-        />
-        <FieldComment
-          error={errors.comment}
-          value={comment}
-          onChange={(v) =>
-            onChangeProperty("metadata", "maputnik:comment", v === "" ? undefined : v)
-          }
+        <LayerZoomRange
+          layer={layer}
+          errors={errors}
+          onChange={(next) => onLayerChanged(layerIndex, next)}
+          onPreview={(next) => onLayerPreview?.(layerIndex, next)}
         />
       </div>
     )

@@ -42,7 +42,7 @@ describe("muse-regressions", () => {
         onChange={onChange}
       />,
     )
-    const open = screen.getByText("All source properties", { selector: "button" })
+    const open = screen.getByText("Advanced settings", { selector: "button" })
     const openDialog = async () => {
       fireEvent.click(open)
       return within(await screen.findByRole("dialog"))

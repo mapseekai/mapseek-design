@@ -1,4 +1,4 @@
-import { latest } from "@maplibre/maplibre-gl-style-spec"
+import { Color, latest } from "@maplibre/maplibre-gl-style-spec"
 import { type LayerSpecification } from "maplibre-gl"
 
 export function changeType(layer: LayerSpecification, newType: string): LayerSpecification {
@@ -69,13 +69,15 @@ export function changeProperty(
   } else {
     if (group) {
       const currentGroup = layer[group] as Record<string, unknown> | undefined
-      return {
-        ...layer,
-        [group]: {
-          ...currentGroup,
-          [property]: newValue,
-        },
-      } as LayerSpecification
+      const nextGroup = { ...currentGroup, [property]: newValue }
+      // MapLibre ignores background-color while a pattern is set, even for missing sprites.
+      if (
+        layer.type === "background" && group === "paint" && property === "background-color" &&
+        (typeof newValue !== "string" || Color.parse(newValue))
+      ) {
+        delete nextGroup["background-pattern"]
+      }
+      return { ...layer, [group]: nextGroup } as LayerSpecification
     } else {
       return {
         ...layer,

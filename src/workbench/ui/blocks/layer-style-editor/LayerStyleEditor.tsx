@@ -160,7 +160,7 @@ export function LayerStyleEditor({
             }
           >
             {tabs.map((tab) => (
-              <TabsTrigger key={tab.id} value={tab.id} className="h-7">
+              <TabsTrigger key={tab.id} value={tab.id} onPointerEnter={tab.preload} onFocus={tab.preload} className="h-7">
                 {tab.label}
               </TabsTrigger>
             ))}

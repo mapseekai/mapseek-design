@@ -1,5 +1,5 @@
 import type { StyleFieldSpec } from "../../style-spec-types"
-import { IconArrowBackUp } from "@tabler/icons-react"
+import { IconArrowBackUp, IconPlus, IconTrash } from "@tabler/icons-react"
 import { InputNumber, InputString } from "../ui/blocks/form-inputs/index"
 import { Button } from "../ui/components/button"
 import capitalize from "lodash.capitalize"
@@ -40,39 +40,40 @@ export function AnchorOffsetsEditor({
     onChange(result)
   }
   return (
-    <div className="flex flex-col gap-2">
-      {entries
-        .filter((_, i) => i % 2 === 0)
-        .map((_, i) => (
-          <div key={i} className="flex flex-col gap-2 border-b border-border pb-2">
-            <InputSelect
-              aria-label={t("Anchor")}
-              value={String(entries[i * 2] ?? "")}
-              options={anchors.map((anchor) => [anchor, t(capitalize(anchor))] as [string, string])}
-              onChange={(next) => update(i * 2, next)}
-            />
-            <InputArray
-              aria-label={t("Offset")}
-              type="number"
-              length={2}
-              itemLabels={[t("X"), t("Y")]}
-              value={entries[i * 2 + 1] as number[] | undefined}
-              onChange={(next) => update(i * 2 + 1, next)}
-            />
-            <Button
-              size="sm"
-              variant="ghost"
-              disabled={entries.length <= 2}
-              onClick={() =>
-                onChange(entries.filter((_, index) => index < i * 2 || index >= i * 2 + 2))
-              }
-            >
-              {t("Remove anchor")}
-            </Button>
-          </div>
-        ))}
-      <Button size="sm" variant="outline" onClick={() => onChange([...entries, "center", [0, 0]])}>
-        {t("Add anchor")}
+    <div className="flex min-w-0 flex-col gap-2">
+      {entries.length > 0 && (
+        <div className="grid grid-cols-anchor-fields items-center gap-2 text-body-sm text-muted-foreground">
+          <span>{t("Anchor")}</span>
+          <div className="grid grid-cols-2 gap-2"><span>{t("X")}</span><span>{t("Y")}</span></div>
+          <span />
+          {entries.filter((_, i) => i % 2 === 0).map((anchor, i) => (
+            <div key={i} className="col-span-full grid grid-cols-subgrid items-center text-foreground">
+              <InputSelect
+                aria-label={t("Anchor")}
+                value={String(anchor ?? "")}
+                options={anchors.map((key) => [key, t(capitalize(key))] as [string, string])}
+                onChange={(next) => update(i * 2, next)}
+              />
+              <InputArray
+                aria-label={t("Offset")}
+                type="number"
+                length={2}
+                itemLabels={[t("X"), t("Y")]}
+                hideItemLabels
+                value={entries[i * 2 + 1] as number[] | undefined}
+                onChange={(next) => update(i * 2 + 1, next ?? [0, 0])}
+              />
+              <Button type="button" size="icon-sm" variant="destructive-ghost"
+                aria-label={t("Remove anchor")} title={t("Remove anchor")}
+                onClick={() => onChange(entries.filter((_, index) => index < i * 2 || index >= i * 2 + 2))}>
+                <IconTrash size={14} />
+              </Button>
+            </div>
+          ))}
+        </div>
+      )}
+      <Button type="button" size="sm" variant="dashed" className="w-full" onClick={() => onChange([...entries, "center", [0, 0]])}>
+        <IconPlus size={14} />{t("Add anchor")}
       </Button>
     </div>
   )

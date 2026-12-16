@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from "react"
+import React, { useState } from "react"
 import { useTranslation } from "react-i18next"
 import type { LayerSpecification, SourceSpecification } from "maplibre-gl"
 import { StyleEditorModalAlert } from "../../ui/blocks/style-editor-modal/index"
@@ -31,18 +31,14 @@ const ModalAdd: React.FC<ModalAddProps> = ({
 
   const [id, setId] = useState("")
   const [type, setType] = useState<LayerSpecification["type"]>("fill")
-  const [sourceId, setSourceId] = useState<string | undefined>(() => {
-    const ids = Object.keys(sources)
-    return ids.length > 0 ? ids[0] : undefined
-  })
-  const [sourceLayer, setSourceLayer] = useState<string | undefined>(() => {
-    const ids = Object.keys(sources)
-    if (ids.length > 0) {
-      const firstSourceLayers = sources[ids[0]].layers || []
-      return firstSourceLayers.length > 0 ? firstSourceLayers[0] : undefined
-    }
-    return undefined
-  })
+  const [selectedSource, setSelectedSource] = useState<string>()
+  const [selectedLayer, setSelectedLayer] = useState<string>()
+  const availableSources = Object.keys(sources).filter(id => acceptsSource(type, sources[id]))
+  const sourceId = selectedSource && availableSources.includes(selectedSource)
+    ? selectedSource : availableSources[0]
+  const sourceLayer = sourceId
+    ? (sourceId === selectedSource ? selectedLayer : undefined) ?? sources[sourceId]?.layers?.[0]
+    : undefined
   const [error, setError] = useState<string | null>(null)
   const [prevOpen, setPrevOpen] = useState(isOpen)
 
@@ -53,33 +49,6 @@ const ModalAdd: React.FC<ModalAddProps> = ({
       setError(null)
     }
   }
-
-  const getSourcesForType = useCallback(
-    (layerType: LayerSpecification["type"]) => {
-      return Object.keys(sources).filter((id) => acceptsSource(layerType, sources[id]))
-    },
-    [sources],
-  )
-
-  // Sync source when type changes
-  useEffect(() => {
-    const availableSources = getSourcesForType(type)
-    if (sourceId && !availableSources.includes(sourceId)) {
-      setSourceId(undefined)
-      setSourceLayer(undefined)
-    } else if (!sourceId && availableSources.length > 0) {
-      setSourceId(availableSources[0])
-    }
-  }, [type, getSourcesForType, sourceId])
-
-  const firstSourceLayer = sourceId ? sources[sourceId]?.layers?.[0] : undefined
-  useEffect(() => {
-    setSourceLayer(undefined)
-  }, [sourceId])
-
-  useEffect(() => {
-    setSourceLayer((current) => current || firstSourceLayer)
-  }, [sourceId, firstSourceLayer])
 
   const addLayer = () => {
     if (
@@ -120,7 +89,6 @@ const ModalAdd: React.FC<ModalAddProps> = ({
     onOpenToggle()
   }
 
-  const availableSources = getSourcesForType(type)
   const availableLayers = sourceId ? sources[sourceId]?.layers || [] : []
 
   return (
@@ -157,7 +125,7 @@ const ModalAdd: React.FC<ModalAddProps> = ({
                 sourceIds={availableSources}
                 wdKey="add-layer.layer-source-block"
                 value={sourceId}
-                onChange={(v: string) => setSourceId(v)}
+                onChange={(v: string) => { setSelectedSource(v); setSelectedLayer(undefined) }}
               />
             )}
             {type !== "background" &&
@@ -166,7 +134,7 @@ const ModalAdd: React.FC<ModalAddProps> = ({
                   wideMode
                   sourceLayerIds={availableLayers}
                   value={sourceLayer}
-                  onChange={(v: string) => setSourceLayer(v)}
+                  onChange={(v: string) => { setSelectedSource(sourceId); setSelectedLayer(v) }}
                 />
               )}
             {type !== "background" &&

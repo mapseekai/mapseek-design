@@ -46,6 +46,66 @@ describe("Data Sources panel", () => {
     expect(useEditorUiStore.getState().isOpen.sources).toBe(true)
   })
 
+  it("edits a full source in a dialog and discards cancelled changes", async () => {
+    const onStyleChanged = vi.fn()
+    const source = { type: "geojson" as const, data: "/roads.geojson", maxzoom: 16, attribution: "City" }
+    const current = { ...mapStyle, sources: { roads: source } }
+    render(<SourcesPanel mapStyle={current} onStyleChanged={onStyleChanged} />, { wrapper: ConfirmProvider })
+    const card = screen.getByRole("button", { name: /roads/ })
+    expect(card.hasAttribute("aria-expanded")).toBe(false)
+    for (const action of ["Cancel", "Save"]) {
+      fireEvent.click(card)
+      const dialog = await screen.findByRole("dialog", { name: "Edit source: roads" })
+      const input = within(dialog).getByRole("textbox", { name: "GeoJSON URL" })
+      expect(input).toHaveProperty("value", source.data)
+      fireEvent.change(input, { target: { value: "/updated.geojson" } })
+      fireEvent.blur(input)
+      expect(onStyleChanged).not.toHaveBeenCalled()
+      fireEvent.click(within(dialog).getByRole("button", { name: action }))
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    }
+    expect(onStyleChanged).toHaveBeenCalledExactlyOnceWith({
+      ...current, sources: { roads: { ...source, data: "/updated.geojson" } },
+    })
+  })
+
+  it("stages source conditions and an ID field until saved", async () => {
+    const onStyleChanged = vi.fn()
+    render(<SourcesPanel mapStyle={mapStyle} onStyleChanged={onStyleChanged} />, { wrapper: ConfirmProvider })
+    for (const action of ["Cancel", "Save"]) {
+      fireEvent.click(screen.getByRole("button", { name: "More actions" }))
+      fireEvent.click(await screen.findByRole("menuitem", { name: "Advanced settings" }))
+      const dialog = within(await screen.findByRole("dialog", { name: "Advanced settings: roads" }))
+      fireEvent.click(await dialog.findByText("Feature filter"))
+      fireEvent.click(dialog.getByText("Add condition"))
+      fireEvent.change(dialog.getByLabelText("Feature ID property"), { target: { value: "road_id" } })
+      expect(onStyleChanged).not.toHaveBeenCalled()
+      fireEvent.click(dialog.getByRole("button", { name: action }))
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    }
+    expect(onStyleChanged).toHaveBeenCalledExactlyOnceWith({
+      ...mapStyle, sources: { roads: {
+        ...mapStyle.sources.roads, promoteId: "road_id", filter: ["all", ["==", ["get", "name"], ""]],
+      } },
+    })
+  })
+
+  it("saves clustering from the source menu without replacing the source data", async () => {
+    const onStyleChanged = vi.fn()
+    render(<SourcesPanel mapStyle={mapStyle} onStyleChanged={onStyleChanged} />, { wrapper: ConfirmProvider })
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }))
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Advanced settings" }))
+    const dialog = within(await screen.findByRole("dialog", { name: "Advanced settings: roads" }))
+    expect(dialog.queryByText("Cluster radius")).toBeNull()
+    fireEvent.click(await dialog.findByRole("switch", { name: "Point clustering" }))
+    fireEvent.change(dialog.getByRole("textbox", { name: "clusterRadius" }), { target: { value: "65" } })
+    expect(onStyleChanged).not.toHaveBeenCalled()
+    fireEvent.click(dialog.getByRole("button", { name: "Save" }))
+    expect(onStyleChanged).toHaveBeenCalledExactlyOnceWith({
+      ...mapStyle, sources: { roads: { ...mapStyle.sources.roads, cluster: true, clusterRadius: 65 } },
+    })
+  })
+
   it("offers a retry action when source metadata fails", () => {
     const onRetryMetadata = vi.fn()
     render(

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffectEvent, useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import capitalize from "lodash.capitalize"
 import labelFromFieldName from "../lib/label-from-field-name"
@@ -60,6 +60,14 @@ type Props = MapDesignHost & {
   onError(error: string): void
 }
 
+function loadNotes(storageKey: string | null) {
+  try {
+    return { key: storageKey, items: storageKey ? readMapNotes({ current: storageKey }) : [] }
+  } catch {
+    return { key: null, items: [] }
+  }
+}
+
 export default function MapDesignTools(props: Props) {
   const { t } = useTranslation()
   const { map, busy, active, ready, previewing } = props
@@ -72,13 +80,8 @@ export default function MapDesignTools(props: Props) {
   const [changes, setChanges] = useState<Record<string, MapStyleEditChangeValue>>({})
   const [noteText, setNoteText] = useState("")
   const [editingNote, setEditingNote] = useState<string | null>(null)
-  const [storedNotes, setStoredNotes] = useState<{ key: string | null; items: Note[] }>({
-    key: null,
-    items: [],
-  })
   const [historySelection, setHistorySelection] = useState<number | null>(null)
   const openNoteRef = useRef<(note: Note) => void>(() => {})
-  const pending = useRef<AbortController | null>(null)
   const latest = useRef(props)
   useEffect(() => {
     latest.current = props
@@ -87,7 +90,8 @@ export default function MapDesignTools(props: Props) {
   const mapUid = snapshot.style.id
   const keys = mapNotesStorageKeys(mapUid)
   const storageKey = keys?.current ?? null
-  const notes = storedNotes.key === storageKey ? storedNotes.items : []
+  const [storedNotes, setStoredNotes] = useState(() => loadNotes(storageKey))
+  const notes = storedNotes.items
   const layer = hit ? snapshot.style.layers.find((l) => l.id === hit.feature.layer.id) : undefined
   const target = hit ? buildCommentTarget(hit.feature, anchor) : null
   const noteTarget = target ?? notes.find((n) => n.id === editingNote)?.target ?? null
@@ -102,37 +106,24 @@ export default function MapDesignTools(props: Props) {
     map,
     active && !previewing && (tab === "pick" || tab === "notes") ? (hit?.feature ?? null) : null,
   )
-  useEffect(() => {
-    try {
-      setStoredNotes({
-        key: storageKey,
-        items: storageKey ? readMapNotes({ current: storageKey }) : [],
-      })
-    } catch {
-      setStoredNotes({ key: null, items: [] })
-      latest.current.onError(
-        "MAP_NOTES_LOAD_FAILED：批注读取失败，原数据已保留，请检查浏览器存储后重新打开地图",
-      )
+  const [previous, setPrevious] = useState({ storageKey, active, revision: snapshot.revision })
+  if (previous.storageKey !== storageKey || previous.active !== active || previous.revision !== snapshot.revision) {
+    setPrevious({ storageKey, active, revision: snapshot.revision })
+    if (previous.storageKey !== storageKey) {
+      setStoredNotes(loadNotes(storageKey))
+      setEditingNote(null)
+      setNoteText("")
     }
-  }, [storageKey])
-  useEffect(() => {
-    setEditingNote(null)
-    setNoteText("")
-    return () => pending.current?.abort()
-  }, [storageKey])
-  useEffect(() => {
-    if (!active || busy || previewing) pending.current?.abort()
-    if (!active) {
-      setTab("")
-      setHit(null)
-      setHits([])
-    }
-  }, [active, busy, previewing])
-  useEffect(() => {
+    if (!active) setTab("")
     setHit(null)
     setHits([])
     setChanges({})
-  }, [snapshot.revision])
+  }
+  useEffect(() => {
+    if (storageKey && storedNotes.key !== storageKey) {
+      latest.current.onError("MAP_NOTES_LOAD_FAILED：批注读取失败，原数据已保留，请检查浏览器存储后重新打开地图")
+    }
+  }, [storageKey, storedNotes.key])
   const saveNotes = (items: Note[]) => {
     try {
       if (
@@ -150,7 +141,7 @@ export default function MapDesignTools(props: Props) {
       return false
     }
   }
-  const choose = (candidate: FeatureCandidate, currentAnchor: [number, number] = anchor) => {
+  const choose = (candidate: FeatureCandidate, currentAnchor: [number, number]) => {
     setHit(candidate)
     setChanges({})
     setEditingNote(null)
@@ -161,6 +152,7 @@ export default function MapDesignTools(props: Props) {
     )
     setProperty(Object.keys(buildCommentTarget(candidate.feature, currentAnchor).properties)[0] ?? "")
   }
+  const chooseFromMap = useEffectEvent(choose)
   useEffect(() => {
     if (!map || !active || disabled || (tab !== "pick" && tab !== "notes")) return
     const canvas = map.getCanvas(),
@@ -176,7 +168,7 @@ export default function MapDesignTools(props: Props) {
       setEditingNote(null)
       setAnchor(nextAnchor)
       setChanges({})
-      if (candidates.length === 1) choose(candidates[0], nextAnchor)
+      if (candidates.length === 1) chooseFromMap(candidates[0], nextAnchor)
       if (!candidates.length) latest.current.onError("MAP_PICK_EMPTY：此处没有可拾取的要素")
     }
     const keydown = (event: KeyboardEvent) => {
@@ -199,7 +191,7 @@ export default function MapDesignTools(props: Props) {
       canvas.removeEventListener("keydown", keydown)
       canvas.style.cursor = cursor
     }
-  }, [map, active, disabled, tab, snapshot.revision])
+  }, [map, active, disabled, tab])
   useEffect(() => {
     if (!map || !active || previewing || tab !== "notes") return
     const markers = notes.map((note, index) => {
@@ -311,7 +303,7 @@ export default function MapDesignTools(props: Props) {
                   value={hit?.key ?? ""}
                   onValueChange={(value) => {
                     const next = hits.find((h) => h.key === value)
-                    if (next) choose(next)
+                    if (next) choose(next, anchor)
                   }}
                 >
                   <Select.Item value="">选择叠加对象（{hits.length}）</Select.Item>
@@ -580,7 +572,7 @@ export default function MapDesignTools(props: Props) {
                   </Button>
                 )
               })}
-              {previewing && <p role="status">正在只读预览历史版本，当前草稿保留。</p>}
+              {previewing && <output >正在只读预览历史版本，当前草稿保留。</output>}
               <div className="flex gap-2">
                 <Button
                   size="sm"

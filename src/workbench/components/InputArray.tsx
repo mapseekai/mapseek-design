@@ -13,6 +13,7 @@ export type InputArrayProps = {
   // arrays like Center (lng / lat) where two unlabeled boxes are
   // ambiguous.
   itemLabels?: string[]
+  hideItemLabels?: boolean
 }
 
 const InputArray: React.FC<InputArrayProps> = ({
@@ -24,6 +25,7 @@ const InputArray: React.FC<InputArrayProps> = ({
   "aria-label": ariaLabel,
   label,
   itemLabels,
+  hideItemLabels,
 }) => {
   const propKey = JSON.stringify(propsValue ?? [])
   const [previousKey, setPreviousKey] = useState(propKey)
@@ -91,7 +93,7 @@ const InputArray: React.FC<InputArrayProps> = ({
           />
         )
 
-      if (itemLabel) {
+      if (itemLabel && !hideItemLabels) {
         return (
           <label key={i} className="flex min-w-0 flex-col gap-1">
             <span className="text-body-sm leading-tight text-muted-foreground">{itemLabel}</span>

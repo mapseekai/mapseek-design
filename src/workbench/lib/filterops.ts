@@ -1,4 +1,4 @@
-import latest from "@maplibre/maplibre-gl-style-spec/dist/latest.json"
+import latest from "../../style-spec"
 
 export const combiningFilterOps = ["all", "any", "none"]
 export const setFilterOps = ["in", "!in"]

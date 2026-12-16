@@ -865,7 +865,7 @@ export const ZoomPropertyStylingSection: React.FC<ZoomPropertyStylingSectionProp
                             )}
                           </td>
                         ))}
-                        <td />
+                        <td aria-hidden="true" />
                       </tr>
                     </tbody>
                   </table>

@@ -1,5 +1,6 @@
 import React, { useMemo } from "react"
 import { type LayerSpecification } from "maplibre-gl"
+import { comparisonRows, restoreComparisons } from "../../lib/filter-rows"
 import FilterEditor from "../FilterEditor"
 import { FilterFieldOptions } from "../SingleFilterEditor"
 import { useLayerFieldMetadata } from "../../hooks/use-layer-field-metadata"
@@ -17,6 +18,8 @@ type LayerEditorFilterProps = {
 
 const LayerEditorFilter: React.FC<LayerEditorFilterProps> = React.memo(
   ({ layer, errors, onChangeProperty }) => {
+    const filter = "filter" in layer && Array.isArray(layer.filter) ? layer.filter : undefined
+    const rows = filter && comparisonRows(filter)
     const metadata = useLayerFieldMetadata(layer)
     const fields = useMemo(() => metadata.map(({ name }) => [name, name]), [metadata])
     return (
@@ -24,8 +27,8 @@ const LayerEditorFilter: React.FC<LayerEditorFilterProps> = React.memo(
         <FilterFieldOptions.Provider value={fields}>
           <FilterEditor
             errors={errors}
-            filter={"filter" in layer && Array.isArray(layer.filter) ? layer.filter : undefined}
-            onChange={(f) => onChangeProperty(null, "filter", f)}
+            filter={rows ?? filter}
+            onChange={(f) => onChangeProperty(null, "filter", rows ? restoreComparisons(f) : f)}
           />
         </FilterFieldOptions.Provider>
       </div>

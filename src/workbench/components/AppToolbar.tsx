@@ -119,8 +119,7 @@ export const AppToolbarInternal: FC<AppToolbarInternalProps> = ({
             placeholder={t("Style Name")}
             aria-label={t("Style Name")}
           />
-          <span
-            role="status"
+          <output
             className={cn(
               "hidden shrink-0 items-center gap-1 text-body-sm whitespace-nowrap text-muted-foreground lg:flex",
               saveStatus === "error" && "text-destructive",
@@ -137,7 +136,7 @@ export const AppToolbarInternal: FC<AppToolbarInternalProps> = ({
             )}
             {statusLabel}
             {saveTime && <span className="hidden tabular-nums xl:inline">{saveTime}</span>}
-          </span>
+          </output>
         </div>
         {children}
         <div className="flex shrink-0 items-center gap-0.5 sm:gap-1.5">

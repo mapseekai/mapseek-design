@@ -23,12 +23,12 @@ const Doc: React.FC<DocProps> = ({ fieldSpec }) => {
 
   const markdownComponents = React.useMemo<Components>(
     () => ({
-      a: ({ node: _node, className, ...props }) => (
+      a: ({ node: _node, className, children, ...props }) => (
         <a
           {...props}
           target="_blank"
           className={className ? `text-primary underline ${className}` : "text-primary underline"}
-        />
+        >{children ?? props.href}</a>
       ),
       code: ({ className, children, ...props }) => (
         <code

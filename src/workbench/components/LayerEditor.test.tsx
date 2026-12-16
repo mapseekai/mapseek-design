@@ -70,13 +70,12 @@ test.each(["icon", "text"] as const)("keeps %s controls up front without losing 
   expect(all.sort()).toEqual([...Object.keys(v8.layout_symbol), ...Object.keys(v8.paint_symbol)].sort())
 })
 
-test("offers document colors, range shortcuts, and exact numeric edits before search", () => {
+test("offers range shortcuts and numeric edits without color recommendations", () => {
   const onLayerChanged = vi.fn()
   const view = render(
     <LayerEditor
       {...REQUIRED_PROPS}
       layer={LAYER}
-      styleColors={["#004455", "#334455", "invalid color"]}
       onLayerChanged={onLayerChanged}
     />,
   )
@@ -87,36 +86,14 @@ test("offers document colors, range shortcuts, and exact numeric edits before se
   expect(common.getByRole("slider", { name: "Adjust Line opacity" })).toBeTruthy()
   expect(common.getByRole("slider", { name: "Adjust Line width" })).toBeTruthy()
   expect(common.getByRole("radio", { name: "Solid line", checked: true })).toBeTruthy()
-  expect(common.queryByRole("button", { name: "Use color invalid color" })).toBeNull()
+  expect(common.queryByRole("button", { name: /^Use color/ })).toBeNull()
   expect(onLayerChanged).not.toHaveBeenCalled()
 
-  fireEvent.click(common.getByRole("button", { name: "Use color #334455" }))
-  expect(onLayerChanged).toHaveBeenLastCalledWith(0, {
-    ...LAYER,
-    paint: { ...LAYER.paint, "line-color": "#334455" },
-  })
   fireEvent.change(common.getByRole("textbox", { name: "Line width" }), { target: { value: "32.125" } })
   expect(onLayerChanged).toHaveBeenLastCalledWith(0, {
     ...LAYER,
     paint: { ...LAYER.paint, "line-width": 32.125 },
   })
-})
-
-test("keeps swatches in place so the user can compare and restore the original color", () => {
-  const original = ["#004455", "#dddddd", "#aa4400"]
-  const view = render(<LayerEditor {...REQUIRED_PROPS} layer={LAYER} styleColors={original} />)
-  const getChoices = () => view.getAllByRole("button", { name: /^Use color/ })
-    .map((button) => button.getAttribute("aria-label"))
-  const before = getChoices()
-  view.rerender(
-    <LayerEditor
-      {...REQUIRED_PROPS}
-      layer={{ ...LAYER, paint: { "line-color": "#aa4400" } }}
-      styleColors={["#aa4400", "#dddddd"]}
-    />,
-  )
-  expect(getChoices()).toEqual(before)
-  expect(view.getByRole("button", { name: "Use color #aa4400", pressed: true })).toBeTruthy()
 })
 
 test("opens hidden search results and finds transition-only properties with errors", () => {
@@ -145,7 +122,9 @@ test("opens hidden search results and finds transition-only properties with erro
   const effects = view.getByRole("button", { name: /Effects.*1 style errors/ })
   expect(effects.getAttribute("aria-expanded")).toBe("false")
   expect(view.getByRole("button", { name: /Cap and join/ }).getAttribute("aria-expanded")).toBe("false")
-  expect(view.getByRole("button", { name: /Visibility zoom 0–24/ }).getAttribute("aria-expanded")).toBe("false")
+  expect(view.queryByRole("button", { name: /Visibility zoom/ })).toBeNull()
+  expect(view.getByRole("textbox", { name: "Min Zoom" })).toBeTruthy()
+  expect(view.getByRole("textbox", { name: "Max Zoom" })).toBeTruthy()
 
   const configured = view.getByRole("button", { name: "Configured 2" })
   fireEvent.click(configured)
@@ -193,13 +172,11 @@ test("keeps dynamic properties in their expression editor and honors the layer v
           "line-opacity": ["get", "opacity"],
         },
       }}
-      styleColors={["#004455"]}
       onLayerChanged={onLayerChanged}
       onLayerVisibilityToggle={onLayerVisibilityToggle}
     />,
   )
   const common = within(view.getByRole("region", { name: "Common styles" }))
-  expect(common.queryByRole("button", { name: "Use color #004455" })).toBeNull()
   expect(common.queryByRole("slider", { name: "Adjust Line opacity" })).toBeNull()
   expect(common.queryByRole("textbox", { name: "Line opacity" })).toBeNull()
   expect(view.getByRole("status").textContent).toContain("Layer hidden")
@@ -221,7 +198,7 @@ function sliderTrack(slider: HTMLElement) {
   return track
 }
 
-test("previews a continuous edit and commits only its final value, including zoom ranges", () => {
+test("previews a continuous edit and commits only its final value", () => {
   const onLayerChanged = vi.fn()
   const onLayerPreview = vi.fn()
   const view = render(
@@ -248,21 +225,44 @@ test("previews a continuous edit and commits only its final value, including zoo
   fireEvent.keyUp(opacity, { key: "ArrowRight" })
   expect(onLayerChanged).toHaveBeenCalledTimes(2)
 
-  fireEvent.click(view.getByRole("button", { name: /Visibility zoom 0–24/ }))
-  const zoom = sliderTrack(view.getAllByRole("slider", { name: "Visibility zoom" })[0])
-  fireEvent.pointerDown(zoom, { button: 0, clientX: 10, clientY: 5 })
-  fireEvent.pointerMove(zoom, { buttons: 1, clientX: 50, clientY: 5 })
-  expect(onLayerChanged).toHaveBeenCalledTimes(2)
-  expect(onLayerPreview).toHaveBeenLastCalledWith(0, { ...LAYER, minzoom: 12 })
-  fireEvent.pointerUp(zoom, { button: 0, clientX: 50, clientY: 5 })
-  expect(onLayerChanged).toHaveBeenCalledTimes(3)
-  expect(onLayerChanged).toHaveBeenLastCalledWith(0, { ...LAYER, minzoom: 12 })
-  fireEvent.pointerDown(zoom, { button: 0, clientX: 20, clientY: 5 })
-  fireEvent.pointerMove(zoom, { buttons: 1, clientX: 0, clientY: 5 })
-  fireEvent.pointerUp(zoom, { button: 0, clientX: 0, clientY: 5 })
-  expect(onLayerChanged).toHaveBeenCalledTimes(3)
   fireEvent.pointerDown(track, { button: 0, clientX: 70, clientY: 5 })
   view.unmount()
   expect(onLayerPreview).toHaveBeenLastCalledWith(0, undefined)
-  expect(onLayerChanged).toHaveBeenCalledTimes(3)
+  expect(onLayerChanged).toHaveBeenCalledTimes(2)
+})
+
+test("editing the background color replaces a conflicting pattern in one layer update", () => {
+  const layer: LayerSpecification = {
+    id: "Background",
+    type: "background",
+    paint: { "background-color": "#abcdef", "background-pattern": "dots", "background-opacity": 0.8 },
+  }
+  const onLayerChanged = vi.fn()
+  const view = render(<LayerEditor {...REQUIRED_PROPS} layer={layer} onLayerChanged={onLayerChanged} />)
+  fireEvent.change(view.getByDisplayValue("#abcdef"), { target: { value: "#17E658" } })
+  expect(onLayerChanged).toHaveBeenCalledExactlyOnceWith(0, {
+    ...layer,
+    paint: { "background-color": "#17E658", "background-opacity": 0.8 },
+  })
+  expect(layer.paint?.["background-pattern"]).toBe("dots")
+})
+
+test("edits zoom limits through one range and two numeric inputs", () => {
+  const onLayerChanged = vi.fn()
+  const onLayerPreview = vi.fn()
+  const view = render(
+    <LayerEditor {...REQUIRED_PROPS} layer={LAYER} onLayerChanged={onLayerChanged} onLayerPreview={onLayerPreview} />,
+  )
+  const thumbs = view.getAllByRole("slider", { name: "Visibility zoom" })
+  expect(thumbs).toHaveLength(2)
+  const track = sliderTrack(thumbs[0])
+  fireEvent.pointerDown(track, { button: 0, clientX: 10, clientY: 5 })
+  fireEvent.pointerMove(track, { buttons: 1, clientX: 50, clientY: 5 })
+  expect(view.getByLabelText("Min Zoom")).toHaveProperty("value", "12")
+  expect(onLayerPreview).toHaveBeenLastCalledWith(0, { ...LAYER, minzoom: 12 })
+  expect(onLayerChanged).not.toHaveBeenCalled()
+  fireEvent.pointerUp(track, { button: 0, clientX: 50, clientY: 5 })
+  expect(onLayerChanged).toHaveBeenCalledExactlyOnceWith(0, { ...LAYER, minzoom: 12 })
+  fireEvent.change(view.getByLabelText("Max Zoom"), { target: { value: "18.5" } })
+  expect(onLayerChanged).toHaveBeenLastCalledWith(0, { ...LAYER, maxzoom: 18.5 })
 })

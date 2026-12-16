@@ -1,3 +1,4 @@
+import i18n from "../i18n"
 import { isExpression } from "@maplibre/maplibre-gl-style-spec"
 import { IconArrowDown, IconArrowUp, IconInfoCircle, IconPlus, IconX } from "@tabler/icons-react"
 import { InputAutocomplete, InputNumber, InputString } from "../ui/blocks/form-inputs/index"
@@ -748,6 +749,7 @@ export function ExpressionForm({
           <div key={i} className="flex min-w-0 flex-col gap-1">
             <span className="text-body-sm text-muted-foreground">{title}</span>
             <InputAutocomplete
+              emptyText={i18n.t("No results found.")}
               aria-label={title}
               value={value[i]}
               options={fieldOptions}

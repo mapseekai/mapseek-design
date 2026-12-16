@@ -1,4 +1,4 @@
-import { useId, useState, type ComponentType, type CSSProperties } from "react"
+import { useId, useState, type ComponentType } from "react"
 import {
   IconAdjustments,
   IconAlertCircle,
@@ -9,7 +9,6 @@ import {
   IconSearch,
   IconTypography,
   IconX,
-  IconZoom,
   type IconProps,
 } from "@tabler/icons-react"
 import type { LayerSpecification, SourceSpecification } from "maplibre-gl"
@@ -17,7 +16,6 @@ import { useTranslation } from "react-i18next"
 import type { StyleSpecRoot } from "../../../style-spec-types"
 import type { MappedLayerErrors } from "../../lib/definitions"
 import labelFromFieldName from "../../lib/label-from-field-name"
-import { useSliderDraft } from "../../hooks/use-slider-draft"
 import { changeProperty } from "../../lib/layer"
 import { useEditorUiStore } from "../../lib/store/editor-ui-store"
 import { LayerEditorGroup, type LayerEditorGroupSection } from "../../ui/blocks/layer-editor-group"
@@ -28,7 +26,6 @@ import {
   InputGroupButton,
   InputGroupInput,
 } from "../../ui/components/input-group"
-import { Slider } from "../../ui/components/slider"
 import { findPropertyOrTransitionError } from "../FieldFunction"
 import { getFieldSpec, getGroupName } from "../PropertyGroup"
 import LayerEditorProperties from "./LayerEditorProperties"
@@ -46,10 +43,8 @@ interface LayerAppearanceEditorProps {
   spec: StyleSpecRoot
   sourceType?: SourceSpecification["type"]
   errors: MappedLayerErrors
-  palette?: string[]
   onShowLayer?(): void
   onLayerPreview?(index: number, layer?: LayerSpecification): void
-  onLayerChanged(index: number, layer: LayerSpecification): void
   onChangeProperty(
     group: keyof LayerSpecification | null,
     property: string,
@@ -58,7 +53,6 @@ interface LayerAppearanceEditorProps {
 }
 
 const DETAIL_ICONS: Record<string, ComponentType<IconProps>> = {
-  visibility: IconZoom,
   patterns: IconBrush,
   "stroke-detail": IconBrush,
   layout: IconLayout,
@@ -71,61 +65,6 @@ const DETAIL_ICONS: Record<string, ComponentType<IconProps>> = {
 }
 const MAX_ZOOM = 24
 
-interface VisibilityZoomProps {
-  minZoom: number
-  maxZoom: number
-  errors: MappedLayerErrors
-  onChange(min: number, max: number): void
-  onPreview(range?: readonly number[]): void
-}
-
-function VisibilityZoom({ minZoom, maxZoom, errors, onChange, onPreview }: VisibilityZoomProps) {
-  const slider = useSliderDraft<readonly number[]>(onPreview, (next) => onChange(next[0], next[1]))
-  const { t } = useTranslation()
-  const labelId = useId()
-  const zoom = useEditorUiStore((state) => state.mapView.zoom)
-  const markerPosition = Math.min(100, Math.max(0, (zoom / MAX_ZOOM) * 100))
-  const hasValidRange = minZoom >= 0 && maxZoom <= MAX_ZOOM && minZoom <= maxZoom
-
-  return (
-    <div className="flex flex-col gap-2 px-3 pt-3 pb-2">
-      <div className="flex items-center justify-between gap-2 text-body-sm text-muted-foreground">
-        <span id={labelId}>{t("Visibility zoom")}</span>
-        <span className="tabular-nums">{t("Current zoom")} {zoom.toFixed(1)}</span>
-      </div>
-      {hasValidRange && (
-        <div className="relative mx-1.5 py-1">
-          <Slider
-            aria-labelledby={labelId}
-            thumbAlignment="center"
-            min={0}
-            max={MAX_ZOOM}
-            step={0.1}
-            value={slider.draft ?? [minZoom, maxZoom]}
-            onValueChange={(next) => {
-              if (typeof next !== "number" && next.length === 2) slider.onValueChange(next)
-            }}
-            onValueCommitted={(next, details) => {
-              if (typeof next !== "number" && next.length === 2) slider.onValueCommitted(next, details)
-            }}
-          />
-          <span
-            aria-hidden="true"
-            className="left-(--zoom-marker-left) pointer-events-none absolute top-1/2 h-2 w-px -translate-y-1/2 bg-foreground/60"
-            style={{ "--zoom-marker-left": `${markerPosition}%` } as CSSProperties}
-          />
-        </div>
-      )}
-      {errors.minzoom && (
-        <p role="alert" className="text-body-sm text-destructive">{errors.minzoom.message}</p>
-      )}
-      {errors.maxzoom && (
-        <p role="alert" className="text-body-sm text-destructive">{errors.maxzoom.message}</p>
-      )}
-    </div>
-  )
-}
-
 export function LayerAppearanceEditor({
   layer,
   layerIndex,
@@ -133,10 +72,8 @@ export function LayerAppearanceEditor({
   spec,
   sourceType,
   errors,
-  palette,
   onShowLayer,
   onLayerPreview,
-  onLayerChanged,
   onChangeProperty,
 }: LayerAppearanceEditorProps) {
   const { t } = useTranslation()
@@ -153,7 +90,6 @@ export function LayerAppearanceEditor({
   const outsideRange = useEditorUiStore(({ mapView }) =>
     isZoomConfigured && (mapView.zoom < minZoom || mapView.zoom >= maxZoom),
   )
-  const zoomErrorCount = Number(Boolean(errors.minzoom)) + Number(Boolean(errors.maxzoom))
   const matchesSearch = (labels: readonly string[]) =>
     !needle || labels.some((label) => label.toLowerCase().includes(needle))
   const isConfigured = (field: string) =>
@@ -179,19 +115,6 @@ export function LayerAppearanceEditor({
     }
     return matchesSearch(labels)
   }
-  const showZoom =
-    (!onlyConfigured || isZoomConfigured) &&
-    matchesSearch(["minzoom", "maxzoom", t("Visibility zoom"), t("Min Zoom"), t("Max Zoom")])
-  const withVisibilityZoom = (nextMin: number, nextMax: number) => {
-    let updated = layer
-    if (nextMin !== minZoom) {
-      updated = changeProperty(updated, null, "minzoom", nextMin === 0 ? undefined : nextMin)
-    }
-    if (nextMax !== maxZoom) {
-      updated = changeProperty(updated, null, "maxzoom", nextMax === MAX_ZOOM ? undefined : nextMax)
-    }
-    return updated
-  }
   const previewProperty = (field: string, value?: number) => {
     const group = getGroupName(spec, layer.type, field)
     onLayerPreview?.(layerIndex, value === undefined ? undefined : changeProperty(layer, group, field, value))
@@ -199,21 +122,14 @@ export function LayerAppearanceEditor({
 
   const commonGroup = groups.find((group) => group.id === "common")
   const commonFields = commonGroup?.fields.filter(isFieldShown) ?? []
-  const mainColorField = commonGroup?.fields.find(
-    (field) => getFieldSpec(spec, layer.type, field).type === "color",
-  )
   const sections = groups
     .filter((group) => group.id !== "common")
     .flatMap((group): LayerEditorGroupSection[] => {
       const fields = group.fields.filter(isFieldShown)
-      const isVisibilityGroup = group.id === "visibility"
-      const showZoomControl = isVisibilityGroup && showZoom
-      if (fields.length === 0 && !showZoomControl) return []
+      if (fields.length === 0) return []
 
-      const configuredCount =
-        group.fields.filter(isConfigured).length + Number(isVisibilityGroup && isZoomConfigured)
-      const errorCount =
-        group.fields.filter(hasError).length + (isVisibilityGroup ? zoomErrorCount : 0)
+      const configuredCount = group.fields.filter(isConfigured).length
+      const errorCount = group.fields.filter(hasError).length
 
       return [{
         id: group.id,
@@ -222,11 +138,6 @@ export function LayerAppearanceEditor({
         title: (
           <>
             <span className="truncate">{group.title}</span>{" "}
-            {isVisibilityGroup && (
-              <span className="shrink-0 font-normal tabular-nums text-muted-foreground">
-                {minZoom}–{maxZoom}
-              </span>
-            )}
             {" "}{configuredCount > 0 && (
               <span
                 className="shrink-0 rounded-sm bg-primary/10 px-1.5 font-normal tabular-nums text-primary"
@@ -246,38 +157,18 @@ export function LayerAppearanceEditor({
           </>
         ),
         children: (
-          <>
-            {showZoomControl && (
-              <VisibilityZoom
-                minZoom={minZoom}
-                maxZoom={maxZoom}
-                errors={errors}
-                onPreview={(range) => onLayerPreview?.(
-                  layerIndex,
-                  range && withVisibilityZoom(range[0], range[1]),
-                )}
-                onChange={(min, max) => {
-                  const updated = withVisibilityZoom(min, max)
-                  if (updated !== layer) onLayerChanged(layerIndex, updated)
-                }}
-              />
-            )}
-            {fields.length > 0 && (
-              <LayerEditorProperties
-                layer={layer}
-                groupFields={fields}
-                spec={spec}
-                errors={errors}
-                palette={palette}
-                onChangeProperty={onChangeProperty}
-              />
-            )}
-          </>
+          <LayerEditorProperties
+            layer={layer}
+            groupFields={fields}
+            spec={spec}
+            errors={errors}
+            onChangeProperty={onChangeProperty}
+          />
         ),
       }]
     })
   const configuredCount =
-    groups.flatMap((group) => group.fields).filter(isConfigured).length + Number(isZoomConfigured)
+    groups.flatMap((group) => group.fields).filter(isConfigured).length
 
   return (
     <>
@@ -324,7 +215,7 @@ export function LayerAppearanceEditor({
         </Button>
       </div>
       {(onShowLayer || outsideRange) && (
-        <div role="status" className="mx-4 mb-2 flex items-center justify-between gap-2 rounded-md bg-muted px-2.5 py-1.5 text-body-sm">
+        <output  className="mx-4 mb-2 flex items-center justify-between gap-2 rounded-md bg-muted px-2.5 py-1.5 text-body-sm">
           {onShowLayer ? (
             <>
               {t("Layer hidden")}
@@ -335,7 +226,7 @@ export function LayerAppearanceEditor({
           ) : (
             <span>{t("Outside visible zoom range")} {minZoom}–{maxZoom} · {t("Zoom in or out to see this layer.")}</span>
           )}
-        </div>
+        </output>
       )}
       {commonFields.length > 0 && (
         <section aria-labelledby={commonTitleId} className="px-4 pb-3">
@@ -344,9 +235,7 @@ export function LayerAppearanceEditor({
             groupFields={commonFields}
             spec={spec}
             errors={errors}
-            palette={palette}
             isCommon
-            mainColorField={mainColorField}
             onPreview={previewProperty}
             onChangeProperty={onChangeProperty}
           />

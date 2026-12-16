@@ -3,7 +3,6 @@
 import type { ComponentType, ReactNode } from "react"
 import { latest as latestScenario } from "@maplibre/maplibre-gl-style-spec"
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
-import { waitForJsonEditor } from "../test/wait-for-json-editor"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { validateSpecValue, maplibreStyleSpec as latest } from "../../index"
 import type { StyleFieldSpec } from "../../style-spec-types"
@@ -32,6 +31,21 @@ describe("spec-alignment", () => {
   afterEach(() => {
     cleanup()
     useEditorUiStore.setState(useEditorUiStore.getInitialState(), true)
+  })
+  it("labels Z order icons and commits the original style values", () => {
+    const onChange = vi.fn()
+    render(
+      <InputSpec
+        fieldName="symbol-z-order"
+        fieldSpec={latest.layout_symbol["symbol-z-order"] as StyleFieldSpec}
+        onChange={onChange}
+      />,
+    )
+    expect(screen.getByRole("radio", { name: "Auto" })).toHaveProperty("checked", true)
+    fireEvent.click(screen.getByRole("radio", { name: "Viewport-y" }))
+    expect(onChange).toHaveBeenLastCalledWith("symbol-z-order", "viewport-y")
+    fireEvent.click(screen.getByRole("radio", { name: "Source order" }))
+    expect(onChange).toHaveBeenLastCalledWith("symbol-z-order", "source")
   })
   it("adds valid anchor pairs and edits structured projections", () => {
     const onChange = vi.fn()
@@ -81,14 +95,19 @@ describe("muse-regressions", () => {
     cleanup()
     useEditorUiStore.setState(useEditorUiStore.getInitialState(), true)
   })
-  it("renders a control for variable anchor offsets", async () => {
+  it("renders variable anchor offsets without inline JSON", () => {
+    const onChange = vi.fn()
     render(
       <InputSpec
+        onChange={onChange}
         fieldName="text-variable-anchor-offset"
         fieldSpec={latestScenario.layout_symbol["text-variable-anchor-offset"] as StyleFieldSpec}
         value={["top", [0, 2]]}
       />,
     )
-    await waitForJsonEditor()
+    expect(screen.getByRole("button", { name: "Add anchor" })).toBeTruthy()
+    expect(screen.queryByText("JSON editor")).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: "Remove anchor" }))
+    expect(onChange).toHaveBeenCalledWith("text-variable-anchor-offset", undefined)
   })
 })

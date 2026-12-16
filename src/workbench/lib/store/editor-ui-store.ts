@@ -60,7 +60,9 @@ export type EditorUiState = {
   sourceNames: Record<string, string>
   geometryTypes: Record<string, string[]>
   vectorLayers: VectorLayers
+  spriteSources: { id: string; icons: string[] }[]
   spritePreviews: Record<string, SpritePreview>
+  customFonts: string[]
   fontNames: Record<string, string>
   spec: StyleSpecRoot
   mapView: MapView
@@ -90,6 +92,8 @@ export type EditorUiState = {
   setOpenlayersDebugOption: (key: keyof OpenLayersDebugOptions, checked: boolean) => void
 }
 
+const noLayerSelected = { selectedLayerIndex: null, selectedLayerOriginalId: undefined }
+
 export const useEditorUiStore = create<EditorUiState>((set) => ({
   draftErrors: {},
   setDraftErrors: (id, errors) =>
@@ -112,7 +116,9 @@ export const useEditorUiStore = create<EditorUiState>((set) => ({
   geometryTypes: {},
   vectorLayers: {},
   spec: latest,
+  spriteSources: [],
   spritePreviews: {},
+  customFonts: [],
   fontNames: {},
   mapView: {
     zoom: 0,
@@ -135,17 +141,18 @@ export const useEditorUiStore = create<EditorUiState>((set) => ({
   panelsVisible: true,
   setPanelsVisible: (panelsVisible) => set({ panelsVisible }),
   activeSideView: "layers",
-  setActiveSideView: (view) => set({ activeSideView: view, panelsVisible: true }),
+  setActiveSideView: (view) =>
+    set({
+      activeSideView: view,
+      panelsVisible: true,
+      ...(view !== "layers" && noLayerSelected),
+    }),
   setSelectedLayer: (index, originalId) =>
     set({
       selectedLayerIndex: index,
       selectedLayerOriginalId: originalId,
     }),
-  clearSelectedLayer: () =>
-    set({
-      selectedLayerIndex: null,
-      selectedLayerOriginalId: undefined,
-    }),
+  clearSelectedLayer: () => set(noLayerSelected),
   setMapView: (mapView) => set({ mapView }),
   setMapState: (mapState) => set({ mapState }),
   toggleModal: (modalName) =>

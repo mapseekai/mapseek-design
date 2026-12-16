@@ -29,11 +29,33 @@ export function CrsPicker({
   const isControlled = valueProp !== undefined
   const selectedEpsg = isControlled ? (valueProp ?? null) : uncontrolledValue
 
+  const list = React.useRef<HTMLFieldSetElement>(null)
+  const search = React.useRef<HTMLInputElement>(null)
+  function navigate(event: React.KeyboardEvent) {
+    if (event.nativeEvent.isComposing || !list.current) return
+    const { key } = event
+    if (key !== "ArrowDown" && key !== "ArrowUp" && key !== "Enter") return
+    const buttons = Array.from(list.current.querySelectorAll("button"))
+    if (!buttons.length) return
+    const index = buttons.findIndex(button => button === event.target)
+    if (key === "Enter") {
+      if (index < 0) {
+        event.preventDefault()
+        buttons[0].click()
+      }
+      return
+    }
+    event.preventDefault()
+    if (key === "ArrowDown") buttons[Math.min(buttons.length - 1, index + 1)].focus()
+    else if (index === 0) search.current?.focus()
+    else buttons[index < 0 ? buttons.length - 1 : index - 1].focus()
+  }
+
   const [query, setQuery] = React.useState("")
 
   const allItems = React.useMemo(
     () => buildCrsList(allowedEpsgs, extraItems),
-    [JSON.stringify(allowedEpsgs), JSON.stringify(extraItems)],
+    [allowedEpsgs, extraItems],
   )
 
   const visibleItems = React.useMemo(() => filterItems(allItems, query), [allItems, query])
@@ -70,6 +92,9 @@ export function CrsPicker({
         </InputGroupAddon>
         <InputGroupInput
           type="text"
+          ref={search}
+          aria-label="搜索坐标参考系"
+          onKeyDown={navigate}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="搜索 EPSG 或名称…"
@@ -77,7 +102,7 @@ export function CrsPicker({
       </InputGroup>
 
       {/* Items */}
-      <div role="listbox" aria-label="坐标参考系" className="p-1.5">
+      <fieldset ref={list} aria-label="坐标参考系" className="max-h-64 min-w-0 overflow-y-auto p-1.5">
         {visibleItems.length === 0 ? (
           <div className="px-3 py-5 text-center text-body-md text-muted-foreground">
             未找到匹配的坐标系
@@ -88,7 +113,7 @@ export function CrsPicker({
               key={item.epsg}
               item={item}
               selected={selectedEpsg === item.epsg}
-              onSelect={handleSelect}
+              onSelect={handleSelect} onKeyDown={navigate}
             />
           ))
         ) : (
@@ -101,7 +126,7 @@ export function CrsPicker({
                     key={item.epsg}
                     item={item}
                     selected={selectedEpsg === item.epsg}
-                    onSelect={handleSelect}
+                    onSelect={handleSelect} onKeyDown={navigate}
                   />
                 ))}
               </>
@@ -116,14 +141,14 @@ export function CrsPicker({
                     key={item.epsg}
                     item={item}
                     selected={selectedEpsg === item.epsg}
-                    onSelect={handleSelect}
+                    onSelect={handleSelect} onKeyDown={navigate}
                   />
                 ))}
               </>
             )}
           </>
         )}
-      </div>
+      </fieldset>
     </div>
   )
 }
@@ -156,44 +181,46 @@ function CrsRow({
   item,
   selected,
   onSelect,
+  onKeyDown,
 }: {
   item: CrsItem
   selected: boolean
   onSelect: (epsg: string) => void
+  onKeyDown: React.KeyboardEventHandler<HTMLButtonElement>
 }) {
   return (
-    <div
-      role="option"
-      aria-selected={selected}
-      aria-label={item.epsg}
+    <button
+      type="button"
+      onKeyDown={onKeyDown}
+      aria-pressed={selected}
       onClick={() => onSelect(item.epsg)}
       className={cn(
-        "flex cursor-pointer items-start justify-between px-2 py-1.75",
+        "flex w-full cursor-pointer items-start justify-between text-left focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary px-2 py-1.75",
         "border-l-2",
         selected ? "border-l-primary bg-primary/6" : "border-l-transparent hover:bg-muted",
       )}
     >
-      <div className="min-w-0">
-        <div
+      <span className="min-w-0">
+        <span
           className={cn(
             "font-mono text-body-md-strong leading-snug",
             selected ? "text-primary" : "text-foreground",
           )}
         >
           {item.epsg}
-        </div>
-        <div className="mt-0.5 text-body-sm leading-snug text-muted-foreground">
+        </span>
+        <span className="mt-0.5 block text-body-sm leading-snug text-muted-foreground">
           {item.description}
-        </div>
-      </div>
-      <div
+        </span>
+      </span>
+      <span
         className={cn(
           "shrink-0 pl-2 font-mono text-body-md-medium leading-snug",
           selected ? "text-primary" : "text-muted-foreground",
         )}
       >
         {item.name}
-      </div>
-    </div>
+      </span>
+    </button>
   )
 }

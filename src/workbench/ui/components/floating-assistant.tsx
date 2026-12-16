@@ -51,6 +51,10 @@ export function FloatingAssistant({
     // Return to the safe corner on viewport changes, including mobile rotation.
     const resize = () => setPosition(null)
     const shortcut = (event: KeyboardEvent) => {
+      if (open && event.key === "Escape" && !event.defaultPrevented && panel.current?.contains(event.target as Node)) {
+        onOpenChange(false)
+        return
+      }
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "j") {
         event.preventDefault()
         onOpenChange(!open)
@@ -95,12 +99,6 @@ export function FloatingAssistant({
             } as React.CSSProperties)
           : undefined
       }
-      onKeyDown={(event) => {
-        if (event.key === "Escape" && !event.defaultPrevented) {
-          event.stopPropagation()
-          onOpenChange(false)
-        }
-      }}
     >
       <div
         className={cn(
@@ -108,8 +106,8 @@ export function FloatingAssistant({
           open && description ? "min-h-14 py-2" : "h-10",
         )}
       >
-        <span
-          role="button"
+        <button
+          type="button"
           tabIndex={0}
           aria-label={`移动${title}`}
           title="拖动移动，方向键微调"
@@ -148,7 +146,7 @@ export function FloatingAssistant({
           }}
         >
           <IconGripVertical size={14} stroke={1.75} />
-        </span>
+        </button>
         <Button
           ref={launcher}
           variant="ghost"
@@ -200,9 +198,9 @@ export function FloatingAssistant({
         )}
       </div>
       {status && (
-        <p role="status" className="sr-only">
+        <output  className="sr-only">
           {status}
-        </p>
+        </output>
       )}
       <div
         hidden={!open}

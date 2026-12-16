@@ -72,9 +72,38 @@ function evaluateCompiledAtZoom(
   return null
 }
 
+function ZoomSummaryTrack({
+  zoom,
+  children,
+  label,
+}: {
+  zoom: number
+  children: React.ReactNode
+  label: string
+}) {
+  const position = Math.min(100, Math.max(0, (zoom / MAX_ZOOM) * 100))
+  return (
+    <span className="flex min-w-0 flex-1 items-center gap-2">
+      <span className="relative flex h-4 min-w-0 flex-1 items-center" aria-hidden="true">
+        {children}
+        <svg
+          className="pointer-events-none absolute inset-y-0 left-(--marker-left) h-4 w-1 -translate-x-1/2"
+          style={{ "--marker-left": `${position}%` } as React.CSSProperties}
+          viewBox="0 0 4 16"
+        >
+          <path d="M2 0V16" className="stroke-white/90" strokeWidth="4" />
+          <path d="M2 0V16" className="zoom-marker-stroke" />
+        </svg>
+      </span>
+      <span className="w-11 shrink-0 truncate text-right font-mono text-body-xs tabular-nums" title={label}>
+        {label}
+      </span>
+    </span>
+  )
+}
+
 function ZoomColorSummary({ model }: { model: ZoomStyleModel }) {
   const currentZoom = useEditorUiStore((state) => state.mapView.zoom)
-  const zoomPercent = `${Math.min(100, Math.max(0, (currentZoom / MAX_ZOOM) * 100))}%`
   const gradient = [
     `${model.stops[0].value} 0%`,
     ...model.stops.map(
@@ -85,20 +114,15 @@ function ZoomColorSummary({ model }: { model: ZoomStyleModel }) {
   ].join(", ")
 
   return (
-    <span className="flex min-w-0 flex-1 items-center gap-2">
+    <ZoomSummaryTrack
+      zoom={currentZoom}
+      label={`Z${model.stops[0].zoom}–${model.stops[model.stops.length - 1].zoom}`}
+    >
       <span
-        className="bg-dynamic relative h-3.5 min-w-0 flex-1 border border-border/70"
+        className="bg-dynamic h-3.5 w-full ring-1 ring-inset ring-border/70"
         style={{ "--bg-dynamic": `linear-gradient(to right, ${gradient})` } as React.CSSProperties}
-      >
-        <span
-          className="left-(--marker-left) absolute inset-y-0 w-0.5 bg-foreground/80"
-          style={{ "--marker-left": zoomPercent } as React.CSSProperties}
-        />
-      </span>
-      <span className="shrink-0 font-mono text-body-xs tabular-nums text-muted-foreground">
-        Z{model.stops[0].zoom}–{model.stops[model.stops.length - 1].zoom}
-      </span>
-    </span>
+      />
+    </ZoomSummaryTrack>
   )
 }
 
@@ -128,8 +152,13 @@ function ZoomNumberSummary({
     `100,${points[points.length - 1].y}`,
   ].join(" ")
 
+  const label =
+    currentEvaluated !== null
+      ? `${currentEvaluated}${fieldSpec?.units === "pixels" ? "px" : ""}`
+      : `${model.stops.length}`
+
   return (
-    <span className="flex min-w-0 flex-1 items-center gap-2">
+    <ZoomSummaryTrack zoom={currentZoom} label={label}>
       <svg
         viewBox="0 0 100 18"
         className="h-4 min-w-0 flex-1 overflow-visible"
@@ -143,23 +172,8 @@ function ZoomNumberSummary({
           strokeWidth="1.5"
           vectorEffect="non-scaling-stroke"
         />
-        <line
-          x1={(currentZoom / MAX_ZOOM) * 100}
-          y1="0"
-          x2={(currentZoom / MAX_ZOOM) * 100}
-          y2="18"
-          stroke="currentColor"
-          strokeOpacity="0.35"
-          strokeWidth="1"
-          vectorEffect="non-scaling-stroke"
-        />
       </svg>
-      <span className="shrink-0 font-mono text-body-xs tabular-nums text-foreground">
-        {currentEvaluated !== null
-          ? `${currentEvaluated}${fieldSpec?.units === "pixels" ? "px" : ""}`
-          : `${model.stops.length}`}
-      </span>
-    </span>
+    </ZoomSummaryTrack>
   )
 }
 

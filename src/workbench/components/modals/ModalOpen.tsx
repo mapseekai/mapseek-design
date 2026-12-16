@@ -83,14 +83,16 @@ const ModalOpen: React.FC<ModalOpenProps> = ({
     active?.abort()
   }, [])
 
-  useLayoutEffect(() => {
+  const [wasOpen, setWasOpen] = useState(isOpen)
+  if (wasOpen !== isOpen) {
+    setWasOpen(isOpen)
     if (!isOpen) {
       setStyleUrl("")
       setActiveRequestUrl(null)
       setError(null)
     }
-    return cancelImport
-  }, [isOpen, cancelImport])
+  }
+  useLayoutEffect(() => cancelImport, [isOpen, cancelImport])
 
   const openStyle = async (
     read: (signal: AbortSignal) => StyleImport | Promise<StyleImport>,

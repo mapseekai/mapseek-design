@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import type { ComponentType, ReactNode } from "react"
-import { cleanup, fireEvent, render, screen } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { downloadSpriteMetadata } from "../lib/metadata"
 import { useEditorUiStore } from "../lib/store/editor-ui-store"
@@ -30,7 +30,7 @@ describe("spec-alignment", () => {
     cleanup()
     useEditorUiStore.setState(useEditorUiStore.getInitialState(), true)
   })
-  it("opens icon management from an empty picker without changing the current layer", async () => {
+  it("closes layer details when opening icon management without changing the sprite", async () => {
     const onChange = vi.fn()
     useEditorUiStore.getState().setSelectedLayer(4, "stations")
     render(<InputSprite names={[]} onChange={onChange} />)
@@ -38,9 +38,37 @@ describe("spec-alignment", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Manage icons" }))
     expect(useEditorUiStore.getState()).toMatchObject({
       activeSideView: "icons",
-      selectedLayerIndex: 4,
+      selectedLayerIndex: null,
+      selectedLayerOriginalId: undefined,
     })
     expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it("filters by atlas and query without changing the selected icon until a tile is clicked", async () => {
+    const onChange = vi.fn()
+    const spriteSources = [
+      { id: "default", icons: ["pin", "road:marker"] },
+      { id: "poi", icons: ["poi:pin", "poi:shop"] },
+    ]
+    useEditorUiStore.setState({ spriteSources })
+    render(<InputSprite names={spriteSources.flatMap(source => source.icons)} onChange={onChange} />)
+    const trigger = screen.getByRole("button", { name: "Choose sprite icon" })
+    fireEvent.click(trigger)
+    const selector = await screen.findByRole("combobox", { name: "Icon source" })
+    expect(selector.textContent).toBe("All")
+    expect(screen.getByRole("button", { name: "pin" })).toBeTruthy()
+    fireEvent.change(screen.getByLabelText("Search icons"), { target: { value: "PIN" } })
+    fireEvent.click(selector)
+    fireEvent.keyDown(screen.getByRole("option", { name: "poi" }), { key: "Enter" })
+    expect(screen.queryByRole("button", { name: "pin" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "poi:shop" })).toBeNull()
+    expect(onChange).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole("button", { name: "poi:pin" }))
+    expect(onChange).toHaveBeenCalledWith("poi:pin")
+    await waitFor(() => expect(screen.queryByRole("combobox", { name: "Icon source" })).toBeNull())
+    fireEvent.click(trigger)
+    expect((await screen.findByRole("combobox", { name: "Icon source" })).textContent).toBe("All")
+    expect(screen.getByRole("button", { name: "poi:shop" })).toBeTruthy()
   })
 
   it("loads sprite atlas previews and selects the namespaced icon", async () => {

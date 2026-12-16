@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest"
 import i18n from "../i18n"
 import { useEditorUiStore } from "../lib/store/editor-ui-store"
@@ -17,7 +17,24 @@ describe("Fonts panel", () => {
     useEditorUiStore.setState(useEditorUiStore.getInitialState(), true)
   })
 
-  it("sets and clears the glyph URL without editing the other resources", () => {
+  it("requires a glyph template and confirms replacement before changing the style", async () => {
+    const onStyleChanged = vi.fn()
+    const mapStyle = { ...style.emptyStyle, glyphs: "/old/{fontstack}/{range}.pbf" }
+    render(<FontsPanel mapStyle={mapStyle} onStyleChanged={onStyleChanged} />)
+    fireEvent.click(screen.getByRole("button", { name: "Add font" }))
+    const dialog = within(await screen.findByRole("dialog"))
+    const field = dialog.getByRole("textbox", { name: "Glyphs URL" })
+    const replace = dialog.getByRole("button", { name: "Replace" })
+    fireEvent.change(field, { target: { value: "/fonts" } })
+    expect(replace.hasAttribute("disabled")).toBe(true)
+    const glyphs = "/fonts/{fontstack}/{range}.pbf"
+    fireEvent.change(field, { target: { value: glyphs } })
+    expect(onStyleChanged).not.toHaveBeenCalled()
+    fireEvent.click(replace)
+    expect(onStyleChanged).toHaveBeenCalledWith({ ...mapStyle, glyphs })
+  })
+
+  it("sets and clears the glyph URL without editing the other resources", async () => {
     const onStyleChanged = vi.fn()
     const mapStyle = { ...style.emptyStyle, sprite: "https://example.test/sprite" }
     const { rerender } = render(<FontsPanel mapStyle={mapStyle} onStyleChanged={onStyleChanged} />)
@@ -28,15 +45,27 @@ describe("Fonts panel", () => {
     expect(screen.queryByRole("textbox", { name: "Sprite URL" })).toBeNull()
     expect(screen.queryByRole("searchbox", { name: "Search fonts" })).toBeNull()
 
-    const field = screen.getByRole("textbox", { name: "Glyphs URL" })
+    expect(screen.queryByRole("textbox", { name: "Glyphs URL" })).toBeNull()
+    expect(screen.queryByRole("heading", { name: "Available fonts" })).toBeNull()
+    const original = "/original/{fontstack}/{range}.pbf"
+    rerender(<FontsPanel mapStyle={{ ...mapStyle, glyphs: original }} onStyleChanged={onStyleChanged} />)
     const glyphs = "https://example.test/fonts/{fontstack}/{range}.pbf"
-    fireEvent.change(field, { target: { value: glyphs } })
-    fireEvent.blur(field)
+    for (const action of ["Cancel", "Save"]) {
+      const card = await screen.findByRole("button", { name: /Font service/ })
+      expect(card.hasAttribute("aria-expanded")).toBe(false)
+      fireEvent.click(card)
+      const dialog = within(await screen.findByRole("dialog", { name: "Edit font service" }))
+      const field = dialog.getByRole("textbox", { name: "Glyphs URL" })
+      expect(field).toHaveProperty("value", original)
+      fireEvent.change(field, { target: { value: glyphs } })
+      fireEvent.blur(field)
+      expect(onStyleChanged).not.toHaveBeenCalled()
+      fireEvent.click(dialog.getByRole("button", { name: action }))
+    }
     expect(onStyleChanged).toHaveBeenLastCalledWith({ ...mapStyle, glyphs })
-
     rerender(<FontsPanel mapStyle={{ ...mapStyle, glyphs }} onStyleChanged={onStyleChanged} />)
-    fireEvent.change(field, { target: { value: "" } })
-    fireEvent.blur(field)
+    fireEvent.click(await screen.findByRole("button", { name: /Font service/ }))
+    fireEvent.click(await screen.findByRole("button", { name: "Remove font service" }))
     expect(onStyleChanged).toHaveBeenLastCalledWith({ ...mapStyle, glyphs: undefined })
   })
 

@@ -1,3 +1,4 @@
+import { IconAdjustmentsHorizontal, IconPhoto, IconTypography } from "@tabler/icons-react"
 import { Button } from "../ui/components/button"
 import labelFromFieldName from "../lib/label-from-field-name"
 import { findDefaultFromSpec } from "../../spec-helper"
@@ -57,9 +58,7 @@ type PropertyGroupProps = {
   onChange(group: "paint" | "layout", property: string, newValue: unknown): void
   spec: StyleSpecRoot
   errors?: MappedLayerErrors
-  palette?: string[]
   isCommon?: boolean
-  mainColorField?: string
 }
 
 const PropertyGroup: React.FC<PropertyGroupProps> = ({
@@ -69,9 +68,7 @@ const PropertyGroup: React.FC<PropertyGroupProps> = ({
   onChange,
   spec,
   errors,
-  palette,
   isCommon,
-  mainColorField,
 }) => {
   const { t } = useTranslation()
   const layerFields = useLayerFieldMetadata(layer)
@@ -138,9 +135,7 @@ const PropertyGroup: React.FC<PropertyGroupProps> = ({
           value={fieldValue}
           fieldType={fieldType}
           fieldSpec={fieldSpec}
-          palette={palette}
           isCommon={isCommon}
-          showPalette={fieldName === mainColorField}
           layerFields={layerFields}
           transitionValue={
             supportsTransition
@@ -216,11 +211,11 @@ const PropertyGroup: React.FC<PropertyGroupProps> = ({
   if (mixedSymbolFields) {
     return (
       <div className="flex min-w-0 flex-col gap-3">
-        {[
-          ["", "Common"],
-          ["text-", "Text"],
-          ["icon-", "Icon"],
-        ].map(([prefix, title]) => {
+        {([
+          ["", "Common", IconAdjustmentsHorizontal],
+          ["text-", "Text", IconTypography],
+          ["icon-", "Icon", IconPhoto],
+        ] as const).map(([prefix, title, Icon]) => {
           const children = fields.filter((_, index) =>
             prefix
               ? orderedFields[index].startsWith(prefix)
@@ -228,7 +223,8 @@ const PropertyGroup: React.FC<PropertyGroupProps> = ({
           )
           return children.length ? (
             <section key={title} aria-label={t(title)} className="min-w-0">
-              <h4 className="mb-1 border-b border-border pb-1 text-body-sm font-medium text-muted-foreground">
+              <h4 className="mb-1 flex items-center gap-1.5 border-b border-border pb-1 text-body-sm font-medium text-foreground">
+                <Icon size={13} stroke={1.75} className="text-muted-foreground" aria-hidden="true" />
                 {t(title)}
               </h4>
               {children}
