@@ -9,6 +9,7 @@ import {
   getMapStyleControls,
   isMapStyleEditValue,
   type MapStyleEditScope,
+  type MapCommentTarget,
   type MapStyleEditChangeValue,
 } from "../../index"
 import { Dialog, DialogContent, DialogFooter } from "../ui/components/dialog"
@@ -65,14 +66,25 @@ export type MapDesignHost = {
   previewIndex: number | null
   onPreview(index: number | null): void
 }
+export type PickContext = {
+  target: MapCommentTarget
+  scope: MapStyleEditScope
+  match?: { property: string; value: string | number | boolean | null }
+  revision: number
+}
 type Props = MapDesignHost & {
+  noteKey?(): string | null
+  readNotes?(): Note[]
+  onPrompt?(text: string): void
+  onSelection?(context: PickContext | null): void
+  actions?: React.ReactNode
   busy: boolean
   onError(error: string): void
 }
 
-function loadNotes(storageKey: string | null) {
+function loadNotes(storageKey: string | null, readNotes: Props["readNotes"]) {
   try {
-    return { key: storageKey, items: storageKey ? readMapNotes({ current: storageKey }) : [] }
+    return { key: storageKey, items: storageKey ? (readNotes?.() ?? readMapNotes({ current: storageKey })) : [] }
   } catch {
     return { key: null, items: [] }
   }
@@ -104,9 +116,11 @@ export default function MapDesignTools(props: Props) {
   })
   const snapshot = props.getSnapshot()
   const mapUid = snapshot.style.id
-  const keys = mapNotesStorageKeys(mapUid)
-  const storageKey = keys?.current ?? null
-  const [storedNotes, setStoredNotes] = useState(() => loadNotes(storageKey))
+  const getKey = () =>
+    props.noteKey ? props.noteKey() : (mapNotesStorageKeys(mapUid)?.current ?? null)
+  const storageKey = getKey()
+  const [storedNotes, setStoredNotes] = useState(() => loadNotes(storageKey, props.readNotes))
+  const [checked, setChecked] = useState<string[]>([])
   const notes = storedNotes.items
   const [savingNote, setSavingNote] = useState(false)
   const layer = hit ? snapshot.style.layers.find((l) => l.id === hit.feature.layer.id) : undefined
@@ -118,6 +132,9 @@ export default function MapDesignTools(props: Props) {
     scope === "similar" && noteTarget && property
       ? { property, value: noteTarget.properties[property] }
       : undefined, [scope, noteTarget, property])
+  useEffect(() => {
+    latest.current.onSelection?.(tab === "pick" && target ? { target, scope, match, revision: snapshot.revision } : null)
+  }, [tab, target, scope, match, snapshot.revision])
   const scopeStatus = useMemo(
     () => hit ? featureScopeStatus(hit.feature, generatedSourceIds(snapshot.style), snapshot.style) : "unavailable",
     [hit, snapshot.style],
@@ -165,7 +182,8 @@ export default function MapDesignTools(props: Props) {
     setPrevious({ storageKey, revision: snapshot.revision })
     setDestination(null)
     if (previous.storageKey !== storageKey) {
-      setStoredNotes(loadNotes(storageKey))
+      setStoredNotes(loadNotes(storageKey, props.readNotes))
+      setChecked([])
       setEditingNote(null)
       setNoteText("")
     }
@@ -187,7 +205,7 @@ export default function MapDesignTools(props: Props) {
       if (
         !storageKey ||
         storedNotes.key !== storageKey ||
-        mapNotesStorageKeys(mapUid)?.current !== storageKey
+        getKey() !== storageKey
       )
         throw new Error("MAP_NOTES_SESSION_CHANGED")
       const valid = await writeMapNotes(storageKey, notes, items, () => {
@@ -361,6 +379,7 @@ export default function MapDesignTools(props: Props) {
       ref={panel}
       className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto p-3 text-body-sm [&>*]:shrink-0"
     >
+      {props.actions}
       {tab === "pick" && destination && (
         <Dialog open onOpenChange={(open) => { if (!open && !applying) setDestination(null) }}>
           <DialogContent
@@ -567,6 +586,20 @@ export default function MapDesignTools(props: Props) {
                   <Button className="flex-1" size="sm" disabled={disabled || !patch || applying} onClick={apply}>
                     应用配置
                   </Button>
+                  {props.onPrompt && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={disabled}
+                      onClick={() =>
+                        props.onPrompt?.(
+                          `请按以下拾取范围修改地图：\n${JSON.stringify({ target, scope, match })}\n要求：`,
+                        )
+                      }
+                    >
+                      交给 AI
+                    </Button>
+                  )}
                 </div>
               </div>
             </>
@@ -614,11 +647,22 @@ export default function MapDesignTools(props: Props) {
           {tab === "notes" && (
             <>
               <p className="text-muted-foreground">批注 · {notes.length} / 50　仅保存在当前浏览器</p>
-              <OrphanNotes key={mapUid} mapUid={mapUid} notes={notes} saveNotes={saveNotes}
-                disabled={disabled || !!editingNote} />
+              {!props.noteKey && <OrphanNotes key={mapUid} mapUid={mapUid} notes={notes} saveNotes={saveNotes}
+                disabled={disabled || !!editingNote} />}
               {notes.map((note, index) => (
                 <div key={note.id} className="flex flex-col gap-1 border border-border p-2">
                   <div className="flex gap-2">
+                    {props.onPrompt && (
+                      <Checkbox
+                        aria-label={`选择批注 ${index + 1}`}
+                        checked={checked.includes(note.id)}
+                        onCheckedChange={(checked) =>
+                          setChecked((ids) =>
+                            checked ? [...ids, note.id] : ids.filter((id) => id !== note.id),
+                          )
+                        }
+                      />
+                    )}
                     <Button
                       variant="link-neutral"
                       size="inline"
@@ -663,6 +707,19 @@ export default function MapDesignTools(props: Props) {
                   </div>
                 </div>
               ))}
+              {props.onPrompt && (
+                <Button
+                  size="sm"
+                  disabled={disabled || !checked.length}
+                  onClick={() =>
+                    props.onPrompt?.(
+                      `请读取当前图层并处理这些地图批注，先核对目标仍存在：\n${JSON.stringify(notes.filter((n) => checked.includes(n.id)))}`,
+                    )
+                  }
+                >
+                  将所选批注加入对话
+                </Button>
+              )}
             </>
           )}
         </>

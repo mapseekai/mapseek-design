@@ -14,6 +14,7 @@ type AppLayoutInternalProps = {
   codeEditor?: React.ReactElement
   map: React.ReactElement
   modals?: React.ReactNode
+  assistant?: React.ReactElement
   toolPanel?: React.ReactElement
 }
 
@@ -27,6 +28,7 @@ const AppLayout: React.FC<AppLayoutInternalProps> = ({
   codeEditor,
   map,
   modals,
+  assistant,
   toolPanel,
 }) => {
   const { i18n } = useTranslation()
@@ -102,6 +104,7 @@ const AppLayout: React.FC<AppLayoutInternalProps> = ({
           </div>
         )}
       </div>
+      {assistant}
       {modals}
     </div>
   )

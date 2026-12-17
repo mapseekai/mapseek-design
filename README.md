@@ -18,6 +18,19 @@ bun run dev
 - 顶部可直接打开 **点选要素改样式**、**地图批注** 和 **历史**。在地图上点选要素调整样式，或点击任意位置添加本地批注。选择历史版本只会预览，点击「恢复为新草稿」才会应用。再次点击工具或按 Esc 退出。
 - **保存**把样式保存在当前浏览器。**导出**可以下载 Style JSON 或地图 PNG。要在另一台电脑继续编辑，可以打开已下载的 JSON 文件。
 
+## 在宿主应用中使用编辑器
+
+从本仓库的私有 GitHub Release 下载 `mapseekai-mapseek-design-0.1.0.tgz` 和 `SHA256SUMS`，在下载目录运行 `shasum -a 256 -c SHA256SUMS`。校验通过后，在宿主应用中安装该归档。宿主需要提供 React、React DOM 和 MapLibre GL，版本范围见 [package.json](package.json)。
+
+```ts
+import { mountDesignWorkbench } from "@mapseekai/mapseek-design/workbench"
+
+const unmount = mountDesignWorkbench(document.getElementById("editor")!)
+// 宿主页面退出时调用 unmount()
+```
+
+第二个参数可传入初始样式。第三个参数接受 [WorkbenchHost](src/workbench/components/App.tsx)，用于接入项目存储、资源请求、地图视图和工具面板。省略宿主时，编辑器使用自己的样式存储和操作界面。工作台入口分发 TSX 和样式源文件，宿主构建需能处理这些资源。原有样式操作和小组件入口仍使用编译产物。
+
 ## 检查与构建
 
 ```sh

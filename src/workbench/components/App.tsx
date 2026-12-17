@@ -186,6 +186,8 @@ const mapTools = [
 
 type AppState = {
   mapTool: MapTool | null
+  assistantBusy?: boolean
+  toolsOpen?: boolean
   historyPreview?: StyleSpecificationWithId
   layerPreview?: StyleSpecificationWithId
   loaded: boolean
@@ -195,7 +197,22 @@ type AppState = {
   saveTime: string
 }
 
+export type WorkbenchHost = {
+  toolsLabel: string
+  createStore: typeof createStyleStore
+  save(style: StyleSpecificationWithId, map: Map | null): Promise<void>
+  saved(): void
+  request(url: string): RequestInit & { url: string }
+  fonts(url: string): Promise<Record<string, string> | undefined>
+  MapView: React.ComponentType<React.ComponentProps<typeof MapMaplibreGl>>
+  actions(editor: App): React.ReactElement
+  resources(editor: App, panel: React.ReactElement): React.ReactElement
+  assistant(editor: App): React.ReactElement
+  loadError(editor: App): React.ReactElement
+}
+
 type AppProps = {
+  host?: WorkbenchHost
   initialStyle?: StyleSpecification
   confirm(options: ConfirmOptions): Promise<boolean>
 }
@@ -245,8 +262,13 @@ export class App extends React.Component<AppProps, AppState> {
     return result
   }
   hasUnsavedChanges = () => this.isStyleUnsaved(this.state.mapStyle)
+  leaving = false
   handleBeforeUnload = (event: BeforeUnloadEvent) => {
     this.flushPendingDraft()
+    if (this.leaving) {
+      this.leaving = false
+      return
+    }
     if (
       this.hasUnsavedChanges() ||
       useEditorUiStore.getState().remoteSaving ||
@@ -292,7 +314,7 @@ export class App extends React.Component<AppProps, AppState> {
     return map
   }
 
-  private getMapLibreMap = () => {
+  getMapLibreMap = () => {
     const map = this.getActiveMap()
     return map && !("getCamera" in map) ? map : null
   }
@@ -333,7 +355,7 @@ export class App extends React.Component<AppProps, AppState> {
 
   handleSaveStyle = async () => {
     const ui = useEditorUiStore.getState()
-    if (!this.styleStore || this.saving || this.state.historyPreview || this.pickingPreview) return
+    if (!this.styleStore || this.saving || this.state.historyPreview || this.pickingPreview || this.state.assistantBusy || ui.remoteSaving || ui.loadFailed) return
     const snapshot = Object.assign(cloneDeep(this.state.mapStyle), this.getCurrentCamera())
     const errors = validateStyleMin(snapshot)
       .map((error) => error.message)
@@ -357,9 +379,11 @@ export class App extends React.Component<AppProps, AppState> {
     const revision = this.draftRevision
     const write = ++this.writeSequence
     try {
-      await this.styleStore.save(snapshot, "valid")
+      if (this.props.host) await this.props.host.save(snapshot, this.getMapLibreMap())
+      else await this.styleStore.save(snapshot, "valid")
       if (this.isUnmounted) return
       this.savedStyle = snapshot
+      if (revision === this.draftRevision) this.props.host?.saved()
       if (write !== this.writeSequence) return
       this.clearSaveWarning()
       this.setState(
@@ -371,7 +395,7 @@ export class App extends React.Component<AppProps, AppState> {
       )
     } catch (error) {
       if (this.isUnmounted || write !== this.writeSequence) return
-      if (hadPendingDraft && revision === this.draftRevision) this.saveStyle(snapshot)
+      if ((this.props.host || hadPendingDraft) && revision === this.draftRevision) this.saveStyle(snapshot)
       this.showSaveWarning([
         i18n.t("Save failed. Please retry."),
         error instanceof Error ? error.message : String(error),
@@ -531,7 +555,7 @@ export class App extends React.Component<AppProps, AppState> {
   }
 
   private async initializeStyleStore() {
-    const store = await createStyleStore(
+    const store = await (this.props.host?.createStore ?? createStyleStore)(
       (mapStyle, opts) => {
         if (!this.isUnmounted) this.onStyleChanged(mapStyle, opts)
       },
@@ -600,9 +624,10 @@ export class App extends React.Component<AppProps, AppState> {
     if (!this.pendingDraft) return
     const snapshot = this.pendingDraft
     this.pendingDraft = null
-    const write = ++this.writeSequence
+    const write = this.props.host ? this.writeSequence : ++this.writeSequence
     try {
       await this.styleStore?.save(snapshot, this.pendingValidation)
+      if (this.props.host) return
       if (this.isUnmounted || write !== this.writeSequence || this.state.mapStyle.id !== snapshot.id) return
       if (this.state.saveStatus === "saving" || this.state.saveStatus === "error") {
         this.clearSaveWarning()
@@ -651,8 +676,10 @@ export class App extends React.Component<AppProps, AppState> {
     const glyphUrl =
       typeof urlTemplate === "string" ? urlTemplate.replace("{key}", accessToken) : urlTemplate
     try {
-      const fonts = await downloadGlyphsMetadata(glyphUrl)
+      const labels = await this.props.host?.fonts(glyphUrl)
+      const fonts = labels ? Object.keys(labels) : await downloadGlyphsMetadata(glyphUrl)
       if (this.isUnmounted || request !== this.fontsRequest) return
+      if (labels) useEditorUiStore.setState({ fontNames: labels })
       const uiState = useEditorUiStore.getState()
       uiState.setSpec(updateRootSpec(uiState.spec, "glyphs", fonts))
     } catch (error) {
@@ -710,7 +737,7 @@ export class App extends React.Component<AppProps, AppState> {
       const atlas: SpriteAtlas = { id: entry.id }
       atlas.pending = downloadSpriteMetadata([entry], (previews) => {
         atlas.previews = previews
-      })
+      }, this.props.host?.request)
         .then(
           (icons) => {
             atlas.icons = icons
@@ -945,7 +972,7 @@ export class App extends React.Component<AppProps, AppState> {
   }
 
   onUndo = () => {
-    if (this.state.historyPreview) return
+    if (this.state.historyPreview || this.state.assistantBusy) return
     const activeStyle = this.revisionStore.undo()
     if (activeStyle) this.onStyleChanged(activeStyle, { addRevision: false })
   }
@@ -960,7 +987,7 @@ export class App extends React.Component<AppProps, AppState> {
     if (
       this.isUnmounted ||
       !this.state.loaded ||
-      !this.state.mapTool ||
+      (!this.state.mapTool && !this.state.toolsOpen) ||
       (this.state.historyPreview && !restoring) ||
       ui.remoteSaving ||
       ui.loadFailed ||
@@ -1013,7 +1040,7 @@ export class App extends React.Component<AppProps, AppState> {
   }
 
   onRedo = () => {
-    if (this.state.historyPreview) return
+    if (this.state.historyPreview || this.state.assistantBusy) return
     const activeStyle = this.revisionStore.redo()
     if (activeStyle) this.onStyleChanged(activeStyle, { addRevision: false })
   }
@@ -1092,7 +1119,7 @@ export class App extends React.Component<AppProps, AppState> {
   }
 
   onLayerDestroy = (index: number) => {
-    if (this.state.historyPreview) return
+    if (this.state.historyPreview || this.state.assistantBusy) return
     const ui = useEditorUiStore.getState()
     if (ui.selectedLayerIndex === index) ui.clearSelectedLayer()
     const layers = this.state.mapStyle.layers
@@ -1293,9 +1320,10 @@ export class App extends React.Component<AppProps, AppState> {
     if (request.state.status === "failed") clearTimeout(request.state.retryTimer)
     const pending = Promise.resolve().then(async () => {
       try {
+        const resource = this.props.host?.request(url)
         const json: unknown = url.startsWith("pmtiles://")
           ? await new PMTiles(url.substring(10)).getTileJson("")
-          : await fetch(url, { mode: "cors" }).then((response) => {
+          : await fetch(resource?.url ?? url, { mode: "cors", ...resource }).then((response) => {
               if (!response.ok) throw new Error(`TileJSON HTTP ${response.status}`)
               return response.json()
             })
@@ -1423,6 +1451,7 @@ export class App extends React.Component<AppProps, AppState> {
     }
 
     const renderer = this._getRenderer()
+    const MapView = this.props.host?.MapView ?? MapMaplibreGl
 
     let mapElement
 
@@ -1438,7 +1467,7 @@ export class App extends React.Component<AppProps, AppState> {
       )
     } else {
       mapElement = (
-        <MapMaplibreGl
+        <MapView
           {...mapProps}
           onDataChange={this.handleMapDataChange}
           onChange={this.onMapChange}
@@ -1583,6 +1612,8 @@ export class App extends React.Component<AppProps, AppState> {
   render() {
     const { mapStyle } = this.state
     const uiState = useEditorUiStore.getState()
+    const { host } = this.props
+    if (uiState.openFailed && host) return host.loadError(this)
     const {
       isOpen,
       sources,
@@ -1642,13 +1673,16 @@ export class App extends React.Component<AppProps, AppState> {
           return null
         default: {
           const ResourcePanel = resourcePanels[activeSideView]
-          return (
-            <ResourcePanel
-              mapStyle={mapStyle}
-              onStyleChanged={this.onStyleChanged}
-              onRetryMetadata={this.retrySourceMetadata}
-            />
+          const panel = (
+            <React.Suspense fallback={null}>
+              <ResourcePanel
+                mapStyle={mapStyle}
+                onStyleChanged={this.onStyleChanged}
+                onRetryMetadata={this.retrySourceMetadata}
+              />
+            </React.Suspense>
           )
+          return host ? host.resources(this, panel) : panel
         }
       }
     })()
@@ -1715,6 +1749,7 @@ export class App extends React.Component<AppProps, AppState> {
         toolbar={
           <AppToolbar
             mapStyle={mapStyle}
+            actions={host?.actions(this)}
             onStyleNameChange={this.handleStyleNameChange}
             previewing={!!this.state.historyPreview || this.pickingPreview}
             onTogglePanels={this.state.mapTool ? () => {
@@ -1724,7 +1759,7 @@ export class App extends React.Component<AppProps, AppState> {
             onSave={this.handleSaveStyle}
             onExport={this.handleExport}
             saveDisabled={
-              !this.state.loaded ||
+              !this.state.loaded || !!this.state.assistantBusy ||
               useEditorUiStore.getState().remoteSaving ||
               !!this.state.historyPreview ||
               this.pickingPreview ||
@@ -1763,6 +1798,12 @@ export class App extends React.Component<AppProps, AppState> {
                   )
                 })}
               </ToggleGroup>
+              {host && (
+                <Button variant="subtle" size="sm" aria-pressed={!!this.state.toolsOpen}
+                  onClick={() => this.setState(({ toolsOpen }) => ({ toolsOpen: !toolsOpen }))}>
+                  {host.toolsLabel}
+                </Button>
+              )}
               {this._getRenderer() === "mlgljs" && (
                 <Button
                   variant="subtle"
@@ -1784,7 +1825,7 @@ export class App extends React.Component<AppProps, AppState> {
                 title="撤销样式修改"
                 disabled={
                   this.revisionStore.currentIdx <= 0 ||
-                  !!this.state.historyPreview ||
+                  !!this.state.historyPreview || !!this.state.assistantBusy ||
                   uiState.remoteSaving
                 }
                 onClick={this.onUndo}
@@ -1798,7 +1839,7 @@ export class App extends React.Component<AppProps, AppState> {
                 title="重做样式修改"
                 disabled={
                   this.revisionStore.currentIdx >= this.revisionStore.revisions.length - 1 ||
-                  !!this.state.historyPreview ||
+                  !!this.state.historyPreview || !!this.state.assistantBusy ||
                   uiState.remoteSaving
                 }
                 onClick={this.onRedo}
@@ -1808,6 +1849,7 @@ export class App extends React.Component<AppProps, AppState> {
             </div>
           </AppToolbar>
         }
+        assistant={host?.assistant(this)}
         toolPanel={currentTool ? (
           <section aria-label={currentTool[1] + "面板"} className="flex h-full min-h-0 flex-col bg-card">
             <header className="flex h-11 shrink-0 items-center justify-between border-b border-border px-3">
