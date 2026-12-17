@@ -43,6 +43,8 @@ export type SaveStatus = "idle" | "saving" | "success" | "error"
 type AppToolbarInternalProps = {
   mapStyle: StyleSpecificationWithId
   onStyleNameChange?: (name: string) => void
+  previewing?: boolean
+  onTogglePanels?(): void
   saveDisabled?: boolean
   saveStatus?: SaveStatus
   saveTime?: string
@@ -65,6 +67,8 @@ export const AppToolbarInternal: FC<AppToolbarInternalProps> = ({
   mapStyle,
   onStyleNameChange,
   saveStatus = "idle",
+  previewing,
+  onTogglePanels,
   saveDisabled = false,
   saveTime = "",
   inspectModeEnabled = false,
@@ -81,7 +85,7 @@ export const AppToolbarInternal: FC<AppToolbarInternalProps> = ({
     }
   }
 
-  const panelsVisible = useEditorUiStore((state) => state.panelsVisible)
+  const panelsVisible = useEditorUiStore((state) => state.panelsVisible) || !!onTogglePanels
   const previewLabel = t(panelsVisible ? "Show map" : "Show panels")
   const currentName = mapStyle.name ?? ""
   const statusLabel =
@@ -106,6 +110,7 @@ export const AppToolbarInternal: FC<AppToolbarInternalProps> = ({
             variant="subtle"
             aria-label={t("Open Style")}
             title={t("Open Style")}
+            disabled={previewing}
             onClick={() => onToggleModal?.("open")}
           >
             <IconFolderOpen className="size-4" stroke={1.75} />
@@ -114,6 +119,7 @@ export const AppToolbarInternal: FC<AppToolbarInternalProps> = ({
           <Input
             controlSize="sm"
             className="hidden min-w-0 max-w-36 flex-1 xs:block"
+            readOnly={previewing}
             value={currentName}
             onChange={(event) => onStyleNameChange?.(event.target.value)}
             placeholder={t("Style Name")}
@@ -146,7 +152,7 @@ export const AppToolbarInternal: FC<AppToolbarInternalProps> = ({
             aria-label={previewLabel}
             title={previewLabel}
             aria-pressed={!panelsVisible}
-            onClick={() => useEditorUiStore.getState().setPanelsVisible(!panelsVisible)}
+            onClick={onTogglePanels ?? (() => useEditorUiStore.getState().setPanelsVisible(!panelsVisible))}
           >
             {panelsVisible ? <IconMaximize stroke={1.75} /> : <IconLayoutSidebar stroke={1.75} />}
             <span className="hidden xl:inline">{previewLabel}</span>
@@ -187,7 +193,7 @@ export const AppToolbarInternal: FC<AppToolbarInternalProps> = ({
             aria-label={t("Export")}
             title={t("Export")}
             onClick={onExport}
-            disabled={!onExport}
+            disabled={!onExport || previewing}
           >
             <IconDownload data-icon="inline-start" size={14} stroke={1.75} />
             <span className="hidden md:inline">{t("Export")}</span>

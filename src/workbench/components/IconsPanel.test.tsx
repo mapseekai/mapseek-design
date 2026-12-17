@@ -98,13 +98,49 @@ describe("Icons panel", () => {
     expect(screen.queryByText("bus")).toBeNull()
     const icon = screen.getByRole("listitem")
     expect(icon.textContent).toBe("poi:pin")
-    expect(icon.querySelector("svg")?.getAttribute("viewBox")).toBe("4 8 16 24")
-    expect(icon.querySelector("image")?.getAttribute("href")).toBe(image)
+    expect(icon.querySelector("canvas")?.width).toBe(16)
+    expect(icon.querySelector("canvas")?.height).toBe(24)
 
     fireEvent.change(search, { target: { value: "unknown" } })
     screen.getByText("No matching icons.")
   })
 
+
+  it("lists even one named sheet below search before its icons load", () => {
+    const sprite = [{ id: "交通设施", url: "https://example.test/transport" }]
+    const { rerender } = render(
+      <IconsPanel mapStyle={{ ...style.emptyStyle, sprite }} onStyleChanged={vi.fn()} />,
+    )
+    const selector = screen.getByRole("combobox", { name: "Icon source" })
+    expect(selector.textContent).toBe("All")
+    const search = screen.getByRole("searchbox")
+    expect(search.compareDocumentPosition(selector) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    fireEvent.click(selector)
+    fireEvent.keyDown(screen.getByRole("option", { name: "交通设施" }), { key: "Enter" })
+    expect(selector.textContent).toBe("交通设施")
+    rerender(<IconsPanel mapStyle={{ ...style.emptyStyle, sprite: sprite[0].url }} onStyleChanged={vi.fn()} />)
+    expect(selector.textContent).toBe("All")
+  })
+
+  it("filters the gallery by sprite sheet without clearing search", () => {
+    const spriteSources = [{ id: "default", icons: ["pin"] }, { id: "poi", icons: ["poi:pin", "poi:bus"] }]
+    const { spec } = useEditorUiStore.getState()
+    useEditorUiStore.setState({
+      spriteSources,
+      spec: { ...spec, $root: { ...spec.$root, sprite: {
+        ...spec.$root.sprite, values: spriteSources.flatMap(s => s.icons),
+      } } },
+    })
+    const sprite = spriteSources.map(({ id }) => ({ id, url: "https://example.test/" + id }))
+    render(<IconsPanel mapStyle={{ ...style.emptyStyle, sprite }} onStyleChanged={vi.fn()} />)
+    const selector = screen.getByRole("combobox", { name: "Icon source" })
+    expect(selector.textContent).toBe("All")
+    fireEvent.change(screen.getByLabelText("Search icons"), { target: { value: "PIN" } })
+    expect(screen.getAllByRole("listitem")).toHaveLength(2)
+    fireEvent.click(selector)
+    fireEvent.keyDown(screen.getByRole("option", { name: "poi" }), { key: "Enter" })
+    expect(screen.getByRole("listitem").title).toBe("poi:pin")
+  })
 
   it("lists and searches the entire atlas without pagination", () => {
     const preview = { image: "data:image/png;base64,YQ==", x: 0, y: 0, width: 16, height: 16 }
@@ -114,7 +150,7 @@ describe("Icons panel", () => {
       )),
     })
     const { container } = render(<IconsPanel mapStyle={style.emptyStyle} onStyleChanged={vi.fn()} />)
-    const count = () => container.querySelectorAll("image").length
+    const count = () => container.querySelectorAll("canvas").length
     expect(count()).toBe(500)
     expect(screen.queryByRole("button", { name: "Show more icons" })).toBeNull()
 

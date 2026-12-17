@@ -74,6 +74,7 @@ type Props = {
   label?: string
   literal?: boolean
   compact?: boolean
+  embedded?: boolean
   onChange(value: unknown): void
 }
 
@@ -329,6 +330,7 @@ export function ExpressionForm({
   label = "值",
   literal = false,
   compact = false,
+  embedded = false,
   onChange,
 }: Props) {
   const fieldOptions = useContext(FilterFieldOptions)
@@ -675,7 +677,7 @@ export function ExpressionForm({
         return (
           <div key={i} className="border border-border bg-background">
             <div className="flex items-center justify-between bg-muted/50 px-2 py-1 text-body-sm font-medium">
-              <span>规则 {n + 1}</span>
+              <span>{embedded ? `规则 ${n + 1} · 当以下条件成立` : `规则 ${n + 1}`}</span>
               <div className="flex items-center">
                 {[-1, 1].map((direction) => (
                   <Button
@@ -766,6 +768,8 @@ export function ExpressionForm({
     })
   )
 
+  // A zoom stop already identifies the expression. Only disclose its nested branches.
+  if (embedded) return <div className="flex min-w-0 flex-col gap-2">{content}</div>
   if (compact || (!ranged && !["case", "match"].includes(op)))
     return <Disclosure title={`${label} · ${description(value)}`}>{content}</Disclosure>
   return (

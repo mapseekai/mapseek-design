@@ -85,8 +85,6 @@ async function searchPlaces(query: string, signal: AbortSignal) {
   request.search = new URLSearchParams({
     q: query,
     format: "geojson",
-    polygon_geojson: "1",
-    addressdetails: "1",
     limit: "5",
   }).toString()
 
@@ -129,10 +127,8 @@ export function MapSearchControl({ map, placeholder, className }: MapSearchContr
     setError(false)
 
     const searchQuery = text.trim()
-    if (searchQuery.length < 2) {
-      setResults([])
-      return
-    }
+    setResults([])
+    if (searchQuery.length < 2) return
 
     const controller = new AbortController()
     const timeout = window.setTimeout(async () => {

@@ -77,7 +77,7 @@ export function LayerStyleEditor({
           </span>
         ) : null}
         <div className="min-w-0 grow">
-          <h2 title={typeof title === "string" ? title : undefined} className="m-0 truncate text-body-lg leading-tight font-semibold">
+          <h2 title={typeof title === "string" ? title : undefined} className="m-0! truncate text-start text-body-lg leading-tight font-semibold">
             {title}
           </h2>
           {subtitle ? (

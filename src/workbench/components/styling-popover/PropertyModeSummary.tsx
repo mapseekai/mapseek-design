@@ -216,7 +216,7 @@ export const PropertyModeSummary: React.FC<PropertyModeSummaryProps> = ({
       content = (
         <span className="flex min-w-0 flex-1 items-center gap-1.5 truncate">
           <IconTimeline size={13} stroke={1.75} className="shrink-0 text-primary" />
-          <span className="truncate">
+          <span className="truncate text-body-sm">
             {t("Zoom range")} · {model.stops.length}
           </span>
         </span>
@@ -254,7 +254,7 @@ export const PropertyModeSummary: React.FC<PropertyModeSummaryProps> = ({
         ) : (
           <IconGitBranch size={13} stroke={1.75} className="shrink-0 text-primary" />
         )}
-        <span className="min-w-0 flex-1 truncate">{detailText}</span>
+        <span className="min-w-0 flex-1 truncate text-body-sm">{detailText}</span>
       </span>
     )
   } else if (model.mode === "zoom_property") {
@@ -281,7 +281,7 @@ export const PropertyModeSummary: React.FC<PropertyModeSummaryProps> = ({
         ) : (
           <IconAdjustments size={13} stroke={1.75} className="shrink-0 text-primary" />
         )}
-        <span className="min-w-0 flex-1 truncate">
+        <span className="min-w-0 flex-1 truncate text-body-sm">
           {model.variant === "numeric_grid" || model.variant === "matrix"
             ? `${t("Zoom")} × ${model.property || "?"} · ${model.zoomLevels.length}`
             : `${t("Zoom × Property")} · ${model.perZoomStops.length}`}
@@ -308,13 +308,13 @@ export const PropertyModeSummary: React.FC<PropertyModeSummaryProps> = ({
     content = (
       <span className="flex min-w-0 flex-1 items-center gap-1.5">
         <IconBraces size={13} stroke={1.75} className="shrink-0 text-primary" />
-        <span className="min-w-0 flex-1 truncate font-mono text-body-xs">
+        <span className="min-w-0 flex-1 truncate font-mono text-body-sm">
           {t("Expression")} · {op}
         </span>
       </span>
     )
   } else {
-    content = <span className="truncate">{formatStaticChip(model.value)}</span>
+    content = <span className="truncate text-body-sm">{formatStaticChip(model.value)}</span>
   }
 
   return (

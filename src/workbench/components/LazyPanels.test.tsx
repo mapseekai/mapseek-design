@@ -36,8 +36,8 @@ it("keeps the editor usable when documentation cannot load", async () => {
 
 it("shows an error inside the tools panel when its module cannot load", async () => {
   const app = new App({ confirm: async () => true })
-  app.state = { ...app.state, loaded: true, toolsOpen: true, editingMode: "tools" }
-  render(app.render().props.assistant.props.children, { onCaughtError: vi.fn() })
+  app.state = { ...app.state, loaded: true, mapTool: "pick" }
+  render(app.render().props.toolPanel, { onCaughtError: vi.fn() })
   expect((await screen.findByRole("alert")).textContent).toContain("Could not open map design tools")
   expect(screen.getByRole("button", { name: "Retry" })).toBeTruthy()
 })
@@ -59,10 +59,28 @@ it("retries a failed module with the latest props", async () => {
 
 it("keeps the draft untouched when a tool transaction cannot load", async () => {
   const app = new App({ confirm: async () => true })
-  app.state = { ...app.state, loaded: true, editingMode: "tools" }
+  app.state = { ...app.state, loaded: true, mapTool: "pick" }
   const before = app.getDesignSnapshot()
   await expect(app.applyCartography({
     expectedRevision: before.revision, intentSummary: "Edit a layer", transaction: {},
   })).rejects.toThrow("Could not load the style editor. Please retry.")
   expect(app.getDesignSnapshot()).toEqual(before)
+})
+
+it("isolates failed OpenLayers and export imports from the draft", async () => {
+  vi.doMock("./MapOpenLayers", () => { throw new Error("Offline") })
+  vi.doMock("./modals/ModalExport", () => { throw new Error("Offline") })
+  const app = new App({ confirm: async () => true })
+  app.state = {
+    ...app.state,
+    loaded: true,
+    mapStyle: { ...app.state.mapStyle, metadata: { "maputnik:renderer": "ol" } },
+  }
+  app.handleExport()
+  const dialog = app.render().props.modals.find((item: { key?: string } | null) => item?.key === "modal-export")
+  render(<><input aria-label="Draft" defaultValue="My map" />{app.mapRenderer()}{dialog}</>, { onCaughtError: vi.fn() })
+  expect(await screen.findByText("Could not load OpenLayers.")).toBeTruthy()
+  expect(await screen.findByRole("dialog", { name: "Could not open dialog." })).toBeTruthy()
+  expect(screen.getAllByText("Retry")).toHaveLength(2)
+  expect(screen.getByLabelText<HTMLInputElement>("Draft").value).toBe("My map")
 })

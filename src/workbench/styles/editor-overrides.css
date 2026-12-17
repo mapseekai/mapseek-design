@@ -141,9 +141,12 @@
   border-radius: var(--radius);
 }
 
-/* Only the feature inspector uses a full-width table in MapLibre's popup. */
-.mapseek-workbench .maplibregl-popup:has([data-wd-key="feature-property-popup"]) {
+.mapseek-workbench .maplibregl-popup:has([data-wd-key="feature-property-popup"], [data-wd-key="feature-layer-popup"]) {
+  width: max-content;
+  min-width: min(17rem, calc(100% - 32px));
+
   .maplibregl-popup-content {
+    width: 100%;
     padding: 0;
     border: 1px solid var(--border);
     border-radius: 0;
@@ -170,4 +173,55 @@
   &[class*="popup-anchor-top"] .maplibregl-popup-tip { border-bottom-color: var(--popover); }
   &.maplibregl-popup-anchor-left .maplibregl-popup-tip { border-right-color: var(--popover); }
   &.maplibregl-popup-anchor-right .maplibregl-popup-tip { border-left-color: var(--popover); }
+}
+
+/* Keep the hit area and visual highlight independent of the panel width. */
+[data-slot="separator"][data-resize-handle] {
+  &::before, &::after {
+    content: "";
+    position: absolute;
+  }
+
+  &::before {
+    inset: 0 -4px;
+  }
+
+  &::after {
+    top: 50%;
+    left: 50%;
+    translate: -50% -50%;
+    width: 4px;
+    height: 36px;
+    background: color-mix(in oklab, var(--muted-foreground) 40%, transparent);
+  }
+
+  &:is(:hover, :focus-visible, [data-resizing]) {
+    background: var(--primary);
+    box-shadow: 0 0 0 1px var(--primary);
+    outline-color: var(--primary);
+
+    &::after {
+      width: 6px;
+      background: var(--primary);
+    }
+  }
+}
+
+.mapseek-workbench [data-wd-key="layer-list"] li[data-drop] {
+  position: relative;
+  &[data-drop="inside"] {
+    background: var(--selection-bg);
+    border-color: var(--primary);
+  }
+  &:not([data-drop="inside"])::after {
+    content: "";
+    position: absolute;
+    pointer-events: none;
+    z-index: 1;
+    inset-inline: 0;
+    top: -2px;
+    height: 2px;
+    background: var(--primary);
+  }
+  &[data-drop="below"]::after { top: 100%; }
 }

@@ -9,6 +9,8 @@ import {
   IconSearch,
   IconTypography,
   IconX,
+  IconZoomIn,
+  IconZoomOut,
   type IconProps,
 } from "@tabler/icons-react"
 import type { LayerSpecification, SourceSpecification } from "maplibre-gl"
@@ -87,9 +89,11 @@ export function LayerAppearanceEditor({
   const minZoom = layer.minzoom ?? 0
   const maxZoom = layer.maxzoom ?? MAX_ZOOM
   const isZoomConfigured = layer.minzoom !== undefined || layer.maxzoom !== undefined
-  const outsideRange = useEditorUiStore(({ mapView }) =>
-    isZoomConfigured && (mapView.zoom < minZoom || mapView.zoom >= maxZoom),
+  const outsideZoom = useEditorUiStore(({ mapView: { zoom } }) =>
+    isZoomConfigured && (zoom < minZoom || zoom >= maxZoom) ? Math.floor(zoom * 100) / 100 : null,
   )
+  const zoomIn = outsideZoom !== null && outsideZoom < minZoom
+  const ZoomIcon = zoomIn ? IconZoomIn : IconZoomOut
   const matchesSearch = (labels: readonly string[]) =>
     !needle || labels.some((label) => label.toLowerCase().includes(needle))
   const isConfigured = (field: string) =>
@@ -214,18 +218,24 @@ export function LayerAppearanceEditor({
           </span>
         </Button>
       </div>
-      {(onShowLayer || outsideRange) && (
-        <output  className="mx-4 mb-2 flex items-center justify-between gap-2 rounded-md bg-muted px-2.5 py-1.5 text-body-sm">
-          {onShowLayer ? (
-            <>
-              {t("Layer hidden")}
-              <Button size="xs" variant="outline" onClick={onShowLayer}>
-                {t("Show layer")}
-              </Button>
-            </>
-          ) : (
-            <span>{t("Outside visible zoom range")} {minZoom}–{maxZoom} · {t("Zoom in or out to see this layer.")}</span>
-          )}
+      {onShowLayer ? (
+        <output className="mx-4 mb-2 flex items-center justify-between gap-2 rounded-md bg-muted px-2.5 py-1.5 text-body-sm">
+          {t("Layer hidden")}
+          <Button size="xs" variant="outline" onClick={onShowLayer}>
+            {t("Show layer")}
+          </Button>
+        </output>
+      ) : outsideZoom !== null && (
+        <output className="mx-4 mb-2 flex items-start gap-2 rounded-md bg-selection-bg px-2.5 py-1.5 text-foreground">
+          <ZoomIcon className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
+          <span className="flex flex-col gap-0.5">
+            <strong className="text-body-md-strong text-primary">
+              {zoomIn ? t("Zoom in to see this layer") : t("Zoom out to see this layer")}
+            </strong>
+            <span className="text-body-sm text-muted-foreground tabular-nums" aria-live="off">
+              {t("Current zoom")} <b>{outsideZoom}</b> · {t("Visible range")} {minZoom} ≤ z &lt; {maxZoom}
+            </span>
+          </span>
         </output>
       )}
       {commonFields.length > 0 && (

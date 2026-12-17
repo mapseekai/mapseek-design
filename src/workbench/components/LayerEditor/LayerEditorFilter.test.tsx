@@ -106,3 +106,22 @@ describe("spec-alignment", () => {
     },
   )
 })
+
+it("edits a comparison without rewriting the fallback or its sibling predicates", () => {
+  const onChange = vi.fn()
+  const layer: LayerSpecification = {
+    id: "lift2", type: "line", source: "tiles", "source-layer": "transportation",
+    filter: ["all", ["==", ["get", "class"], "lift"], [">=", ["coalesce", ["get", "level"], 0], 2]],
+  }
+  render(<LayerEditorFilter layer={layer} errors={{}} onChangeProperty={onChange} />)
+  expect(screen.getByText("Match all")).toBeTruthy()
+  expect(screen.getByText("Default value 0")).toBeTruthy()
+  expect(screen.queryByText(/参数 1/)).toBeNull()
+  const input = screen.getByLabelText("class =")
+  fireEvent.change(input, { target: { value: "rail" } })
+  fireEvent.blur(input)
+  expect(onChange).toHaveBeenCalledWith(null, "filter", [
+    "all", ["==", ["get", "class"], "rail"], [">=", ["coalesce", ["get", "level"], 0], 2],
+  ])
+  cleanup()
+})

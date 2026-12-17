@@ -1,5 +1,6 @@
 import { useEditorUiStore } from "../lib/store/editor-ui-store"
 import React from "react"
+import { PanelResizeHandle, panels, readPanelWidth, type Panel } from "./PanelResizeHandle"
 import { useTranslation } from "react-i18next"
 import { cn } from "../lib/utils"
 
@@ -13,7 +14,7 @@ type AppLayoutInternalProps = {
   codeEditor?: React.ReactElement
   map: React.ReactElement
   modals?: React.ReactNode
-  assistant?: React.ReactElement
+  toolPanel?: React.ReactElement
 }
 
 const AppLayout: React.FC<AppLayoutInternalProps> = ({
@@ -26,11 +27,25 @@ const AppLayout: React.FC<AppLayoutInternalProps> = ({
   codeEditor,
   map,
   modals,
-  assistant,
+  toolPanel,
 }) => {
   const { i18n } = useTranslation()
   const panelsVisible = useEditorUiStore((state) => state.panelsVisible)
-  const showingLayers = useEditorUiStore((state) => state.activeSideView === "layers")
+  const view = useEditorUiStore((state) => state.activeSideView)
+  const showingLayers = view === "layers"
+  const mapPanel = React.useRef<HTMLDivElement>(null)
+  const listPanel = React.useRef<HTMLDivElement>(null)
+  const editorPanel = React.useRef<HTMLDivElement>(null)
+  const [widths, setWidths] = React.useState(() =>
+    Object.fromEntries(Object.keys(panels).map(key => [key, readPanelWidth(key as Panel)])),
+  )
+  const resize = (kind: Panel, width: number | null) => {
+    setWidths(previous => ({ ...previous, [kind]: width }))
+  }
+  const kind = codeEditor ? "codeEditor" : view === "settings" ? null : view === "layers" ? "list" : view
+  const width = kind ? widths[kind] : null
+  const editorWidth = widths.editor
+  const customWidth = width !== null
   const dir = i18n.dir()
   React.useEffect(() => {
     document.body.dir = dir
@@ -39,34 +54,54 @@ const AppLayout: React.FC<AppLayoutInternalProps> = ({
     <div lang={i18n.resolvedLanguage || i18n.language} className="mapseek-workbench font-sans text-body-md text-foreground">
       {toolbar}
       <div className="fixed inset-x-0 top-12 bottom-0 z-10 flex flex-col overflow-hidden bg-background sm:flex-row">
-        <div className={panelsVisible ? "flex h-3/5 min-h-72 border-t border-border sm:contents" : "hidden"}>
+        <div className={panelsVisible && !toolPanel ? "flex h-3/5 min-h-72 border-t border-border sm:contents" : "hidden"}>
           {iconRail}
           <div
+            ref={listPanel}
+            style={customWidth ? { "--side-panel-width": width + "px" } as React.CSSProperties : undefined}
             className={cn(
               "flex min-h-0 min-w-0 flex-1 flex-col border-e border-border bg-card sm:flex-none",
-              listWidth === "default" && "sm:w-60",
-              listWidth === "wide" && "sm:w-panel-wide",
-              (codeEditor || listWidth === "extra-wide") && "sm:w-panel-code sm:max-w-1/2",
-              layerEditor && showingLayers && !codeEditor && "hidden lg:flex lg:w-52 xl:w-56",
+              listWidth === "default" && !customWidth && "sm:w-60",
+              listWidth === "wide" && !customWidth && "sm:w-panel-wide",
+              (codeEditor || listWidth === "extra-wide") && !customWidth && "sm:w-panel-code sm:max-w-1/2",
+              layerEditor && showingLayers && !codeEditor && ["hidden lg:flex", !customWidth && "lg:w-52 xl:w-56"],
+              kind && "relative sm:flex-initial",
+              kind && (kind === "list" ? "sm:min-w-52" : "sm:min-w-70"),
+              customWidth && "sm:w-(--side-panel-width)",
               listClassName,
             )}
           >
             {codeEditor ?? layerList}
+            {kind && (
+              <PanelResizeHandle key={kind} kind={kind} panel={listPanel} mapPanel={mapPanel}
+                rtl={dir === "rtl"} onChange={next => resize(kind, next)} />
+            )}
           </div>
           {layerEditor && !codeEditor && (
             <div
+              ref={editorPanel}
+              style={editorWidth === null ? undefined : { "--layer-editor-width": editorWidth + "px" } as React.CSSProperties}
               className={cn(
-                "flex min-h-0 min-w-0 flex-1 flex-col border-border bg-card sm:w-panel-editor sm:flex-none sm:border-e",
+                "relative flex min-h-0 min-w-0 flex-1 flex-col border-border bg-card sm:min-w-70 sm:flex-initial sm:border-e",
+                editorWidth === null ? "sm:w-panel-editor" : "sm:w-(--layer-editor-width)",
                 !showingLayers && "hidden lg:flex",
               )}
             >
               {layerEditor}
+              <PanelResizeHandle kind="editor" panel={editorPanel} mapPanel={mapPanel} rtl={dir === "rtl"} onChange={next => resize("editor", next)} />
             </div>
           )}
         </div>
-        <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden max-sm:order-first">{map}</div>
+        <div ref={mapPanel} className={cn(
+          "flex min-h-0 min-w-0 flex-1 overflow-hidden max-sm:order-first",
+          panelsVisible && !toolPanel && (kind || layerEditor) && "sm:min-w-map-canvas",
+        )}>{map}</div>
+        {toolPanel && (
+          <div className="h-tool-panel min-h-0 shrink-0 border-t border-border sm:h-full sm:w-80 sm:border-t-0 sm:border-s xl:w-88">
+            {toolPanel}
+          </div>
+        )}
       </div>
-      <div hidden={!panelsVisible}>{assistant}</div>
       {modals}
     </div>
   )

@@ -62,7 +62,7 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
 
   return (
     <StyleEditorPanelRoot>
-      <StyleEditorPanelHeader title={t("Style Settings")} />
+      <StyleEditorPanelHeader className="px-3" title={t("Style Settings")} />
       <StyleEditorPanelContent className="gap-2 p-3">
         <FieldString
           label={t("Name")}

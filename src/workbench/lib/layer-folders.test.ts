@@ -1,5 +1,5 @@
-import { expect, it } from "vitest"
-import { layerStack, moveInto, moveInStack, serializeStack, toggleFolder } from "./layer-folders"
+import { assert, expect, it } from "vitest"
+import { dropLayer, fileIntoFolder, readFolders, sourceRows, layerStack, moveInto, serializeStack, toggleFolder } from "./layer-folders"
 
 const layers = ["base", "roads", "labels"].map(id => ({ id, type: "background" as const }))
 const folders = [{ name: "交通", ids: ["roads", "labels"], position: 1 }]
@@ -15,11 +15,11 @@ it("preserves empty folders and paint order across saves and moves", () => {
 })
 
 it("keeps members contiguous and ordered during drag sorting", () => {
-  const stack = layerStack(layers, folders)
-  moveInStack(stack, layers[0], layers[1], true)
-  expect(serializeStack(stack).folders[0].ids).toEqual(["roads", "base", "labels"])
-  moveInStack(stack, layers[2], layers[1], false)
-  expect(serializeStack(stack).folders[0].ids).toEqual(["labels", "roads", "base"])
+  const first = dropLayer(layers, folders, 0, 1, true)
+  assert.isDefined(first)
+  expect(first.folders[0].ids).toEqual(["roads", "base", "labels"])
+  const next = dropLayer(first.layers, first.folders, 2, 0, false)
+  expect(next?.folders[0].ids).toEqual(["labels", "roads", "base"])
 })
 
 it("restores only previously visible layers, including layers moved out while hidden", () => {
@@ -32,4 +32,92 @@ it("restores only previously visible layers, including layers moved out while hi
   expect(toggleFolder(reopened[1]).layers.map(l => l.layout?.visibility)).toEqual(["none", "visible"])
   moveInto(reopened, reopened[1].layers[1])
   expect(reopened[2].layers[0].layout?.visibility).toBe("visible")
+})
+
+it("groups by actual source-layer across unrelated IDs without changing paint order", () => {
+  const roads = ["lift2", "label", "bridge"].map((id, i) => ({
+    type: "line" as const, id, source: "tiles", "source-layer": i === 1 ? "place" : "transportation",
+  }))
+  expect(sourceRows(roads)).toMatchObject([
+    { sourceGroup: "transportation", indices: [2, 0] },
+    { sourceGroup: "place", indices: [1] },
+  ])
+  expect(roads.map(l => l.id)).toEqual(["lift2", "label", "bridge"])
+  expect(sourceRows([...roads, { ...roads[0], source: "other" }])).toHaveLength(3)
+})
+
+it("resolves explicit group metadata and respects dissolved folders", () => {
+  const meta = { "mapbox:groups": { a: { name: "交通" } } }
+  const grouped = layers.map(layer => ({ ...layer, metadata: { "mapbox:group": "a" } }))
+  expect(readFolders(meta, grouped)).toEqual([{ name: "交通", ids: ["base", "roads", "labels"], position: 0 }])
+  expect(readFolders({ ...meta, "mapseek:layer-folders": [] }, grouped)).toEqual([])
+})
+
+it("keeps paint order on rename and visibility changes and moves only the dragged group", () => {
+  const style = ["a", "b", "c", "d"].map((id, i) => ({
+    id, type: "line" as const, source: "tiles", "source-layer": i % 2 ? "place" : "road",
+    ...(id === "b" ? { layout: { visibility: "none" as const } } : {}),
+  }))
+  const stack = layerStack(style, readFolders({}, style))
+  expect(stack.map(e => e.name)).toEqual(["road", "place"])
+  stack[1] = toggleFolder({ ...stack[1], name: "地名" })
+  const saved = serializeStack(stack, style)
+  expect(saved.layers.map(l => l.id)).toEqual(["a", "b", "c", "d"])
+  const reopened = layerStack(saved.layers, readFolders({ "mapseek:layer-folders": saved.folders }, saved.layers))
+  expect(reopened[1].name).toBe("地名")
+  const shown = toggleFolder(reopened[1])
+  expect(shown.layers.map(l => l.layout?.visibility)).toEqual(["none", "visible"])
+  const sorted = serializeStack([shown, reopened[0]], saved.layers, shown)
+  expect(sorted.layers.map(l => l.id)).toEqual(["b", "d", "a", "c"])
+  expect(layerStack(sorted.layers, sorted.folders).map(e => e.name)).toEqual(["地名", "road"])
+})
+
+it("files a layer without flattening unrelated interleaved groups", () => {
+  const style = ["a", "b", "c", "d", "e"].map(id => ({ id, type: "background" as const }))
+  const groups = [
+    { name: "first", ids: ["a", "c"], position: 0 },
+    { name: "second", ids: ["b", "d"], position: 1 },
+  ]
+  const result = fileIntoFolder(style, groups, 4, "first")
+  expect(result.layers.map(l => l.id)).toEqual(["a", "b", "c", "e", "d"])
+  expect(result.folders[0].ids).toEqual(["a", "c", "e"])
+})
+
+it("preserves GIS icons through reordering, moving out, empty groups and reload", () => {
+  const groups = [{ ...folders[0], icon: "road" }, { name: "水系", ids: [], position: 2, icon: "water" }]
+  const sorted = dropLayer(layers, groups, 1, 2, true)
+  assert.isDefined(sorted)
+  expect(sorted.layers.map(l => l.id)).toEqual(["base", "labels", "roads"])
+  expect(sorted.folders[0]).toMatchObject({ icon: "road", ids: ["labels", "roads"] })
+  const outside = fileIntoFolder(sorted.layers, sorted.folders, 2)
+  const decoded = layerStack(outside.layers, readFolders({ "mapseek:layer-folders": outside.folders }, outside.layers))
+  expect(decoded.map(entry => entry.icon)).toEqual([undefined, "road", undefined, "water"])
+  expect(decoded[2].layers[0].id).toBe("roads")
+})
+
+it("drops into another folder above or below a member without reordering unrelated layers", () => {
+  const inputs = ["a", "b", "c", "d", "e"].map(id => ({ id, type: "background" as const }))
+  const groups = [
+    { name: "A", ids: ["a", "c"], position: 0 },
+    { name: "B", ids: ["b", "d", "e"], position: 1 },
+  ]
+  for (const above of [true, false]) {
+    const result = dropLayer(inputs, groups, 4, 2, above)
+    assert.isDefined(result)
+    expect(result.layers.map(l => l.id)).toEqual(above ? ["a","b","c","e","d"] : ["a","b","e","c","d"])
+    expect(result.folders[0].ids).toEqual(above ? ["a","c","e"] : ["a","e","c"])
+    expect(result.folders[1].ids).toEqual(["b","d"])
+  }
+})
+
+it("keeps interleaved folders in place during a sort within one folder", () => {
+  const inputs = ["a", "b", "c", "d", "e"].map(id => ({ id, type: "background" as const }))
+  const groups = [
+    { name: "A", ids: ["a", "c", "e"], position: 1 },
+    { name: "B", ids: ["b", "d"], position: 0 },
+  ]
+  const result = dropLayer(inputs, groups, 4, 0, false)
+  assert.isDefined(result)
+  expect(result.layers.map(l => l.id)).toEqual(["e", "b", "a", "d", "c"])
+  expect(layerStack(result.layers, result.folders).map(e => e.name)).toEqual(["B", "A"])
 })

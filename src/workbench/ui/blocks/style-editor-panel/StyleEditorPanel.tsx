@@ -29,11 +29,11 @@ export function StyleEditorPanelHeader({ title, actions, className }: StyleEdito
   return (
     <header
       className={cn(
-        "bg-card flex h-12 shrink-0 items-center justify-between gap-3 border-b border-border px-3",
+        "bg-card flex h-12 shrink-0 items-center justify-between gap-3 border-b border-border px-4",
         className,
       )}
     >
-      <h2 className="text-card-foreground m-0 min-w-0 flex-1 truncate pr-2 text-body-md leading-none font-semibold">
+      <h2 className="text-card-foreground m-0! min-w-0 flex-1 truncate pe-2 text-start text-body-md leading-none font-semibold">
         {title}
       </h2>
       {actions ? <div className="flex shrink-0 items-center gap-2">{actions}</div> : null}

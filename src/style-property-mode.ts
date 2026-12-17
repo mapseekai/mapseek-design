@@ -61,6 +61,7 @@ export type PropertyStyleModel =
   | {
       mode: "property"
       strategy: PropertyStrategy
+      identityOperator?: "coalesce" | "number" | "string" | "color" | "boolean"
       property: string
       interpolation: "linear" | "exponential"
       base: number
@@ -449,6 +450,9 @@ function tryParseZoomPropertyNumericGrid(
   for (const stop of rawStops) {
     const parsed = parseNumericPropertyOutput(stop.value, fieldSpec)
     if (parsed === null) return null
+    // A grid shares one color space between the zoom and property curves.
+    if (parsed.method !== "step" && Array.isArray(stop.value) &&
+        colorSpaceFromOp(stop.value[0]) !== zoomSpec.colorSpace) return null
     validOutputs.push({ zoom: stop.zoom, parsed })
   }
   if (validOutputs.length === 0) return null
@@ -458,6 +462,7 @@ function tryParseZoomPropertyNumericGrid(
       (item) =>
         item.parsed.property === first.property &&
         item.parsed.method === first.method &&
+        item.parsed.base === first.base &&
         sameNumberList(item.parsed.stops, first.stops),
     )
   ) {
@@ -610,6 +615,7 @@ function parsePropertyExpression(expr: unknown[], fieldSpec: StyleFieldSpec | un
       return {
         mode: "property",
         strategy: "identity",
+        identityOperator: op,
         property: expr[1][1],
         interpolation: "linear",
         base: 1,
@@ -1025,9 +1031,9 @@ export function serializePropertyStyle(model: PropertyStyleModel, fieldSpec: Sty
         }
         case "identity":
           if (model.defaultValue !== undefined) {
-            return ["coalesce", ["get", safeProp], wrapOutputValue(model.defaultValue, fieldSpec)]
+            return [model.identityOperator ?? "coalesce", ["get", safeProp], wrapOutputValue(model.defaultValue, fieldSpec)]
           }
-          return ["get", safeProp]
+          return model.identityOperator ? [model.identityOperator, ["get", safeProp]] : ["get", safeProp]
         case "case": {
           const rules =
             model.cases.length > 0

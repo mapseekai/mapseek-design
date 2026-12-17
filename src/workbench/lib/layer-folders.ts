@@ -2,12 +2,57 @@ import type { LayerSpecification as Layer } from "maplibre-gl"
 import { isLayerHidden, toggleVisibility } from "./layer-visibility"
 
 export const folderKey = "mapseek:layer-folders"
-export type Folder = { name: string; ids: string[]; position: number; restore?: string[] }
-export type Entry = { name?: string; layers: Layer[]; restore?: string[] }
+export type Folder = { name: string; ids: string[]; position: number; icon?: string; restore?: string[] }
+export type Entry = { name?: string; layers: Layer[]; icon?: string; restore?: string[] }
 
-export function readFolders(metadata: unknown): Folder[] {
+// Resolve imported group IDs without moving layers across the paint stack.
+// Non-contiguous runs need distinct names because folder actions use names as keys.
+function importedFolders(metadata: unknown, layers: Layer[]): Folder[] {
+  const root = metadata as Record<string, unknown> | undefined
+  const folders: Folder[] = []
+  const used = new Set<string>()
+  let previous: string | undefined
+  for (const [position, layer] of layers.entries()) {
+    const meta = layer.metadata as Record<string, unknown> | undefined
+    const key = ["mapbox:group", "mapseek:group", "group"].find(k => typeof meta?.[k] === "string")
+    const rawId = key && meta?.[key]
+    const id = typeof rawId === "string" ? rawId.trim() : undefined
+    if (!key || !id) {
+      previous = undefined
+      continue
+    }
+    const identity = JSON.stringify([key, id])
+    if (previous === identity) {
+      folders[folders.length - 1].ids.push(layer.id)
+      continue
+    }
+    const groups = root?.[key + "s"] as Record<string, unknown> | undefined
+    const group = groups?.[id]
+    const label = typeof group === "string" ? group : (group as { name?: unknown } | undefined)?.name
+    const base = typeof label === "string" && label.trim() ? label.trim() : id
+    let name = base
+    for (let n = 2; used.has(name); n++) name = base + " (" + n + ")"
+    used.add(name)
+    folders.push({ name, position, ids: [layer.id] })
+    previous = identity
+  }
+  return folders
+}
+
+export function readFolders(metadata: unknown, layers: Layer[] = []): Folder[] {
   const value = (metadata as Record<string, unknown> | undefined)?.[folderKey]
-  if (!Array.isArray(value)) return []
+  if (!Array.isArray(value)) {
+    const imported = importedFolders(metadata, layers)
+    if (imported.length) return imported
+    const used = new Set<string>()
+    return sourceRows(layers).reverse().flatMap(({ sourceGroup, indices }, position) => {
+      if (!sourceGroup) return []
+      let name = sourceGroup
+      for (let n = 2; used.has(name); n++) name = sourceGroup + " (" + n + ")"
+      used.add(name)
+      return [{ name, position, ids: indices.reverse().map(i => layers[i].id) }]
+    })
+  }
   const names = new Set<string>()
   return value.filter(f => {
     if (!f || typeof f.name !== "string" || !f.name.trim() || names.has(f.name) ||
@@ -18,23 +63,30 @@ export function readFolders(metadata: unknown): Folder[] {
   })
 }
 
-// Preserve paint order even if a JSON edit has split a folder into disjoint runs.
+// Anchor each folder at its topmost member, even when other layers are interleaved.
 export function layerStack(layers: Layer[], folders: Folder[]): Entry[] {
   const membership = new Map<string, Folder>()
   for (const folder of folders) for (const id of folder.ids) membership.set(id, folder)
-  const seen = new Set<Folder>()
+  const groups = new Map<Folder, Entry>()
   const stack: Entry[] = []
-  for (const layer of layers) {
+  for (let i = layers.length - 1; i >= 0; i--) {
+    const layer = layers[i]
     const folder = membership.get(layer.id)
-    const last = stack.at(-1)
-    if (folder && last?.name === folder.name) last.layers.push(layer)
-    else if (folder && !seen.has(folder)) {
-      seen.add(folder)
-      stack.push({ name: folder.name, layers: [layer], restore: folder.restore })
-    } else stack.push({ layers: [layer] })
+    if (!folder) stack.push({ layers: [layer] })
+    else {
+      let entry = groups.get(folder)
+      if (!entry) {
+        entry = { name: folder.name, icon: folder.icon, layers: [], restore: folder.restore }
+        groups.set(folder, entry)
+        stack.push(entry)
+      }
+      entry.layers.push(layer)
+    }
   }
+  stack.reverse()
+  for (const entry of groups.values()) entry.layers.reverse()
   for (const f of folders) {
-    if (!seen.has(f)) stack.splice(Math.max(0, f.position), 0, { name: f.name, layers: [] })
+    if (!groups.has(f)) stack.splice(Math.max(0, f.position), 0, { name: f.name, icon: f.icon, layers: [] })
   }
   for (const entry of stack) {
     if (!entry.restore?.length || entry.layers.some(l => !hidden(l))) entry.restore = undefined
@@ -42,15 +94,26 @@ export function layerStack(layers: Layer[], folders: Folder[]): Entry[] {
   return stack
 }
 
-export function serializeStack(stack: Entry[]) {
+// With an existing paint stack, only relocate explicitly moved members.
+export function serializeStack(stack: Entry[], original?: Layer[], moved?: Entry) {
   const folders: Folder[] = []
-  stack.forEach(({ name, layers, restore }, position) => {
+  stack.forEach(({ name, layers, icon, restore }, position) => {
     if (!name) return
     const ids = layers.map(l => l.id)
     const saved = restore?.filter(id => ids.includes(id))
-    folders.push({ name, ids, position, ...(saved?.length ? { restore: saved } : {}) })
+    folders.push({ name, ids, position, ...(typeof icon === "string" && icon ? { icon } : {}), ...(saved?.length ? { restore: saved } : {}) })
   })
-  return { layers: stack.flatMap(entry => entry.layers), folders }
+  const layers = stack.flatMap(entry => entry.layers)
+  if (!original) return { layers, folders }
+  const byId = new Map(layers.map(layer => [layer.id, layer]))
+  const moving = new Set(moved?.layers.map(l => l.id))
+  const ordered = original.filter(l => !moving.has(l.id)).map(l => byId.get(l.id) ?? l)
+  if (moved?.layers.length) {
+    const previous = stack.slice(0, stack.indexOf(moved)).flatMap(e => e.layers).at(-1)
+    const index = previous ? ordered.indexOf(previous) + 1 : 0
+    ordered.splice(index, 0, ...moved.layers)
+  }
+  return { layers: ordered, folders }
 }
 
 const hidden = (layer: Layer) => isLayerHidden(layer.layout?.visibility)
@@ -97,16 +160,86 @@ export function moveInto(stack: Entry[], layer: Layer, target?: Entry, index?: n
   }
 }
 
-export function moveInStack(stack: Entry[], layer: Layer, over: Layer, up: boolean) {
+// Derive initial folders from the source without modifying the style.
+export function sourceRows(layers: Layer[]) {
+  type Row = { position: number; indices: number[]; sourceGroup?: string; name?: string }
+  const rows: Row[] = []
+  const groups = new Map<string, Row>()
+  const sources = new Map<string, Set<string>>()
+  for (let i = layers.length - 1; i >= 0; i--) {
+    const layer = layers[i]
+    const label = "source-layer" in layer ? layer["source-layer"] : undefined
+    if (!label || !("source" in layer) || typeof layer.source !== "string") {
+      rows.push({ position: i, indices: [i] })
+      continue
+    }
+    const key = JSON.stringify([layer.source, label])
+    const row = groups.get(key)
+    if (row) row.indices.push(i)
+    else {
+      const next = { position: i, indices: [i], sourceGroup: label }
+      groups.set(key, next)
+      rows.push(next)
+      if (!sources.has(label)) sources.set(label, new Set())
+      sources.get(label)?.add(layer.source)
+    }
+  }
+  for (const row of rows) {
+    const label = row.sourceGroup
+    if (label && (sources.get(label)?.size ?? 0) > 1) {
+      const layer = layers[row.position]
+      if ("source" in layer) row.sourceGroup = layer.source + " / " + label
+    }
+  }
+  return rows
+}
+
+export function fileIntoFolder(layers: Layer[], folders: Folder[], index: number, name?: string) {
+  const stack = layerStack(layers, folders)
+  const target = name ? stack.find(e => e.name === name) : undefined
+  const layer = layers[index]
+  const previous = target?.layers.at(-1)
+  const standalone = moveInto(stack, layer, target)
+  if (standalone) return serializeStack(stack, layers, standalone)
+  if (!previous && target) return serializeStack(stack, layers, target)
+  // Only the filed layer moves. Other source groups can be interleaved.
+  const result = serializeStack(stack, layers)
+  if (previous) {
+    const [moved] = result.layers.splice(index, 1)
+    result.layers.splice(result.layers.indexOf(previous) + 1, 0, moved)
+  }
+  return result
+}
+
+// The UI lists topmost layers first, opposite to the style's paint order.
+export function dropLayer(layers: Layer[], folders: Folder[], index: number, overIndex: number, above: boolean) {
+  const layer = layers[index]
+  const over = layers[overIndex]
+  if (!layer || !over || layer === over) return
+  const stack = layerStack(layers, folders)
   const target = stack.find(e => e.layers.includes(over))
-  if (!target || layer === over) return
-  if (target.name) {
-    const within = target.layers.includes(layer)
-    moveInto(stack, layer, target, target.layers.indexOf(over) + (up && !within ? 1 : 0))
-  } else {
+  if (!target) return
+  if (!target.name) {
     const item = moveInto(stack, layer)
     if (!item) return
     stack.splice(stack.indexOf(item), 1)
-    stack.splice(stack.indexOf(target) + Number(up), 0, item)
+    stack.splice(stack.indexOf(target) + Number(above), 0, item)
+    return serializeStack(stack, layers, item)
   }
+  const current = target.layers.indexOf(layer)
+  let insert = target.layers.indexOf(over) + Number(above)
+  if (current !== -1 && current < insert) insert--
+  if (current === insert) return
+  moveInto(stack, layer, target, insert)
+  const result = serializeStack(stack, layers)
+  if (current !== -1) {
+    // Keep interleaved groups in their original paint slots when sorting within a folder.
+    const members = new Set(target.layers.map(item => item.id))
+    let cursor = 0
+    result.layers = result.layers.map(item => members.has(item.id) ? target.layers[cursor++] : item)
+    return result
+  }
+  const [moved] = result.layers.splice(index, 1)
+  result.layers.splice(result.layers.indexOf(over) + Number(above), 0, moved)
+  return result
 }

@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 244" fill="none">
+  <style>
+    .middle { animation: separate 3.2s ease-in-out infinite }
+    .tile { animation: lift 3.2s ease-in-out infinite }
+    .route { animation: trace 3.2s cubic-bezier(.45,0,.25,1) infinite }
+    .pin { transform-origin:185px 114px; animation: locate 3.2s ease-in-out infinite }
+    .pulse { transform-origin:185px 114px; animation: ripple 3.2s ease-out infinite }
+    @keyframes separate { 0%,100% { transform:translateY(10px) } 23%,82% { transform:translateY(0) } }
+    @keyframes lift { 0%,100% { transform:translateY(20px) } 25%,82% { transform:translateY(0) } }
+    @keyframes trace {
+      0%,4% { stroke-dashoffset:100; opacity:0 }
+      9% { opacity:1 }
+      34%,83% { stroke-dashoffset:0; opacity:1 }
+      96%,100% { stroke-dashoffset:0; opacity:0 }
+    }
+    @keyframes locate {
+      0%,21% { transform:translateY(-12px) scale(.8); opacity:0 }
+      35% { transform:translateY(1px) scale(1.04); opacity:1 }
+      42%,82% { transform:none; opacity:1 }
+      96%,100% { transform:translateY(-6px) scale(.9); opacity:0 }
+    }
+    @keyframes ripple {
+      0%,33% { opacity:0; transform:scale(.25) }
+      38% { opacity:.8 }
+      72%,100% { opacity:0; transform:scale(1.4) }
+    }
+    @media (prefers-reduced-motion:reduce) {
+      .middle,.tile,.route,.pin,.pulse { animation:none }
+      .pulse { opacity:.35 }
+    }
+  </style>
+  <defs>
+    <linearGradient id="base" x2="0" y2="1">
+      <stop stop-color="#17aa94"/><stop offset="1" stop-color="#05796e"/>
+    </linearGradient>
+    <linearGradient id="glass" x2="0" y2="1">
+      <stop stop-color="#effffa"/><stop offset="1" stop-color="#87d9bb"/>
+    </linearGradient>
+    <linearGradient id="marker" x2=".3" y2="1">
+      <stop stop-color="#43c579"/><stop offset="1" stop-color="#009371"/>
+    </linearGradient>
+    <path id="sheet" d="M153 48Q160 44.5 167 48L288 108.5Q295 112 288 115.5L167 176Q160 179.5 153 176L32 115.5Q25 112 32 108.5Z"/>
+    <clipPath id="edges"><use href="#sheet"/></clipPath>
+    <path id="river" d="M69 -12C48 20 98 38 76 77S55 122 85 172"/>
+    <filter id="blur" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="7"/>
+    </filter>
+  </defs>
+  <use href="#sheet" y="52" fill="#074b49" opacity=".15" filter="url(#blur)"/>
+  <use href="#sheet" y="42" fill="#056659"/>
+  <use href="#sheet" y="38" fill="url(#base)"/>
+  <g class="middle">
+    <use href="#sheet" y="23" fill="#49af98"/>
+    <use href="#sheet" y="19" fill="url(#glass)" stroke="#d7fff3" stroke-width="1.6"/>
+    <path d="m80 156 114-57M123 177l122-61m-56 49-86-43" stroke="#fff" stroke-opacity=".62"/>
+  </g>
+  <g class="tile">
+    <use href="#sheet" y="4" fill="#b2d9d1"/>
+    <g clip-path="url(#edges)">
+      <g transform="matrix(.825 .4125 -.825 .4125 160 46)">
+        <path fill="#e0ebe7" d="M0 0H160V160H0Z"/>
+        <path fill="#91d9aa" d="M0 29h44v41H0zM98 0h33v30H98zM116 94h44v45h-44zM0 139h44v21H0z"/>
+        <path stroke="#fafdfc" stroke-width="3" d="M0 12h160M0 48h160M0 72h160M0 109h160M0 139h160M18 0v160M64 0v160M116 0v160M145 0v160"/>
+        <path fill="#a4e0b7" d="M4 33h36v33H4zM119 97h38v39h-38z"/>
+        <use href="#river" stroke="#addec4" stroke-width="27"/>
+        <use href="#river" stroke="#70c5e1" stroke-width="18"/>
+        <path d="M44 0v160M98 0v160M0 29h160M0 94h160M0 122h64M0 152 160 37" stroke="#adc9c4" stroke-width="7"/>
+        <path d="M44 0v160M98 0v160M0 29h160M0 94h160M0 122h64M0 152 160 37" stroke="#fff" stroke-width="5"/>
+        <path class="route" d="M15 122H44V94H98V68" stroke="#007d70" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" pathLength="100" stroke-dasharray="100 100"/>
+      </g>
+    </g>
+    <use href="#sheet" stroke="white" stroke-width="2.5"/>
+    <circle cx="71.7" cy="102.5" r="5" fill="#007d70" stroke="white" stroke-width="2.5"/>
+    <ellipse cx="185" cy="114" rx="11" ry="5" fill="#00745f" opacity=".24"/>
+    <ellipse class="pulse" cx="185" cy="114" rx="21" ry="10.5" stroke="#008367" stroke-width="2"/>
+    <g class="pin">
+      <path d="M185 114C180 100 157 87 157 68a28 28 0 1 1 56 0c0 19-23 32-28 46Z" fill="url(#marker)" stroke="white" stroke-width="3"/>
+      <g stroke="white" stroke-width="5" stroke-linecap="round">
+        <circle cx="184" cy="67" r="14"/>
+        <path d="m194 77 12 12"/>
+      </g>
+      <path d="M176 65q1-5 6-6" stroke="#fff" stroke-width="2" stroke-linecap="round"/>
+    </g>
+  </g>
+</svg>

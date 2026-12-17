@@ -1,4 +1,6 @@
-import { InputString } from "../ui/blocks/form-inputs/index"
+import { useRef } from "react"
+import { IconPlus, IconTrash } from "@tabler/icons-react"
+import { InputEnum, InputString } from "../ui/blocks/form-inputs/index"
 import { Button } from "../ui/components/button"
 import { useTranslation } from "react-i18next"
 import { useEditorUiStore } from "../lib/store/editor-ui-store"
@@ -20,19 +22,61 @@ export default function SourcePropertyEditor({
 }) {
   const { t } = useTranslation()
   const mapping = value !== null && typeof value === "object" && !Array.isArray(value)
-  if (name === "promoteId" && !mapping)
+  const single = useRef<string | undefined>(undefined)
+  const perLayer = useRef<Record<string, unknown>>({})
+  if (name === "promoteId") {
+    const fields = mapping ? value as Record<string, unknown> : {}
+    const rows = Object.entries(fields)
+    const grid = "grid grid-cols-property-row items-center gap-2"
     return (
       <div className="flex flex-col gap-2">
-        <InputString
-          aria-label={t("ID property")}
-          value={typeof value === "string" ? value : ""}
-          onChange={(next) => onChange(next ?? "")}
-        />
-        <Button size="sm" variant="outline" onClick={() => onChange({})}>
-          {t("Configure per source layer")}
-        </Button>
+        <InputEnum aria-label={t("Feature ID property")} value={mapping ? "layers" : "single"}
+          options={[["single", t("Use one ID property")], ["layers", t("Configure per source layer")]]}
+          onChange={mode => {
+            if (mode === "single" && mapping) {
+              perLayer.current = fields
+              onChange(single.current ?? rows[0]?.[1] ?? "id")
+            } else if (mode === "layers" && !mapping) {
+              single.current = typeof value === "string" ? value : undefined
+              onChange(perLayer.current)
+            }
+          }} />
+        {!mapping ? (
+          <InputString aria-label={t("ID property")} default="id"
+            value={typeof value === "string" ? value : ""}
+            onChange={next => onChange(next ?? "")} />
+        ) : (
+          <>
+            {!!rows.length && <div className={grid + " text-body-sm text-muted-foreground"}>
+              <span>{t("Source Layer")}</span><span>{t("ID property")}</span>
+            </div>}
+            {rows.map(([key, item]) => (
+              <div key={key} className={grid}>
+                <InputString aria-label={t("Source Layer")} value={key} onChange={next => {
+                  if (!next?.trim() || (key !== next && Object.hasOwn(fields, next))) {
+                    useEditorUiStore.getState().setInfos([t("Names must be non-empty and unique.")])
+                    return
+                  }
+                  onChange(Object.fromEntries(rows.map(([k, v]) => [key === k ? next : k, v])))
+                }} />
+                <InputString aria-label={t("ID property")} value={typeof item === "string" ? item : ""}
+                  onChange={next => onChange({ ...fields, [key]: next ?? "" })} />
+                <Button variant="ghost" size="icon-sm" aria-label={t("Remove property")} title={t("Remove property")}
+                  onClick={() => onChange(Object.fromEntries(rows.filter(([k]) => k !== key)))}>
+                  <IconTrash className="size-4" />
+                </Button>
+              </div>
+            ))}
+            <Button size="sm" variant="outline" className="self-start" onClick={() => {
+              let key = "layer"
+              for (let i = 2; Object.hasOwn(fields, key); i++) key = "layer" + i
+              onChange({ ...fields, [key]: single.current ?? "id" })
+            }}><IconPlus className="size-4" />{t("Add mapping")}</Button>
+          </>
+        )}
       </div>
     )
+  }
   if (!mapping) return null
   const record = value as Record<string, unknown>
   const entries = Object.entries(record)
@@ -48,17 +92,11 @@ export default function SourcePropertyEditor({
       {entries.map(([key, item]) => (
         <div key={key} className="flex flex-col gap-2 border-b border-border pb-2">
           <InputString
-            aria-label={t(name === "promoteId" ? "Source Layer" : "Cluster property")}
+            aria-label={t("Cluster property")}
             value={key}
             onChange={(next) => rename(key, next)}
           />
-          {name === "promoteId" ? (
-            <InputString
-              aria-label={t("ID property")}
-              value={typeof item === "string" ? item : ""}
-              onChange={(next) => onChange({ ...record, [key]: next ?? "" })}
-            />
-          ) : Array.isArray(item) && item.length === 2 ? (
+          {Array.isArray(item) && item.length === 2 ? (
             <>
               <Block label={t("Reduce operator")} wideMode>
                 {typeof item[0] === "string" &&
@@ -122,22 +160,13 @@ export default function SourcePropertyEditor({
         size="sm"
         variant="outline"
         onClick={() => {
-          let key = name === "promoteId" ? "layer" : "sum"
+          let key = "sum"
           while (Object.hasOwn(record, key)) key += "1"
-          onChange({ ...record, [key]: name === "promoteId" ? "id" : ["+", 1] })
+          onChange({ ...record, [key]: ["+", 1] })
         }}
       >
         {t("Add property")}
       </Button>
-      {name === "promoteId" && (
-        <Button
-          size="sm"
-          variant="outline"
-          onClick={() => onChange(Object.values(record)[0] ?? "id")}
-        >
-          {t("Use one ID property")}
-        </Button>
-      )}
     </div>
   )
 }

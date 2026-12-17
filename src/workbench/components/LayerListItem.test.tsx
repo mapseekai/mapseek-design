@@ -1,28 +1,5 @@
 import { renderToStaticMarkup } from "react-dom/server"
-import { describe, expect, it, vi } from "vitest"
-
-vi.mock("@dnd-kit/sortable", () => ({
-  useSortable: () => ({
-    attributes: {
-      role: "button",
-      tabIndex: 0,
-      "aria-describedby": "sortable-item",
-    },
-    listeners: {},
-    setNodeRef: () => {},
-    transform: null,
-    transition: null,
-    isDragging: false,
-  }),
-}))
-
-vi.mock("@dnd-kit/utilities", () => ({
-  CSS: {
-    Transform: {
-      toString: () => undefined,
-    },
-  },
-}))
+import { describe, expect, it } from "vitest"
 
 import LayerListItem from "./LayerListItem"
 
@@ -52,10 +29,10 @@ describe("LayerListItem", () => {
     expect(markup).toContain('title="隐藏图层"')
     expect(markup).not.toContain('data-slot="tooltip-trigger"')
     // 删除、复制收进 ⋯ 菜单与右键菜单，行内只保留显隐
-    expect(markup).toContain('aria-label="更多图层操作"')
+    expect(markup).toContain('aria-label="More layer actions"')
     expect(markup).not.toContain('aria-label="删除图层"')
     expect(markup).toContain('aria-label="隐藏图层"')
-    expect(markup).not.toContain('title="background"')
+    expect(markup).toContain('title="background"')
     expect(markup).not.toContain("bg-panel-active")
     expect(markup).not.toContain("ring-panel-accent/50")
   })

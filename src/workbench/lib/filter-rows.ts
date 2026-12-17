@@ -39,6 +39,11 @@ export function restoreComparisons(rows: unknown[]) {
   if (!["all", "any", "none"].includes(String(op))) return rows
   const expressions = conditions.map((row) => {
     if (!Array.isArray(row) || typeof row[1] !== "string") return row
+    // GeoJSON source expressions treat $type and $id as ordinary property names.
+    if (row[0] === "has" || row[0] === "!has") {
+      const expression = ["has", row[1]]
+      return row[0] === "has" ? expression : ["!", expression]
+    }
     if (row[0] === "in" || row[0] === "!in") {
       const expression = ["in", ["get", row[1]], ["literal", row.slice(2)]]
       return row[0] === "in" ? expression : ["!", expression]

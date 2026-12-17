@@ -1,3 +1,4 @@
+import { createPropertyExpression } from "@maplibre/maplibre-gl-style-spec"
 import type { StyleFieldSpec } from "./style-spec-types.js"
 import { describe, expect, it } from "vitest"
 import latest from "./style-spec.js"
@@ -305,5 +306,39 @@ describe("style-property-mode", () => {
     const expr = ["interpolate", ["linear"], ["zoom"], 6, 2, 14, 10]
     expect(collapseToFixedValue(expr, widthSpec, 10)).toBe(6)
     expect(collapseToFixedValue(expr, widthSpec, 6)).toBe(2)
+  })
+})
+
+describe("visual line-width edits", () => {
+  const spec = latest.paint_line["line-width"]
+  function evaluate(value: unknown, zoom: number, w: unknown) {
+    const compiled = createPropertyExpression(
+      value, "line-width", spec as Parameters<typeof createPropertyExpression>[2],
+    )
+    if (compiled.result === "error") throw new Error(JSON.stringify(compiled.value))
+    return compiled.value.evaluate({ zoom }, { type: "LineString", properties: { w } })
+  }
+
+  it("keeps type assertions with and without fallback values", () => {
+    for (const expr of [["number", ["get", "w"]], ["number", ["get", "w"], 5]]) {
+      const saved = serializePropertyStyle(parsePropertyStyle(expr, spec), spec)
+      expect(saved).toEqual(expr)
+      if (expr.length === 3) {
+        for (const w of ["bad", null, 0, 7]) {
+          expect(evaluate(saved, 0, w)).toBe(evaluate(expr, 0, w))
+        }
+      }
+    }
+  })
+
+  it("keeps distinct exponential bases in per-zoom rows", () => {
+    const row = (base: number) => ["interpolate", ["exponential", base], ["get", "w"], 0, 2, 10, 12]
+    const expr = ["interpolate", ["linear"], ["zoom"], 0, row(1), 10, row(2)]
+    const model = parsePropertyStyle(expr, spec)
+    expect(model).toMatchObject({ mode: "zoom_property", variant: "per_zoom" })
+    const saved = serializePropertyStyle(model, spec)
+    for (const zoom of [0, 5, 10]) {
+      expect(evaluate(saved, zoom, 5)).toBeCloseTo(evaluate(expr, zoom, 5))
+    }
   })
 })

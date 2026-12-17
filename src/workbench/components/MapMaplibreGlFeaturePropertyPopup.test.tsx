@@ -102,3 +102,13 @@ it("indexes mixed feature identities and group attributes without comparing unre
   expect(screen.getAllByText("$id", { selector: "td" })).toHaveLength(features.length - 1)
   expect(idReads).toBeLessThanOrEqual(many.length * 3)
 })
+
+it("keeps the full source title accessible when truncated and the count separate", () => {
+  const name = "very-long-boundary-layer-name-that-exceeds-the-popup"
+  const hit = feature(0, "openmaptiles", name)
+  render(<FeaturePropertyPopup features={[hit, hit]} />)
+  const title = screen.getByTitle("openmaptiles / " + name)
+  expect(title.classList.contains("truncate")).toBe(true)
+  expect(title.textContent).toBe("openmaptiles / " + name)
+  expect(screen.getByText("× 2")).toBeTruthy()
+})

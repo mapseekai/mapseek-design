@@ -1,3 +1,4 @@
+import { parseImportedStyle } from "../lib/style"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { readFolders } from "../lib/layer-folders"
 import { isValidElement } from "react"
@@ -139,7 +140,7 @@ describe("App toolbar wiring", () => {
     vi.spyOn(app, "scheduleFetchSources").mockImplementation(() => {})
     vi.spyOn(app, "scheduleSetStateInUrl").mockImplementation(() => {})
     vi.spyOn(app, "setStateInUrl").mockImplementation(() => {})
-    app.state = { ...app.state, editingMode: "tools", loaded: true }
+    app.state = { ...app.state, mapTool: "pick", loaded: true }
     const initial = {
       id: "draft",
       version: 8 as const,
@@ -170,7 +171,7 @@ describe("App toolbar wiring", () => {
     expect(app.state.mapStyle.layers[0].paint).toMatchObject({ "background-color": "#111111" })
     await expect(app.applyCartography(args)).rejects.toThrow("AI_REVISION_CONFLICT")
     app.setSideView("layers")
-    expect(app.state.editingMode).toBe("manual")
+    expect(app.state.mapTool).toBeNull()
     expect(app.state.mapStyle.layers[0].paint).toMatchObject({ "background-color": "#111111" })
     useEditorUiStore.getState().setInfos([])
     app.onUndo()
@@ -179,7 +180,7 @@ describe("App toolbar wiring", () => {
     app.onRedo()
     expect(useEditorUiStore.getState().infos).toEqual([])
     expect(app.state.mapStyle.layers[0].paint).toMatchObject({ "background-color": "#111111" })
-    app.setState({ editingMode: "tools", historyPreview: initial })
+    app.setState({ mapTool: "history", historyPreview: initial })
     const currentRevision = app.draftRevision
     await app.handleSaveStyle()
     app.onUndo()
@@ -195,18 +196,21 @@ describe("App toolbar wiring", () => {
     expect(app.state.mapStyle.layers[0].paint).toMatchObject({ "background-color": "#111111" })
   })
 
-  it("reopens a minimized map tools panel from the selected toolbar entry", () => {
+  it("opens each tool directly and clears previews when switching or closing", () => {
     const app = new App({ confirm: async () => true })
-    app.state = { ...app.state, editingMode: "tools", toolsOpen: false }
-    const update = vi.spyOn(app, "setState").mockImplementation(() => {})
-    const toolbar = app.render().props.toolbar
-    const group = toolbar.props.children.props.children[0]
-    const entry = group.props.children.find(
-      (child: { props: { "aria-label"?: string } }) =>
-        child.props["aria-label"] === "Map design tools",
-    )
-    entry.props.onClick()
-    expect(update).toHaveBeenCalledExactlyOnceWith({ toolsOpen: true })
+    app.setState = ((patch: object) => {
+      app.state = { ...app.state, ...patch }
+    }) as typeof app.setState
+    vi.spyOn(app, "setStateInUrl").mockImplementation(() => {})
+    const select = app.render().props.toolbar.props.children.props.children[0].props.onValueChange
+    select(["history"])
+    expect(app.render().props.toolPanel.props["aria-label"]).toBe("历史面板")
+    app.setState({historyPreview:app.state.mapStyle})
+    select(["notes"])
+    expect(app.state.historyPreview).toBeUndefined()
+    expect(app.render().props.toolPanel.props["aria-label"]).toBe("地图批注面板")
+    select([])
+    expect(app.render().props.toolPanel).toBeUndefined()
   })
 
   it("exposes property inspection in manual mode and keeps map tool picking exclusive", () => {
@@ -229,13 +233,14 @@ describe("App toolbar wiring", () => {
     inspect().props.onClick()
     expect(useEditorUiStore.getState().mapState).toBe("map")
     inspect().props.onClick()
-    controls()[0].props.onValueChange(["tools"])
+    controls()[0].props.onValueChange(["pick"])
     expect(useEditorUiStore.getState().mapState).toBe("map")
-    expect(inspect()).toBeUndefined()
+    expect(inspect().props["aria-pressed"]).toBe(false)
     const inspectShortcut = app.getKeyboardShortcuts().find((shortcut) => shortcut.key === "i")
     expect(inspectShortcut).toBeDefined()
     inspectShortcut?.handler()
-    expect(useEditorUiStore.getState().mapState).toBe("map")
+    expect(app.state.mapTool).toBeNull()
+    expect(useEditorUiStore.getState().mapState).toBe("inspect")
   })
 
   it("accepts inspection shortcuts from the map canvas while leaving text entry and modified keys alone", () => {
@@ -299,9 +304,9 @@ describe("App toolbar wiring", () => {
     expect(isValidElement(containerElement)).toBe(true)
     const mapElement = (
       containerElement as unknown as {
-        props: { children: { props: unknown } }
+        props: { children: { props: unknown }[] }
       }
-    ).props.children
+    ).props.children[0]
     expect(isValidElement(mapElement)).toBe(true)
     const props = (mapElement as { props: unknown }).props as {
       projectionType?: string
@@ -346,7 +351,7 @@ describe("App toolbar wiring", () => {
     vi.spyOn(app, "scheduleFetchSources").mockImplementation(() => {})
     vi.spyOn(app, "scheduleSetStateInUrl").mockImplementation(() => {})
     vi.spyOn(app, "setStateInUrl").mockImplementation(() => {})
-    app.state = { ...app.state, loaded: true, editingMode: "tools" }
+    app.state = { ...app.state, loaded: true, mapTool: "pick" }
     app.onStyleChanged({
       id: "camera",
       version: 8,
@@ -477,6 +482,27 @@ describe("layer editing and persistence", () => {
     expect(selected()).toBeNull()
   })
 
+  it("previews a picked layer independently of the sidebar and discards cancelled or stale edits", () => {
+    const app = editor()
+    const before = app.state.mapStyle
+    const revision = app.draftRevision
+    const layer = { id: "a", type: "background" as const, paint: { "background-opacity": 0.3 } }
+    app.setMapTool("pick")
+    app.onPickPreview(revision, layer)
+    expect(app.mapRenderer().props.children[0].props.mapStyle.layers[0]).toEqual(layer)
+    expect(app.state.mapStyle).toBe(before)
+    expect(app.draftRevision).toBe(revision)
+    expect(app.saveStyle).not.toHaveBeenCalled()
+    app.onPickPreview(revision)
+    expect(app.mapRenderer().props.children[0].props.mapStyle).toBe(before)
+    app.onPickPreview(revision - 1, layer)
+    expect(app.state.layerPreview).toBeUndefined()
+    app.onPickPreview(revision, layer)
+    app.setMapTool("notes")
+    app.onPickPreview(revision, layer)
+    expect(app.state.layerPreview).toBeUndefined()
+  })
+
   it("keeps preview changes out of the document and undo stack until commit", () => {
     const app = editor()
     const before = app.state.mapStyle
@@ -486,7 +512,7 @@ describe("layer editing and persistence", () => {
     })
     app.onLayerPreview(1, layer(0.2))
     app.onLayerPreview(1, layer(0.8))
-    expect(app.mapRenderer().props.children.props.mapStyle.layers[1]).toEqual(layer(0.8))
+    expect(app.mapRenderer().props.children[0].props.mapStyle.layers[1]).toEqual(layer(0.8))
     expect(app.state.mapStyle).toBe(before)
     expect(app.draftRevision).toBe(revision)
     expect(app.saveStyle).not.toHaveBeenCalled()
@@ -500,7 +526,7 @@ describe("layer editing and persistence", () => {
     app.onLayerPreview(1, layer(0.3))
     app.onLayerSelect(2)
     app.onLayerPreview(1, layer(0.5))
-    expect(app.mapRenderer().props.children.props.mapStyle).toBe(app.state.mapStyle)
+    expect(app.mapRenderer().props.children[0].props.mapStyle).toBe(app.state.mapStyle)
     for (const view of ["sources", "fonts", "icons", "settings", "codeEditor"] as const) {
       app.onLayerSelect(1)
       app.onLayerPreview(1, layer(0.3))
@@ -512,7 +538,7 @@ describe("layer editing and persistence", () => {
       })
       app.setSideView("layers")
       expect(useEditorUiStore.getState().selectedLayerIndex).toBeNull()
-      expect(app.mapRenderer().props.children.props.mapStyle).toBe(app.state.mapStyle)
+      expect(app.mapRenderer().props.children[0].props.mapStyle).toBe(app.state.mapStyle)
     }
   })
 
@@ -574,12 +600,33 @@ describe("layer editing and persistence", () => {
     expect(useEditorUiStore.getState().infos).toEqual([])
   })
 
-  it("clears the deleted target even when a second layer has the same id", () => {
+  it("rejects ambiguous IDs before updating the draft or its folders", () => {
     const app = editor()
+    app.onLayersChange(app.state.mapStyle.layers, [{ name: "G", ids: ["b"], position: 1 }])
+    const previous = app.state.mapStyle
+    expect(() => parseImportedStyle({ ...previous, layers: [previous.layers[0], previous.layers[0]] })).toThrow(/unique/)
     app.onLayerIdChange(2, "c", "b")
+    app.onLayerIdChange(2, "c", " ")
+    app.onLayerChanged(2, { ...previous.layers[2], id: "b" })
+    expect(app.state.mapStyle).toBe(previous)
+    app.onLayerIdChange(2, "c", "bc")
+    expect(readFolders(app.state.mapStyle.metadata)[0].ids).toEqual(["b"])
     app.onLayerDestroy(1)
     expect(useEditorUiStore.getState().selectedLayerIndex).toBeNull()
-    expect(app.state.mapStyle.layers.map(layer => layer.id)).toEqual(["a", "b"])
+    expect(app.state.mapStyle.layers.map(layer => layer.id)).toEqual(["a", "bc"])
+  })
+
+  it("preserves unrelated paint order when moving from the menu and undoing", () => {
+    const app = editor()
+    const initial = ["a", "x", "b", "c", "d"]
+    app.onLayersChange(initial.map(id => ({ id, type: "background" })), [
+      { name: "G", ids: ["a", "b"], position: 1 },
+    ])
+    const ids = () => app.state.mapStyle.layers.map(layer => layer.id)
+    app.onMoveLayer({ oldIndex: 3, newIndex: 4 })
+    expect(ids()).toEqual(["a", "x", "b", "d", "c"])
+    app.onUndo()
+    expect(ids()).toEqual(initial)
   })
 
   it("tracks folder members through layer edits, moves and undo", () => {

@@ -6,7 +6,7 @@ import {
   latest as latestScenario,
   function as styleFunction,
 } from "@maplibre/maplibre-gl-style-spec"
-import { cleanup, fireEvent, render, screen } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { waitForJsonEditor } from "../test/wait-for-json-editor"
 import { useState } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
@@ -110,7 +110,7 @@ describe("spec-alignment", () => {
         : screen.queryByRole("button", { name: exactStart })
     if (modeItem) {
       fireEvent.click(modeItem)
-      if (action === "JSON" && ["text-variable-anchor", "text-variable-anchor-offset", "text-writing-mode"].includes(key)) {
+      if (action === "JSON") {
         const editor = await waitForJsonEditor()
         const draft = JSON.parse(editor.state.doc.toString())
         expect(validateSpecValue(draft, spec, key, group.split("_")[0])).toEqual([])
@@ -188,7 +188,7 @@ describe("spec-alignment", () => {
     )
   })
 
-  it("keeps token substitution in formatted text when converting to expression", () => {
+  it("keeps token substitution unchanged when viewing formatted text as JSON", async () => {
     const onChange = vi.fn()
     render(
       <FieldFunction
@@ -201,13 +201,63 @@ describe("spec-alignment", () => {
     )
     fireEvent.click(screen.getByRole("button", { name: "Value options" }))
     fireEvent.click(screen.getByRole("tab", { name: "JSON" }))
-    expect(
-      String(
-        evaluate(onChange.mock.calls[0][1], latest.layout_symbol["text-field"], {
-          name: "Main",
-        }),
-      ),
-    ).toBe("Road Main")
+    const editor = await waitForJsonEditor()
+    expect(JSON.parse(editor.state.doc.toString())).toBe("Road {name}")
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it("preserves let expressions across tabs, edits one reference, and restores the original", async () => {
+    const original = ["let", "localized", ["coalesce", ["get", "name:mul"], ["get", "name"]], ["var", "localized"]]
+    const changed = vi.fn()
+    function Fixture() {
+      const [value, setValue] = useState<unknown>(original)
+      return <FieldFunction fieldName="text-field" fieldType="layout"
+        fieldSpec={latest.layout_symbol["text-field"]} value={value}
+        onChange={(_, next) => { setValue(next); changed(next) }} />
+    }
+    render(<Fixture />)
+    fireEvent.click(screen.getByRole("button", { name: /Expression/ }))
+    await waitForJsonEditor()
+    const tab = (name: string) => fireEvent.click(screen.getByRole("tab", { name }))
+    tab("Visual")
+    expect(screen.getByText("localized")).toBeTruthy()
+    tab("JSON")
+    expect(JSON.parse((await waitForJsonEditor()).state.doc.toString())).toEqual(original)
+    tab("Visual")
+    fireEvent.click(screen.getByRole("button", { name: "Zoom range styling" }))
+    expect(screen.getByText("Replace expression")).toBeTruthy()
+    fireEvent.click(screen.getByText("Cancel"))
+    expect(changed).not.toHaveBeenCalled()
+    const first = screen.getByLabelText("Referenced fields 1")
+    fireEvent.change(first, { target: { value: "name:zh" } })
+    fireEvent.blur(first)
+    expect(changed).toHaveBeenLastCalledWith(["let", "localized",
+      ["coalesce", ["get", "name:zh"], ["get", "name"]], ["var", "localized"]])
+    tab("JSON")
+    expect(JSON.parse((await waitForJsonEditor()).state.doc.toString())).toEqual(changed.mock.calls[0][0])
+    fireEvent.click(screen.getByText("Restore original"))
+    expect(changed).toHaveBeenLastCalledWith(original)
+  })
+
+  it("keeps incomplete JSON in place until the user fixes the draft", async () => {
+    const onChange = vi.fn()
+    render(<FieldFunction fieldName="circle-radius" fieldType="paint"
+      fieldSpec={radius} value={4} onChange={onChange} />)
+    fireEvent.click(screen.getByRole("button", { name: "Value options" }))
+    fireEvent.click(screen.getByRole("tab", { name: "JSON" }))
+    const editor = await waitForJsonEditor()
+    const replace = (insert: string) => act(() => {
+      editor.dispatch({ changes: { from: 0, to: editor.state.doc.length, insert } })
+    })
+    replace("[")
+    const visual = screen.getByRole("tab", { name: "Visual" })
+    await waitFor(() => expect(visual.hasAttribute("disabled")).toBe(true))
+    fireEvent.click(visual)
+    expect(editor.state.doc.toString()).toBe("[")
+    expect(onChange).not.toHaveBeenCalled()
+    replace("6")
+    await waitFor(() => expect(visual.hasAttribute("disabled")).toBe(false))
+    expect(onChange).toHaveBeenCalledWith("circle-radius", 6)
   })
 
   it("does not unwrap imported token literals for text-field and icon-image", () => {
@@ -259,6 +309,24 @@ describe("right styling popover interactions", () => {
   afterEach(() => {
     cleanup()
     useEditorUiStore.setState(useEditorUiStore.getInitialState(), true)
+  })
+
+  it("switches between zoom stops without rewriting the nested rules", () => {
+    const onChange = vi.fn()
+    const value = [
+      "interpolate", ["exponential", 2], ["zoom"], 3, 0.5, 16,
+      ["case", ["in", ["get", "class"], ["literal", ["river", "canal"]]], 10, 1],
+    ]
+    render(
+      <FieldFunction fieldName="line-width" fieldType="paint"
+        fieldSpec={latest.paint_line["line-width"]} value={value} onChange={onChange} />,
+    )
+    fireEvent.click(screen.getByRole("button", { name: "Value options" }))
+    fireEvent.click(screen.getByRole("button", { name: "Z16" }))
+    expect(screen.getByDisplayValue("river")).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "Z3" }))
+    expect(screen.queryByDisplayValue("river")).toBeNull()
+    expect(onChange).not.toHaveBeenCalled()
   })
 
   it("supports switching line-width to zoom_property matrix, importing categories, and reverting to fixed", () => {

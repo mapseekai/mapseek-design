@@ -31,11 +31,11 @@ it("previews the map and returns to the same selected layer without modifying th
 it("renders the compact toolbar, open action and map tools", () => {
   const { container } = render(
     <AppToolbarInternal {...props}>
-      <button>Map design tools</button>
+      <button>点选要素改样式</button>
     </AppToolbarInternal>,
   )
   expect(screen.getByRole("button", { name: "Open Style" })).toBeTruthy()
-  expect(screen.getByRole("button", { name: "Map design tools" })).toBeTruthy()
+  expect(screen.getByRole("button", { name: "点选要素改样式" })).toBeTruthy()
   expect(container.querySelector("nav")?.className).toContain("h-12")
   expect(screen.getByText("Mapseek Design")).toBeTruthy()
   expect(container.querySelector("nav img")?.getAttribute("src")).toContain("mapseek-mark.png")

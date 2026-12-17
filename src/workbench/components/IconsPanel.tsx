@@ -3,13 +3,13 @@ import { useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { useEditorUiStore } from "../lib/store/editor-ui-store"
 import {
-  StyleEditorPanelCard,
   StyleEditorPanelContent,
   StyleEditorPanelEmpty,
   StyleEditorPanelHeader,
   StyleEditorPanelRoot,
   StyleEditorPanelSection,
 } from "../ui/blocks/style-editor-panel/index"
+import SpriteSourceSelect from "./SpriteSourceSelect"
 import { Input } from "../ui/components/input"
 import ResourceDialog from "./ResourceDialog"
 import type { SourcesPanelProps } from "./SourcesPanel"
@@ -20,6 +20,10 @@ export default function IconsPanel({ mapStyle, onStyleChanged }: SourcesPanelPro
   const { t } = useTranslation()
   const [search, setSearch] = useState("")
   const sprites = spriteEntries(mapStyle.sprite)
+  const [sourceId, setSourceId] = useState<string | null>(null)
+  const sources = useEditorUiStore(state => state.spriteSources)
+  const selected = sprites.some(sprite => sprite.id === sourceId) ? sourceId : null
+  const icons = sources.find(source => source.id === selected)?.icons
   const previews = useEditorUiStore((state) => state.spritePreviews)
   const spriteNames = useEditorUiStore((state) => state.spec.$root.sprite?.values)
   const index = useMemo(() => {
@@ -34,11 +38,11 @@ export default function IconsPanel({ mapStyle, onStyleChanged }: SourcesPanelPro
       .map((name) => ({ name, searchableName: name.toLowerCase() }))
   }, [previews, spriteNames])
   const query = search.trim().toLowerCase()
-  const matches = useMemo(
-    () =>
-      query ? index.filter(({ searchableName }) => searchableName.includes(query)) : index,
-    [index, query],
-  )
+  const matches = useMemo(() => {
+    const allowed = selected === null ? null : new Set(icons)
+    return index.filter(({ name, searchableName }) =>
+      (!allowed || allowed.has(name)) && searchableName.includes(query))
+  }, [index, selected, icons, query])
 
   return (
     <StyleEditorPanelRoot>
@@ -67,28 +71,37 @@ export default function IconsPanel({ mapStyle, onStyleChanged }: SourcesPanelPro
           >
             {t("No icons available.")}
           </StyleEditorPanelEmpty>
-        ) : index.length > 0 ? (
+        ) : sprites.length || index.length ? (
           <StyleEditorPanelSection title={t("Available icons")}>
-            <Input
-              type="search"
-              aria-label={t("Search icons")}
-              placeholder={t("Search icons")}
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-            />
+            <div className="flex min-w-0 flex-col gap-2">
+              <Input
+                type="search"
+                className="w-full min-w-0"
+                controlSize="sm"
+                aria-label={t("Search icons")}
+                placeholder={t("Search icons")}
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+              />
+              <SpriteSourceSelect sources={sprites} selected={selected} onSelect={setSourceId} />
+            </div>
             {matches.length > 0 ? (
-              <ul className="m-0 flex list-none flex-col gap-2 p-0">
+              <ul className="m-0 grid list-none grid-cols-icons gap-1.5 p-0">
                 {matches.map(({ name }) => (
-                  <li key={name} className="icon-list-item">
-                    <StyleEditorPanelCard title={name} icon={<SpriteThumbnail preview={previews[name]} />} />
+                  <li key={name} title={name}
+                    className="icon-list-item flex min-w-0 flex-col items-center justify-center gap-1 border border-border bg-card px-1 py-2 hover:border-primary hover:bg-accent/50">
+                    <span className="flex size-6 items-center justify-center">
+                      <SpriteThumbnail preview={previews[name]} />
+                    </span>
+                    <span className="w-full truncate text-center text-body-sm">
+                      {selected && selected !== "default" ? name.slice(selected.length + 1) : name}
+                    </span>
                   </li>
                 ))}
               </ul>
-            ) : (
-              <StyleEditorPanelEmpty>
-                {t("No matching icons.")}
-              </StyleEditorPanelEmpty>
-            )}
+            ) : index.length > 0 ? (
+              <StyleEditorPanelEmpty>{t("No matching icons.")}</StyleEditorPanelEmpty>
+            ) : null}
           </StyleEditorPanelSection>
         ) : null}
       </StyleEditorPanelContent>

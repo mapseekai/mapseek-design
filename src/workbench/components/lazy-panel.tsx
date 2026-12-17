@@ -1,5 +1,6 @@
 import { Component, lazy, Suspense, type ComponentType } from "react"
 import { useTranslation } from "react-i18next"
+import Modal from "./modals/Modal"
 import { Button } from "../ui/components/button"
 
 function PanelMessage({ message, retry }: { message: string; retry?: () => void }) {
@@ -17,8 +18,8 @@ function PanelMessage({ message, retry }: { message: string; retry?: () => void 
 
 export function lazyPanel<Props extends object>(
   load: () => Promise<{ default: ComponentType<Props> }>,
-  loading: string,
-  failure: string,
+  loading: string | null,
+  Failure: string | ComponentType<Props & { retry(): void }>,
   Fallback?: ComponentType<Props>,
 ) {
   let ready: ComponentType<Props> | undefined
@@ -57,12 +58,32 @@ export function lazyPanel<Props extends object>(
 
     render() {
       const { failed, Panel } = this.state
-      if (failed) return <PanelMessage message={failure} retry={this.retry} />
+      if (failed) {
+        return typeof Failure === "string"
+          ? <PanelMessage message={Failure} retry={this.retry} />
+          : <Failure {...this.props} retry={this.retry} />
+      }
+      const fallback = Fallback ? <Fallback {...this.props} /> : loading && <PanelMessage message={loading} />
       return (
-        <Suspense fallback={Fallback ? <Fallback {...this.props} /> : <PanelMessage message={loading} />}>
+        <Suspense fallback={fallback}>
           <Panel {...this.props} />
         </Suspense>
       )
     }
   }
+}
+
+// Dialogs are rendered outside the visible workbench panels. Show the
+// recovery action in a portal too, with the same dismissal as the dialog.
+export function lazyModal<Props extends { isOpen: boolean; onOpenToggle(): void }>(
+  load: () => Promise<{ default: ComponentType<Props> }>,
+) {
+  return lazyPanel<Props>(load, null, function DialogFailure({ isOpen, onOpenToggle, retry }) {
+    const { t } = useTranslation()
+    return (
+      <Modal isOpen={isOpen} onOpenToggle={onOpenToggle} title={t("Could not open dialog.")}>
+        <Button type="button" variant="outline" onClick={retry}>{t("Retry")}</Button>
+      </Modal>
+    )
+  })
 }

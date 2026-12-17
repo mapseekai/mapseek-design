@@ -1,3 +1,4 @@
+import { validateStyleMin } from "@maplibre/maplibre-gl-style-spec"
 import type { StyleSpecification } from "maplibre-gl"
 import style, { parseImportedStyle } from "../style"
 import { loadStyleUrl } from "../url"
@@ -8,6 +9,7 @@ const storagePrefix = "mapseek-design"
 const stylePrefix = "style"
 const storageKeys = {
   latest: [storagePrefix, "latest_style"].join(":"),
+  invalid: [storagePrefix, "last_invalid_style"].join(":"),
   previous: [storagePrefix, "previous_style"].join(":"),
 }
 
@@ -51,6 +53,29 @@ function styleKey(styleId: string) {
   return [storagePrefix, stylePrefix, styleId].join(":")
 }
 
+// A file's exported ID is not permission to overwrite a local draft.
+export function prepareImport(document: StyleSpecificationWithId, activeId?: string) {
+  try {
+    if (
+      document.id !== activeId &&
+      !hasLocalStyle(document.id) &&
+      window.localStorage.getItem(invalidKey(document.id)) === null &&
+      window.localStorage.getItem(`mapseek-design:notes:${document.id}`) === null
+    ) return document
+  } catch {
+    // Storage may be disabled. Open a copy even if we cannot check for collisions.
+  }
+  return { ...document, id: style.generateId() }
+}
+
+export function hasLocalStyle(id: string) {
+  return window.localStorage.getItem(styleKey(id)) !== null
+}
+
+function invalidKey(id: string) {
+  return `${storagePrefix}:invalid:${id}`
+}
+
 // Manages many possible styles that are stored in the local storage
 export class StyleStore implements StyleStorage {
   private unreadableId: string | null = null
@@ -79,6 +104,11 @@ export class StyleStore implements StyleStorage {
     let raw: string | null = null
     let id: string | null = null
     try {
+      const invalidId = window.localStorage.getItem(storageKeys.invalid)
+      if (invalidId) {
+        const backup = window.localStorage.getItem(invalidKey(invalidId))
+        if (backup) this.onRecovery?.(backup)
+      }
       id = window.localStorage.getItem(storageKeys.latest)
       if (id) {
         raw = window.localStorage.getItem(styleKey(id))
@@ -118,9 +148,22 @@ export class StyleStore implements StyleStorage {
     return undefined
   }
 
+  // Notes on a pristine sample need a persistent owner even before the first edit.
+  ensureNoteOwner(document: StyleSpecificationWithId) {
+    if (hasLocalStyle(document.id)) return
+    this.save(document)
+    if (!hasLocalStyle(document.id)) throw new Error("Invalid note owner")
+  }
+
   // Save current style replacing previous version
-  save(mapStyle: StyleSpecificationWithId) {
+  save(mapStyle: StyleSpecificationWithId, validation?: "valid" | "invalid") {
     mapStyle = parseImportedStyle(mapStyle)
+    if (validation === "invalid" || (!validation && validateStyleMin(mapStyle).length)) {
+      // Keep the previous valid style as the reload target. Offer the invalid JSON for recovery.
+      window.localStorage.setItem(invalidKey(mapStyle.id), JSON.stringify(mapStyle))
+      window.localStorage.setItem(storageKeys.invalid, mapStyle.id)
+      return mapStyle
+    }
     const key = styleKey(mapStyle.id)
 
     // A quota failure must reach the caller's recovery UI, never erase other drafts.
@@ -131,6 +174,10 @@ export class StyleStore implements StyleStorage {
         window.localStorage.setItem(storageKeys.previous, previous)
       }
       window.localStorage.setItem(storageKeys.latest, mapStyle.id)
+    }
+    window.localStorage.removeItem(invalidKey(mapStyle.id))
+    if (window.localStorage.getItem(storageKeys.invalid) === mapStyle.id) {
+      window.localStorage.removeItem(storageKeys.invalid)
     }
     this.unreadableId = null
     return mapStyle

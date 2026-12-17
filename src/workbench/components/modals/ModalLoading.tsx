@@ -1,10 +1,7 @@
 import React from "react"
+import loadingMap from "../../assets/mapseek-loading.svg?url"
 import { useTranslation } from "react-i18next"
 
-import {
-  StyleEditorModalActions,
-  StyleEditorModalSection,
-} from "../../ui/blocks/style-editor-modal/index"
 import { Button } from "../../ui/components/button"
 import Modal from "./Modal"
 
@@ -21,19 +18,19 @@ const ModalLoading: React.FC<ModalLoadingProps> = ({ isOpen, onCancel, title, me
     <Modal
       data-wd-key="modal:loading"
       isOpen={isOpen}
+      className="sm:max-w-sm"
       hideClose
       underlayClickExits={false}
       title={title}
       onOpenToggle={() => onCancel()}
     >
-      <StyleEditorModalSection>
-        <p className="text-body-md text-foreground/80">{message}</p>
-        <StyleEditorModalActions>
-          <Button type="button" variant="outline" onClick={(e) => onCancel(e)}>
-            {t("Cancel")}
-          </Button>
-        </StyleEditorModalActions>
-      </StyleEditorModalSection>
+      <div className="flex flex-col items-center gap-3 pb-1">
+        <img src={loadingMap} width={320} height={244} alt="" className="h-auto w-36" />
+        <output className="w-full truncate text-center text-body-md text-muted-foreground">{message}</output>
+        <Button type="button" variant="outline" onClick={(e) => onCancel(e)}>
+          {t("Cancel")}
+        </Button>
+      </div>
     </Modal>
   )
 }

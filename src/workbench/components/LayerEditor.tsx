@@ -1,3 +1,4 @@
+import { LayerActionsMenu, type LayerMenuOptions } from "./LayerActionsMenu"
 import React, { useCallback, useMemo } from "react"
 import { IconEye, IconEyeOff, IconStack2 } from "@tabler/icons-react"
 import { v8 } from "@maplibre/maplibre-gl-style-spec"
@@ -134,7 +135,7 @@ export function getLayerPropertyGroups(
   return groups
 }
 
-interface LayerEditorProps extends WithTranslation {
+interface LayerEditorProps extends WithTranslation, LayerMenuOptions {
   layer: LayerSpecification
   sources: Record<string, SourceSpecification & { layers: string[] }>
   spec: StyleSpecRoot
@@ -145,8 +146,6 @@ interface LayerEditorProps extends WithTranslation {
   onLayerDestroy(index: number): unknown
   onLayerCopy(index: number): unknown
   onLayerVisibilityToggle(index: number): unknown
-  isFirstLayer?: boolean
-  isLastLayer?: boolean
   layerIndex: number
   errors?: MappedError[]
   onClose?: () => void
@@ -159,6 +158,7 @@ function LayerEditor({
   onLayerPreview,
   onLayerChanged,
   onLayerIdChange,
+  folders, folder, onFile,
   onMoveLayer,
   onLayerDestroy,
   onLayerCopy,
@@ -302,7 +302,7 @@ function LayerEditor({
         </>
       )}
       icon={<IconLayer type={layer.type} className="size-4" />}
-      headerActions={
+      headerActions={<>
         <Button
           type="button"
           variant="ghost"
@@ -313,47 +313,14 @@ function LayerEditor({
         >
           {isHidden ? <IconEyeOff size={16} stroke={1.75} /> : <IconEye size={16} stroke={1.75} />}
         </Button>
-      }
+        <LayerActionsMenu layerIndex={layerIndex} hidden={isHidden}
+          folders={folders} folder={folder} onFile={onFile}
+          isFirstLayer={isFirstLayer} isLastLayer={isLastLayer} onMoveLayer={onMoveLayer}
+          onLayerCopy={onLayerCopy} onLayerDestroy={onLayerDestroy} onLayerVisibilityToggle={onLayerVisibilityToggle} />
+      </>}
       tabs={tabs}
       defaultTabId="style"
       scrollResetKey={layerKey}
-      actions={[
-        {
-          id: "duplicate",
-          label: t("Duplicate"),
-          onSelect: () => onLayerCopy(layerIndex),
-          dataWdKey: "menu-duplicate-layer",
-        },
-        {
-          id: "hide",
-          label: visibilityLabel,
-          onSelect: () => onLayerVisibilityToggle(layerIndex),
-          dataWdKey: "menu-hide-layer",
-        },
-        {
-          id: "moveLayerUp",
-          label: t("Move layer up"),
-          disabled: isLastLayer,
-          onSelect: () => onMoveLayer({ oldIndex: layerIndex, newIndex: layerIndex + 1 }),
-          dataWdKey: "menu-move-layer-up",
-        },
-        {
-          id: "moveLayerDown",
-          label: t("Move layer down"),
-          disabled: isFirstLayer,
-          onSelect: () => onMoveLayer({ oldIndex: layerIndex, newIndex: layerIndex - 1 }),
-          dataWdKey: "menu-move-layer-down",
-        },
-        {
-          id: "delete",
-          label: t("Delete"),
-          onSelect: () => onLayerDestroy(layerIndex),
-          dataWdKey: "menu-delete-layer",
-          variant: "destructive",
-        },
-      ]}
-      actionMenuLabel={t("Layer options")}
-      actionMenuDataWdKey="skip-target-layer-editor"
       backLabel={t("Back to layers")}
       closeLabel={t("Close layer editor")}
       onClose={onClose}

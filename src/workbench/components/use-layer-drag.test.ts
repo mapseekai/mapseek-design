@@ -1,0 +1,66 @@
+// @vitest-environment jsdom
+import { cleanup, renderHook } from "@testing-library/react"
+import { afterEach, expect, it, vi } from "vitest"
+import { useLayerDrag } from "./use-layer-drag"
+
+afterEach(() => {
+  cleanup()
+  Reflect.deleteProperty(document, "elementFromPoint")
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
+
+function setup(id: string | number) {
+  const panel = document.createElement("aside")
+  panel.dataset.wdKey = "layer-list"
+  panel.innerHTML = `<ul>
+    <li data-group-name="roads" data-position="1"></li>
+    <li data-layer-id="a" data-folder="roads"></li>
+    <li data-group-name="water" data-position="0"></li>
+    <li data-layer-id="b" data-folder="water"></li>
+    <li data-layer-id="c" data-folder="water"></li>
+  </ul>`
+  const rows = panel.querySelectorAll("li")
+  const pick = vi.fn(() => rows[3])
+  Object.defineProperty(panel.ownerDocument, "elementFromPoint", { value: pick, configurable: true })
+  vi.spyOn(rows[3], "getBoundingClientRect").mockReturnValue(new DOMRect(0, 100, 200, 32))
+  let tick = () => {}
+  vi.stubGlobal("requestAnimationFrame", vi.fn(cb => { tick = cb; return 1 }))
+  vi.stubGlobal("cancelAnimationFrame", vi.fn())
+  const commit = vi.fn()
+  const { result } = renderHook(() => useLayerDrag(commit))
+  const position = { current: { x: 12, y: 101 } }
+  const operation = { source: { element: rows[0], id, data: { folder: "roads" } }, position }
+  const { onDragStart, onDragMove, onDragEnd } = result.current
+  if (!onDragStart || !onDragMove || !onDragEnd) throw new Error("Missing drag handlers")
+  onDragStart({ operation } as never, {} as never)
+  const move = (y: number) => {
+    position.current = { x: 12, y }
+    onDragMove({ to: position.current } as never, {} as never)
+  }
+  const end = (canceled = false) => onDragEnd({ operation, canceled } as never, {} as never)
+  return { rows, pick, move, end, frame: () => tick(), commit }
+}
+
+it("batches pointer moves and commits the final edge only once", () => {
+  const { rows, pick, move, frame, commit, end } = setup("a")
+  move(125)
+  move(105)
+  frame()
+  expect(pick).toHaveBeenCalledTimes(1)
+  expect(rows[3].dataset.drop).toBe("above")
+  expect(commit).not.toHaveBeenCalled()
+  move(126)
+  end()
+  expect(commit).toHaveBeenCalledWith(expect.objectContaining({ target: "b", above: false }))
+  expect(rows[3].dataset.drop).toBeUndefined()
+})
+
+it("marks the bottom of the entire destination folder and cleans up on cancel", () => {
+  const { rows, frame, end, commit } = setup(-2)
+  frame()
+  expect(rows[4].dataset.drop).toBe("below")
+  end(true)
+  expect(rows[4].dataset.drop).toBeUndefined()
+  expect(commit).not.toHaveBeenCalled()
+})

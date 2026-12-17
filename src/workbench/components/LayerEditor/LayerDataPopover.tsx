@@ -45,7 +45,7 @@ export function LayerDataPopover({
             <IconX size={14} />
           </Button>
         </div>
-        <div className="min-h-0 overflow-auto">
+        <div className="min-h-0 overflow-auto overscroll-contain">
           {children}
         </div>
         {footer}

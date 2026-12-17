@@ -1,9 +1,8 @@
 import { isLayerHidden } from "../lib/layer-visibility"
 import React from "react"
 import { cn } from "../lib/utils"
-import { IconFolder, IconFolderMinus, IconCopy, IconDots, IconEye, IconEyeOff, IconTrash } from "@tabler/icons-react"
-import { useSortable } from "@dnd-kit/sortable"
-import { CSS } from "@dnd-kit/utilities"
+import { IconGripVertical, IconCopy, IconEye, IconEyeOff, IconTrash } from "@tabler/icons-react"
+import { useDraggable } from "@dnd-kit/react"
 import { Button } from "../ui/components/button"
 import {
   ContextMenu,
@@ -13,16 +12,7 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger,
 } from "../ui/components/context-menu"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-  DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger,
-} from "../ui/components/dropdown-menu"
-
+import { LayerActionsMenu, type LayerMenuOptions } from "./LayerActionsMenu"
 import IconLayer from "./IconLayer"
 import type { LayerSpecification } from "maplibre-gl"
 
@@ -71,58 +61,37 @@ function LayerSwatch({ paint, type }: LayerSwatchProps) {
 
 type DraggableLabelProps = {
   layerId: string
-  layerName?: string | null
   layerType: string
   paint?: LayerSpecification["paint"]
   isSelected: boolean
   onSelect(): void
-  dragAttributes?: React.HTMLAttributes<HTMLElement>
-  dragListeners?: React.HTMLAttributes<HTMLElement>
+  dragRef(node: Element | null): void
 }
 
 const DraggableLabel: React.FC<DraggableLabelProps> = (props) => {
-  const { dragAttributes, dragListeners } = props
-  const {
-    role: _dragRole,
-    tabIndex: _dragTabIndex,
-    "aria-describedby": _dragAriaDescribedBy,
-    ...safeDragAttributes
-  } = dragAttributes ?? {}
-
   return (
     <button
       type="button"
-      aria-pressed={props.isSelected}
       onClick={props.onSelect}
-      className="flex min-w-0 flex-1 cursor-grab items-center gap-2 py-0.5 pl-2 text-body-md active:cursor-grabbing focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-      {...safeDragAttributes}
-      {...dragListeners}
+      className="flex min-w-0 flex-1 touch-none cursor-grab items-center gap-1.5 py-0.5 text-body-md active:cursor-grabbing focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+      ref={props.dragRef}
+      aria-pressed={props.isSelected}
     >
+      <IconGripVertical aria-hidden className="size-3.5 shrink-0 text-muted-foreground/50 group-hover:text-primary" />
       <LayerSwatch paint={props.paint} type={props.layerType} />
-      {props.layerName ? (
-        <span className="flex min-w-0 flex-1 flex-col text-left">
-          <span className="truncate font-sans leading-4">{props.layerName}</span>
-          <span className="truncate font-mono text-body-xs leading-4 text-muted-foreground">
-            {props.layerId}
-          </span>
-        </span>
-      ) : (
-        <span className="min-w-0 flex-1 truncate text-left font-sans">{props.layerId}</span>
-      )}
+      <span className="min-w-0 flex-1 truncate text-left font-sans" title={props.layerId}>
+        {props.layerId}
+      </span>
     </button>
   )
 }
 
-type LayerListItemProps = {
-  folders?: string[]
-  folder?: string
+type LayerListItemProps = LayerMenuOptions & {
   indent?: boolean
-  onFile?: (index: number, name?: string) => void
+  position?: number
   id?: string
   layerIndex: number
   layerId: string
-  /** 可读名称，见 lib/layer-names */
-  layerName?: string | null
   layerType: string
   paint?: LayerSpecification["paint"]
   isSelected?: boolean
@@ -147,40 +116,29 @@ const LayerListItem = React.memo(
     onLayerVisibilityToggle = NOOP,
   } = props
 
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
-    id: props.layerId,
+  const { ref: dragRef, isDragSource } = useDraggable({
+    id: props.layerId, data: { folder: props.folder },
   })
-
-  const style = {
-    "--sortable-transform": CSS.Transform.toString(transform) ?? undefined,
-    "--sortable-transition": transition,
-  } as React.CSSProperties
-
   const hidden = isLayerHidden(visibility)
   const visibilityLabel = hidden ? "显示图层" : "隐藏图层"
   const VisibilityIcon = hidden ? IconEyeOff : IconEye
-  const refObject = ref as React.MutableRefObject<HTMLLIElement | null> | null
 
   const copyLayer = () => onLayerCopy(props.layerIndex)
   const destroyLayer = () => onLayerDestroy(props.layerIndex)
 
   return (
     <li
-      ref={(node) => {
-        setNodeRef(node)
-        if (refObject) {
-          refObject.current = node
-        }
-      }}
-      style={style}
+      ref={ref}
+      data-position={props.position}
+      data-layer-id={props.layerId}
+      data-folder={props.folder}
       id={props.id}
       data-wd-key={"layer-list-item:" + props.layerId}
-      title={props.layerName ? props.layerId : undefined}
       className={cn(
-        "sortable-item group relative mx-1.5 flex shrink-0 items-center rounded-md border border-transparent bg-card pr-1 text-foreground transition-colors duration-150 select-none hover:border-border hover:bg-accent/50 hover:text-foreground",
-        props.layerName ? "h-10" : "h-8",
+        "group relative mx-1.5 flex shrink-0 items-center rounded-md border border-transparent bg-card pr-1 text-foreground transition-colors duration-150 select-none hover:border-border hover:bg-accent/50 hover:text-foreground",
+        "h-8",
         props.indent && "ml-6",
-        isDragging && "opacity-50",
+        isDragSource && "opacity-40",
         hidden && "text-muted-foreground [&_button[aria-pressed]]:opacity-55",
         isSelected &&
           "border-primary/20 bg-selection-bg font-medium text-primary hover:bg-selection-bg hover:text-primary",
@@ -191,68 +149,18 @@ const LayerListItem = React.memo(
         <ContextMenuTrigger className="flex min-w-0 flex-1 items-center">
           <DraggableLabel
             layerId={props.layerId}
-            layerName={props.layerName}
             layerType={props.layerType}
             paint={props.paint}
             isSelected={isSelected}
             onSelect={() => props.onLayerSelect(props.layerIndex)}
-            dragAttributes={attributes}
-            dragListeners={listeners}
+            dragRef={dragRef}
           />
           <div className="flex shrink-0 items-center">
             <span className="opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 has-[[aria-expanded=true]]:opacity-100">
-              <DropdownMenu>
-                <DropdownMenuTrigger
-                  render={
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-xs"
-                      aria-label="更多图层操作"
-                      data-wd-key={"layer-list-item:" + props.layerId + ":more"}
-                    />
-                  }
-                >
-                  <IconDots size={ICON_SIZE} stroke={1.75} />
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="min-w-33">
-                  <DropdownMenuGroup>
-                    <DropdownMenuItem
-                      data-wd-key={"layer-list-item:" + props.layerId + ":copy"}
-                      onClick={copyLayer}
-                    >
-                      <IconCopy size={ICON_SIZE} stroke={1.75} />
-                      复制图层
-                    </DropdownMenuItem>
-                    {props.folders?.some(name => name !== props.folder) && (
-                      <DropdownMenuSub>
-                        <DropdownMenuSubTrigger><IconFolder />移入分组</DropdownMenuSubTrigger>
-                        <DropdownMenuSubContent className="max-h-72 overflow-y-auto">
-                          {props.folders.filter(name => name !== props.folder).map(name => (
-                            <DropdownMenuItem key={name} onClick={() => props.onFile?.(props.layerIndex, name)}>
-                              <span className="max-w-48 truncate">{name}</span>
-                            </DropdownMenuItem>
-                          ))}
-                        </DropdownMenuSubContent>
-                      </DropdownMenuSub>
-                    )}
-                    {props.folder && (
-                      <DropdownMenuItem onClick={() => props.onFile?.(props.layerIndex)}>
-                        <IconFolderMinus />移出分组
-                      </DropdownMenuItem>
-                    )}
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem
-                      variant="destructive"
-                      data-wd-key={"layer-list-item:" + props.layerId + ":delete"}
-                      onClick={destroyLayer}
-                    >
-                      <IconTrash size={ICON_SIZE} stroke={1.75} />
-                      删除图层
-                    </DropdownMenuItem>
-                  </DropdownMenuGroup>
-                </DropdownMenuContent>
-              </DropdownMenu>
+              <LayerActionsMenu rowId={props.layerId} layerIndex={props.layerIndex} hidden={hidden}
+                folders={props.folders} folder={props.folder} onFile={props.onFile}
+                isFirstLayer={props.isFirstLayer} isLastLayer={props.isLastLayer} onMoveLayer={props.onMoveLayer}
+                onLayerCopy={onLayerCopy} onLayerDestroy={onLayerDestroy} onLayerVisibilityToggle={onLayerVisibilityToggle} />
             </span>
             <Button
               variant="subtle"

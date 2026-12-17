@@ -12,6 +12,19 @@
 }
 
 @theme inline {
+  /* The sample map depicts the same streets in both editor themes. */
+  --color-map-land: #f4efe6;
+  --color-map-building: #e7e3db;
+  --color-map-road: white;
+  --color-map-bank: #afe1c6;
+  --color-map-water: #8acfe7;
+  --color-map-route: #ef7654;
+  --aspect-map-preview: 2.15;
+  --text-headline-dialog: 19px;
+  --text-headline-dialog--font-weight: var(--headline-md-font-weight);
+  --text-headline-dialog--line-height: var(--headline-md-line-height);
+  --text-headline-dialog--letter-spacing: var(--headline-md-letter-spacing);
+
   --font-heading: var(--font-sans);
   --breakpoint-xs: 24rem;
   --tracking-label: var(--label-md-letter-spacing);
@@ -513,8 +526,51 @@
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) 28px;
 }
 
+@utility grid-cols-filter-comparison {
+  grid-template-columns: minmax(0, 1fr) 24px minmax(0, 1fr);
+}
+
+@utility grid-cols-property-row {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) --spacing(7);
+}
+
+@utility grid-cols-icons {
+  grid-template-columns: repeat(auto-fill, minmax(--spacing(18), 1fr));
+}
+
+@utility grid-cols-icons-sm {
+  grid-template-columns: repeat(auto-fill, minmax(--spacing(15), 1fr));
+}
+
+@utility bg-dot-grid {
+  background-image: radial-gradient(var(--border) 1px, transparent 1px);
+  background-size: 12px 12px;
+}
+
+@utility w-map-popup-bounds {
+  min-width: min(17rem, 90vw);
+  max-width: min(24rem, 90vw);
+}
+
+@utility min-w-map-canvas {
+  /* Reserve the rail and the narrowest editor at the tablet breakpoint. */
+  min-width: min(320px, calc(100vw - 336px));
+}
+
+@utility h-tool-panel {
+  height: 46%;
+}
+
+@utility max-h-dialog-mobile {
+  max-height: calc(100svh - 24px);
+}
+
+@utility w-dialog-gallery {
+  width: min(720px, calc(100vw - 32px));
+}
+
 @utility grid-cols-filter-compact {
-  grid-template-columns: 5rem minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) 5rem;
 }
 
 @utility grid-cols-filter-value {

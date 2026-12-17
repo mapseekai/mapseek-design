@@ -63,12 +63,18 @@ export function StyleColorInput({
   const reactId = useId()
   const inputRef = useRef<HTMLInputElement>(null)
   const [uncontrolledOpen, setUncontrolledOpen] = useState(false)
-  const [textFocused, setTextFocused] = useState(false)
+  const [textMode, setTextMode] = useState<"display" | "focus" | "typing">("display")
   const isUnset = emptyColor && !value
   const swatchValue = value || defaultValue
   const displayValue = swatchValue || "#000000"
   // 未聚焦时把 rgb()/hsl() 显示为 HEX，便于阅读；编辑时显示原始值，不改写样式中的格式
-  const textValue = isUnset ? "" : textFocused ? displayValue : toHexDisplay(displayValue)
+  const textValue = isUnset
+    ? ""
+    : textMode === "typing"
+      ? displayValue
+      : textMode === "focus"
+        ? compactHex(displayValue)
+        : toHexDisplay(displayValue)
   const isControlled = open !== undefined
   const isOpen = open ?? uncontrolledOpen
   const hasButton = mode === "button" || mode === "button-input"
@@ -122,7 +128,7 @@ export function StyleColorInput({
           {palette && palette.length > 0 && (
             <div className="flex w-64 flex-col gap-1.5 border-t border-border pt-2">
               <div className="text-body-sm text-muted-foreground">{paletteLabel}</div>
-              <fieldset  aria-label={paletteLabel} className="flex flex-wrap gap-1">
+              <fieldset aria-label={paletteLabel} className="flex flex-wrap gap-1">
                 {palette.map((color) => (
                   <button
                     key={color}
@@ -152,7 +158,11 @@ export function StyleColorInput({
           className={cn(
             "relative shrink-0 cursor-pointer rounded-md border border-input bg-background transition-colors hover:border-border-strong disabled:cursor-not-allowed disabled:opacity-50",
             swatchSizeClass,
-            isUnset ? "bg-swatch-unset overflow-hidden" : swatchValue ? "bg-(--swatch-bg)" : "bg-foreground",
+            isUnset
+              ? "bg-swatch-unset overflow-hidden"
+              : swatchValue
+                ? "bg-(--swatch-bg)"
+                : "bg-foreground",
           )}
           style={
             !isUnset && swatchValue ? ({ "--swatch-bg": swatchValue } as React.CSSProperties) : undefined
@@ -180,10 +190,13 @@ export function StyleColorInput({
       placeholder={inputPlaceholder ?? defaultValue}
       value={textValue}
       title={textValue !== displayValue ? displayValue : undefined}
-      onChange={(event) => onTextChange?.(event.target.value)}
+      onChange={(event) => {
+        setTextMode("typing")
+        onTextChange?.(event.target.value)
+      }}
       onFocus={() => {
         if (disabled) return
-        setTextFocused(true)
+        setTextMode("focus")
         onTextFocus?.()
         if (openPickerOnInteract) setOpen(true)
       }}
@@ -192,7 +205,7 @@ export function StyleColorInput({
         if (openPickerOnInteract) setOpen(true)
       }}
       onBlur={() => {
-        setTextFocused(false)
+        setTextMode("display")
         onTextBlur?.()
       }}
     />
@@ -252,12 +265,17 @@ export function StyleColorInput({
 
 const COLOR_FUNCTION_RE = /^\s*(rgba?|hsla?)\(/i
 
-/** rgb()/rgba()/hsl() 转为大写 HEX（含透明度时为 8 位）；其他写法原样返回。 */
+function compactHex(value: string) {
+  // Only identical pairs can be shortened without losing color or alpha precision.
+  return value.replace(/^#([0-9a-f])\1([0-9a-f])\2([0-9a-f])\3(?:([0-9a-f])\4)?$/i, "#$1$2$3$4")
+}
+
+/** 将颜色函数转换为 HEX，优先显示无损简写。 */
 export function toHexDisplay(value: string): string {
-  if (!COLOR_FUNCTION_RE.test(value)) return value
+  if (!COLOR_FUNCTION_RE.test(value)) return compactHex(value)
   try {
     const color = Color(value)
-    return (color.alpha() < 1 ? color.hexa() : color.hex()).toUpperCase()
+    return compactHex((color.alpha() < 1 ? color.hexa() : color.hex()).toUpperCase())
   } catch {
     return value
   }

@@ -13,6 +13,7 @@ type ExpressionStylingSectionProps = {
   fieldSpec: StyleFieldSpec | undefined
   value: unknown
   onChange(next: unknown): void
+  onInvalidChange?(invalid: boolean): void
   onSwitchVisualMode?(mode: StyleModeId): void
 }
 
@@ -23,6 +24,7 @@ export const ExpressionStylingSection: React.FC<ExpressionStylingSectionProps> =
   value,
   onChange,
   onSwitchVisualMode,
+  onInvalidChange,
 }) => {
   const { t } = useTranslation()
   const detectedVisualMode = useMemo(() => {
@@ -72,6 +74,7 @@ export const ExpressionStylingSection: React.FC<ExpressionStylingSectionProps> =
 
       <FieldJson
         lintType="expression"
+        onInvalidChange={onInvalidChange}
         spec={fieldSpec}
         propertyKey={fieldName}
         propertyType={fieldType}

@@ -1,4 +1,5 @@
 // Reused from map-design-next/apps/web/src/map-design/comments/feature-picking.ts.
+import { isMapStyleEditValue, mapStyleControlFallback, type MapStyleControl, type MapStyleEditLayer } from "../../style-edit"
 import type { MapCommentTarget } from "../../index"
 import type { MapGeoJSONFeature, PointLike } from "maplibre-gl"
 
@@ -8,7 +9,28 @@ export type PickedFeature = Pick<
   MapGeoJSONFeature,
   "geometry" | "id" | "properties" | "source" | "sourceLayer"
 > & {
-  layer: { id: string }
+  layer: { id: string; paint?: Record<string, unknown>; layout?: Record<string, unknown> }
+}
+
+// queryRenderedFeatures supplies the evaluated paint and layout at the picked zoom.
+// Keep those values separate from edits so untouched expressions survive applying a patch.
+export function pickedStyleValue(
+  layer: MapStyleEditLayer,
+  rendered: PickedFeature["layer"],
+  control: MapStyleControl,
+) {
+  const { section, property } = control
+  const source = layer[section]?.[property] ?? mapStyleControlFallback(layer, control)
+  if (isMapStyleEditValue(control, source)) return source
+
+  const outline = layer.paint?.["fill-outline-color"]
+  const key = property === "fill-outline-color" && (outline === undefined || outline === null)
+    ? "fill-color"
+    : property
+  const value = rendered[section]?.[key]
+  // MapLibre returns Color objects with an rgba() serializer.
+  const resolved = control.kind === "color" && value !== null && value !== undefined ? String(value) : value
+  return isMapStyleEditValue(control, resolved) ? resolved : source
 }
 
 export interface FeatureCandidate {
@@ -77,39 +99,50 @@ export function buildCommentTarget(
   return target
 }
 
-export function featureScopeAvailable(
+export function featureScopeAvailable(...args: Parameters<typeof featureScopeStatus>): boolean {
+  return featureScopeStatus(...args) !== "unavailable"
+}
+
+export function featureScopeStatus(
   feature: Pick<PickedFeature, "id" | "source">,
   generatedSources: ReadonlySet<string>,
   style?: { sources?: Record<string, unknown> } | null,
-): boolean {
-  if (!usableFeatureId(feature.id) || generatedSources.has(feature.source)) return false
+): "unique" | "unverified" | "unavailable" {
+  if (!usableFeatureId(feature.id) || generatedSources.has(feature.source)) return "unavailable"
   const source = style?.sources?.[feature.source] as
-    | { type?: unknown; promoteId?: unknown; data?: unknown }
+    | { type?: unknown; promoteId?: unknown; data?: unknown; cluster?: boolean }
     | undefined
-  if (
-    source?.type !== "geojson" ||
-    (source.promoteId !== undefined && source.promoteId !== null) ||
-    typeof source.data !== "object" ||
-    source.data === null
-  )
-    return true
+  if (source?.type !== "geojson" || typeof source.data !== "object" || source.data === null)
+    return "unverified"
   const data = source.data as { type?: unknown; features?: unknown; id?: unknown }
-  const features =
+  const features: unknown[] | null =
     data.type === "FeatureCollection" && Array.isArray(data.features)
       ? data.features
       : data.type === "Feature"
         ? [data]
         : null
-  if (!features) return true
-  // Unpromoted string IDs can be coerced by tile encoding (e.g. to 0) while
-  // paint expressions still see the original ID. Do not persist that mismatch.
-  let matches = 0
+  if (!features) return "unavailable"
+  const key = source.promoteId
+  if (key !== undefined && key !== null && typeof key !== "string") return "unavailable"
+  let matched = false
   for (const item of features) {
-    const id = typeof item === "object" && item !== null ? (item as { id?: unknown }).id : undefined
-    if (typeof id !== "number" || !Number.isSafeInteger(id) || id < 0) return false
-    if (id === feature.id) matches++
+    if (typeof item !== "object" || item === null) return "unavailable"
+    const record = item as { id?: unknown; properties?: Record<string, unknown> }
+    let id = record.id
+    if (key) {
+      id = record.properties?.[key]
+      // MapLibre converts promoted booleans to numeric IDs.
+      if (typeof id === "boolean") id = Number(id)
+    } else if (typeof id !== "number" || !Number.isSafeInteger(id) || id < 0) {
+      // Tile encoding can coerce unpromoted string IDs to 0.
+      return "unavailable"
+    }
+    if (id !== feature.id) continue
+    if (matched) return "unavailable"
+    matched = true
   }
-  return matches === 1
+  if (!matched) return "unavailable"
+  return source.cluster ? "unverified" : "unique"
 }
 
 export function generatedSourceIds(

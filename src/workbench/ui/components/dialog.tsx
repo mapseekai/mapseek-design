@@ -36,7 +36,9 @@ function DialogOverlay({ className, ...props }: DialogPrimitive.Backdrop.Props) 
 
 const DialogBackdrop = DialogOverlay
 
-type DialogContentProps = Omit<DialogPrimitive.Popup.Props, "title"> & {
+type DialogLayout = { layout?: "default" | "gallery" }
+
+type DialogContentProps = DialogLayout & Omit<DialogPrimitive.Popup.Props, "title"> & {
   width?: number | string
   title?: React.ReactNode
   description?: React.ReactNode
@@ -47,6 +49,7 @@ type DialogContentProps = Omit<DialogPrimitive.Popup.Props, "title"> & {
 function DialogContent({
   className,
   width,
+  layout,
   title,
   description,
   hideClose,
@@ -62,6 +65,7 @@ function DialogContent({
         data-slot="dialog-content"
         className={cn(
           "max-h-dialog-viewport max-w-viewport-gutter fixed top-1/2 start-1/2 z-50 flex flex-col overflow-y-auto has-data-[slot=dialog-body]:overflow-hidden w-full -translate-x-1/2 rtl:translate-x-1/2 -translate-y-1/2 rounded-md border border-border bg-popover text-body-md/relaxed text-popover-foreground shadow-lg duration-100 outline-none sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+          layout === "gallery" && "max-sm:max-h-dialog-mobile sm:w-dialog-gallery",
           width && "sm:max-w-none w-(--dialog-w)",
           className,
         )}
@@ -93,22 +97,28 @@ function DialogContent({
   )
 }
 
-function DialogBody({ className, ...props }: React.ComponentProps<"div">) {
+function DialogBody({ className, padding, ...props }: React.ComponentProps<"div"> & { padding?: "none" | "default" | "gallery" }) {
   return (
     <div
       data-slot="dialog-body"
-      className={cn("min-h-0 overflow-y-auto p-4", className)}
+      className={cn(
+        "min-h-0 overflow-y-auto",
+        padding !== "none" && "p-4",
+        padding === "gallery" && "pt-0 sm:px-6 sm:pb-6",
+        className,
+      )}
       {...props}
     />
   )
 }
 
-function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
+function DialogHeader({ className, layout, ...props }: React.ComponentProps<"div"> & DialogLayout) {
   return (
     <div
       data-slot="dialog-header"
       className={cn(
         "flex shrink-0 flex-col gap-1 border-b border-border p-4 pe-14 text-start",
+        layout === "gallery" && "border-0 ps-6 pt-5",
         className,
       )}
       {...props}
@@ -141,11 +151,11 @@ function DialogFooter({
   )
 }
 
-function DialogTitle({ className, ...props }: DialogPrimitive.Title.Props) {
+function DialogTitle({ className, layout, ...props }: DialogPrimitive.Title.Props & DialogLayout) {
   return (
     <DialogPrimitive.Title
       data-slot="dialog-title"
-      className={cn("text-headline-md break-words", className)}
+      className={cn("break-words", layout === "gallery" ? "text-headline-dialog" : "text-headline-md", className)}
       {...props}
     />
   )

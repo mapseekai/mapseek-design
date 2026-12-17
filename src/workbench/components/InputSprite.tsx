@@ -1,7 +1,7 @@
 import { IconPhoto } from "@tabler/icons-react"
 import { InputString } from "../ui/blocks/form-inputs/index"
 import { Button } from "../ui/components/button"
-import { Select } from "../ui/components/select"
+import SpriteSourceSelect from "./SpriteSourceSelect"
 import { Input } from "../ui/components/input"
 import {
   Popover,
@@ -38,7 +38,7 @@ export default function InputSprite({
   const filtered = useMemo(() => query ? icons.filter(name => name.toLowerCase().includes(query)) : icons, [icons, query])
   return (
     <div className="flex min-w-0 items-center gap-2">
-      {value && previews[value] && <SpriteThumbnail preview={previews[value]} />}
+      {value && previews[value] && <SpriteThumbnail compact preview={previews[value]} />}
       <div className="min-w-0 flex-1">
         <InputString aria-label={label} value={value} onChange={onChange} />
       </div>
@@ -55,27 +55,7 @@ export default function InputSprite({
           <IconPhoto size={16} />
         </PopoverTrigger>
         <PopoverContent initialFocus={searchInput} align="end" className="max-w-screen-gutter w-80">
-          <div className="flex items-center justify-between gap-2">
-            <PopoverTitle>{t("Choose sprite icon")}</PopoverTitle>
-            <div className="flex min-w-0 items-center gap-2">
-              <span className="shrink-0 text-body-sm text-muted-foreground">{t("Icon source")}</span>
-              <Select
-                size="sm"
-                className="w-32 min-w-0"
-                aria-label={t("Icon source")}
-                disabled={!sources.length}
-                value={selected ? "source:" + selected.id : "all"}
-                onValueChange={key => setSourceId(key === "all" ? null : key.slice("source:".length))}
-              >
-                <Select.Item value="all">{t("All")}</Select.Item>
-                {sources.map(({ id }) => (
-                  <Select.Item key={id} value={"source:" + id}>
-                    {id === "default" ? t("Default") : id}
-                  </Select.Item>
-                ))}
-              </Select>
-            </div>
-          </div>
+          <PopoverTitle>{t("Choose sprite icon")}</PopoverTitle>
           <Input
             ref={searchInput}
             controlSize="sm"
@@ -84,6 +64,7 @@ export default function InputSprite({
             value={search}
             onChange={(event) => setSearch(event.target.value)}
           />
+          <SpriteSourceSelect sources={sources} selected={selected?.id ?? null} onSelect={setSourceId} />
           <div className="grid empty:hidden max-h-72 grid-cols-3 gap-2 overflow-y-auto">
             {filtered.map((name) => (
               <Button
@@ -93,7 +74,7 @@ export default function InputSprite({
                 aria-pressed={value === name}
                 title={name}
                 size="tile"
-                className="min-w-0"
+                className="min-h-16 min-w-0"
                 onClick={() => {
                   onChange(name)
                   setOpen(false)

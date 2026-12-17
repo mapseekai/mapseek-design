@@ -105,6 +105,7 @@ const ModalAdd: React.FC<ModalAddProps> = ({
           )}
           <div className="flex flex-col gap-4">
             <FieldId
+              live
               wideMode
               value={id}
               wdKey="add-layer.layer-id"

@@ -21,6 +21,7 @@ import {
 } from "../../../style-property-mode"
 import type { StyleFieldSpec } from "../../../style-spec-types"
 import { cn } from "../../lib/utils"
+import { ExpressionFields } from "./ExpressionFields"
 import { ExpressionStylingSection } from "./ExpressionStylingSection"
 import { LineGradientStylingSection } from "./LineGradientStylingSection"
 import { ModeSelectorCards } from "./ModeSelectorCards"
@@ -81,12 +82,16 @@ const PropertyStylingPopoverBody: React.FC<PropertyStylingPopoverBodyProps> = ({
   extraActions,
 }) => {
   const { t } = useTranslation()
-  const [forceRawJson, setForceRawJson] = useState(false)
+  const [view, setView] = useState<"json" | "visual" | null>(null)
+  const [invalidJson, setInvalidJson] = useState(false)
+  const [pendingMode, setPendingMode] = useState<StyleModeId | null>(null)
+  const [backup, setBackup] = useState<{ raw: unknown } | null>(null)
   const [validationError, setValidationError] = useState("")
 
   const [previous, setPrevious] = useState({ value, fieldName })
   if (previous.fieldName !== fieldName || !Object.is(previous.value, value)) {
     setPrevious({ value, fieldName })
+    setPendingMode(null)
     setValidationError("")
   }
 
@@ -103,19 +108,16 @@ const PropertyStylingPopoverBody: React.FC<PropertyStylingPopoverBodyProps> = ({
     [effectiveInput, fieldSpec, fieldName],
   )
   const listField = isStyleList(fieldSpec)
-  const isJsonTab = forceRawJson || parsedModel.mode === "expression" || (!hasVisualModes && supported.expression)
-  const effectiveModel: PropertyStyleModel = isJsonTab
-    ? {
-        mode: "expression",
-        raw:
-          effectiveInput !== undefined
-            ? effectiveInput
-            : listField ? getExpressionDefaultValue(fieldSpec, fieldName) : serializePropertyStyle(
-                createDefaultModelForMode("expression", value, fieldSpec, { fieldName }),
-                fieldSpec,
-              ),
-      }
-    : parsedModel
+  const custom = parsedModel.mode === "expression" ||
+    (parsedModel.mode === "fixed" && isExpression(effectiveInput) && !fixedEditor)
+  const isJsonTab = (!hasVisualModes && supported.expression) || (view ? view === "json" : custom)
+  const jsonValue = effectiveInput !== undefined ? effectiveInput
+    : listField ? getExpressionDefaultValue(fieldSpec, fieldName)
+    : serializePropertyStyle(createDefaultModelForMode("expression", value, fieldSpec, { fieldName }), fieldSpec)
+
+  const rememberExpression = () => {
+    if (custom && !backup) setBackup({ raw: effectiveInput })
+  }
 
   const commitModel = (nextModel: PropertyStyleModel) => {
     const serialized = serializePropertyStyle(nextModel, fieldSpec)
@@ -129,15 +131,9 @@ const PropertyStylingPopoverBody: React.FC<PropertyStylingPopoverBodyProps> = ({
   }
 
   const switchToMode = (targetMode: StyleModeId) => {
-    if (targetMode === "expression") {
-      if (!listField && !isExpression(value)) {
-        const exprModel = createDefaultModelForMode("expression", value, fieldSpec, { fieldName })
-        commitModel(exprModel)
-      }
-      setForceRawJson(true)
-      return
-    }
-    setForceRawJson(false)
+    rememberExpression()
+    setPendingMode(null)
+    setView("visual")
     if (targetMode === "fixed") {
       const currentZoom = useEditorUiStore.getState().mapView.zoom
       const collapsed = collapseToFixedValue(value, fieldSpec, currentZoom)
@@ -181,14 +177,12 @@ const PropertyStylingPopoverBody: React.FC<PropertyStylingPopoverBodyProps> = ({
                   type="button"
                   role="tab"
                   aria-selected={!isJsonTab}
-                  onClick={() => {
-                    setForceRawJson(false)
-                    if (parsedModel.mode === "expression") {
-                      switchToMode(supported.zoom ? "zoom" : supported.property ? "property" : "fixed")
-                    }
-                  }}
+                  disabled={invalidJson}
+                  title={invalidJson ? t("Fix JSON errors before switching to Visual.") : undefined}
+                  onClick={() => setView("visual")}
                   className={cn(
                     "inline-flex h-full cursor-pointer items-center rounded-sm border px-2 font-sans text-body-sm leading-none transition-colors",
+                    "disabled:cursor-not-allowed disabled:opacity-50",
                     !isJsonTab
                       ? "border-primary/35 bg-selection-bg font-medium text-primary"
                       : "border-transparent text-muted-foreground hover:text-foreground",
@@ -200,7 +194,7 @@ const PropertyStylingPopoverBody: React.FC<PropertyStylingPopoverBodyProps> = ({
                   type="button"
                   role="tab"
                   aria-selected={isJsonTab}
-                  onClick={() => switchToMode("expression")}
+                  onClick={() => { setPendingMode(null); setView("json") }}
                   className={cn(
                     "inline-flex h-full cursor-pointer items-center rounded-sm border px-2 font-sans text-body-sm leading-none transition-colors",
                     isJsonTab
@@ -238,16 +232,35 @@ const PropertyStylingPopoverBody: React.FC<PropertyStylingPopoverBodyProps> = ({
           </p>
         )}
 
+        {invalidJson && isJsonTab && (
+          <p className="text-body-sm text-destructive">{t("Fix JSON errors before switching to Visual.")}</p>
+        )}
+        {backup && !invalidJson && (
+          <div className="flex items-center justify-between gap-2 rounded-md bg-muted p-2 text-body-sm">
+            {t("Original kept until this panel closes")}
+            <Button type="button" size="xs" variant="outline" onClick={() => {
+              onChange(backup.raw)
+              setBackup(null)
+              setPendingMode(null)
+              setView("json")
+            }}>{t("Restore original")}</Button>
+          </div>
+        )}
         {isJsonTab ? (
           <ExpressionStylingSection
             fieldName={fieldName}
             fieldType={fieldType}
             fieldSpec={fieldSpec}
-            value={effectiveModel.mode === "expression" ? effectiveModel.raw : effectiveInput}
+            value={jsonValue}
+            onInvalidChange={setInvalidJson}
             onChange={(next) => {
+              setView("json")
               const errors = validateSpecValue(next, fieldSpec, fieldName, fieldType)
-              if (errors.length > 0) setValidationError(errors.join("; "))
-              else setValidationError("")
+              if (errors.length > 0) {
+                setValidationError(errors.join("; "))
+                return
+              }
+              setValidationError("")
               onChange(next)
             }}
           />
@@ -255,57 +268,72 @@ const PropertyStylingPopoverBody: React.FC<PropertyStylingPopoverBodyProps> = ({
           <>
             {hasVisualModes && (
               <ModeSelectorCards
-                activeMode={effectiveModel.mode}
+                activeMode={custom ? "expression" : parsedModel.mode}
                 supported={supported}
-                onSelect={switchToMode}
+                onSelect={custom ? setPendingMode : switchToMode}
               />
             )}
 
-            {effectiveModel.mode === "fixed" && fixedEditor}
+            {pendingMode && custom && (
+              <div className="rounded-md border border-warning/30 bg-warning/10 p-3 text-body-sm">
+                {t("Replacing this expression starts a new visual rule. You can restore the original until this panel closes.")}
+                <div className="mt-2 flex justify-end gap-2">
+                  <Button type="button" size="xs" variant="outline" onClick={() => setPendingMode(null)}>{t("Cancel")}</Button>
+                  <Button type="button" size="xs" onClick={() => switchToMode(pendingMode)}>{t("Replace expression")}</Button>
+                </div>
+              </div>
+            )}
+            {custom && (
+              <ExpressionFields value={effectiveInput} layerFields={layerFields} onChange={next => {
+                rememberExpression()
+                commitModel({ mode: "expression", raw: next })
+              }} />
+            )}
+            {parsedModel.mode === "fixed" && fixedEditor}
 
-            {effectiveModel.mode === "zoom" && (
+            {parsedModel.mode === "zoom" && (
               <div>
                 <ZoomStylingSection
                   fieldName={fieldName}
                   fieldSpec={fieldSpec}
                   palette={palette}
-                  model={effectiveModel}
+                  model={parsedModel}
                   onChange={commitModel}
                 />
               </div>
             )}
 
-            {effectiveModel.mode === "property" && (
+            {parsedModel.mode === "property" && (
               <div>
                 <PropertyStylingSection
                   fieldName={fieldName}
                   fieldSpec={fieldSpec}
                   palette={palette}
                   layerFields={layerFields}
-                  model={effectiveModel}
+                  model={parsedModel}
                   onChange={commitModel}
                 />
               </div>
             )}
 
-            {effectiveModel.mode === "zoom_property" && (
+            {parsedModel.mode === "zoom_property" && (
               <div>
                 <ZoomPropertyStylingSection
                   fieldName={fieldName}
                   fieldSpec={fieldSpec}
                   palette={palette}
                   layerFields={layerFields}
-                  model={effectiveModel}
+                  model={parsedModel}
                   onChange={commitModel}
                 />
               </div>
             )}
 
-            {effectiveModel.mode === "line_gradient" && (
+            {parsedModel.mode === "line_gradient" && (
               <div>
                 <LineGradientStylingSection
                   palette={palette}
-                  model={effectiveModel}
+                  model={parsedModel}
                   onChange={commitModel}
                 />
               </div>
@@ -427,6 +455,7 @@ export const PropertyStylingPopover: React.FC<PropertyStylingPopoverProps> = ({
       >
         {isOpen ? (
           <PropertyStylingPopoverBody
+            key={fieldType + "." + fieldName}
             fieldName={fieldName}
             fieldType={fieldType}
             fieldSpec={fieldSpec}

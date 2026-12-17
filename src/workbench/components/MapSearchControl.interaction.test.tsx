@@ -58,7 +58,7 @@ it("searches the next typed location after the same result is selected twice", a
   expect(screen.getByRole("button", { name: "Berlin, Germany" })).toBeTruthy()
 })
 
-it("aborts an in-flight request on selection and ignores its later result", async () => {
+it("removes stale choices and aborts an in-flight request on clear", async () => {
   vi.useFakeTimers()
   let finish: (response: ReturnType<typeof results>) => void = () => {}
   const late = new Promise<ReturnType<typeof results>>((resolve) => { finish = resolve })
@@ -74,9 +74,10 @@ it("aborts an in-flight request on selection and ignores its later result", asyn
   await debounce()
   const signal = fetchPlaces.mock.calls[1][1].signal as AbortSignal
   expect(signal.aborted).toBe(false)
-  fireEvent.click(screen.getByRole("button", { name: "Paris, France" }))
+  expect(screen.queryByRole("button", { name: "Paris, France" })).toBeNull()
+  fireEvent.click(screen.getByRole("button", { name: "Clear search" }))
   expect(signal.aborted).toBe(true)
-  expect(input.value).toBe("Paris, France")
+  expect(input.value).toBe("")
 
   await act(async () => finish(results("Berlin, Germany")))
   fireEvent.focus(input)

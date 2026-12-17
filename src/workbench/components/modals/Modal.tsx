@@ -16,6 +16,7 @@ export type ModalProps = PropsWithChildren & {
   hideClose?: boolean
   onOpenToggle(): void
   underlayClickExits?: boolean
+  layout?: "default" | "gallery"
   className?: string
 }
 
@@ -24,6 +25,7 @@ const Modal: React.FC<ModalProps> = ({
   title,
   description,
   hideClose = false,
+  layout = "default",
   onOpenToggle,
   underlayClickExits = true,
   className,
@@ -48,18 +50,19 @@ const Modal: React.FC<ModalProps> = ({
       <DialogContent
         hideClose={hideClose}
         width="42rem"
+        layout={layout}
         className={className}
         data-wd-key={dataWdKey}
       >
-        <DialogHeader>
-          <DialogTitle data-wd-key={dataWdKey ? `${dataWdKey}.title` : undefined}>
+        <DialogHeader layout={layout}>
+          <DialogTitle layout={layout} data-wd-key={dataWdKey ? `${dataWdKey}.title` : undefined}>
             {title}
           </DialogTitle>
           <DialogDescription className={description ? undefined : "sr-only"}>
             {description ?? title}
           </DialogDescription>
         </DialogHeader>
-        <DialogBody>
+        <DialogBody padding={layout}>
           <div
             className="flex flex-col"
             data-wd-key={dataWdKey ? `${dataWdKey}.content` : undefined}

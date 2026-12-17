@@ -3,20 +3,19 @@ import React from "react"
 import {
   IconArrowBackUp,
   IconArrowForwardUp,
-  IconTools,
-  IconAdjustments,
+  IconPointer, IconMessage, IconHistory, IconX,
   IconListDetails,
 } from "@tabler/icons-react"
 import { Button } from "../ui/components/button"
 import { ToggleGroup, ToggleGroupItem } from "../ui/components/toggle-group"
-import { FloatingAssistant } from "../ui/components/floating-assistant"
+import type { MapTool } from "./MapDesignTools"
 import { useConfirm, type ConfirmOptions } from "../ui/components/confirm-dialog"
 import cloneDeep from "lodash.clonedeep"
 import clamp from "lodash.clamp"
 import buffer from "buffer"
 import get from "lodash.get"
 import { arrayMoveMutable } from "array-move"
-import { folderKey, layerStack, moveInStack, readFolders, serializeStack, type Folder } from "../lib/layer-folders"
+import { dropLayer, fileIntoFolder, folderKey, readFolders, type Folder } from "../lib/layer-folders"
 import hash from "string-hash"
 import { PMTiles } from "pmtiles"
 import type {
@@ -46,9 +45,13 @@ import CodeEditor from "./CodeEditor"
 import SourcesPanel from "./SourcesPanel"
 import FontsPanel from "./FontsPanel"
 import IconsPanel from "./IconsPanel"
-import { lazyPanel } from "./lazy-panel"
+import { lazyModal, lazyPanel } from "./lazy-panel"
 
-const MapOpenLayers = React.lazy(() => import("./MapOpenLayers"))
+const MapOpenLayers = lazyPanel(
+  () => import("./MapOpenLayers"),
+  "Loading map…",
+  "Could not load OpenLayers.",
+)
 const MapDesignTools = lazyPanel(
   () => import("./MapDesignTools"),
   "Loading map design tools…",
@@ -59,11 +62,11 @@ const resourcePanels = {
   fonts: FontsPanel,
   icons: IconsPanel,
 }
-const ModalExport = React.lazy(() => import("./modals/ModalExport"))
-const ModalSources = React.lazy(() => import("./modals/ModalSources"))
-const ModalOpen = React.lazy(() => import("./modals/ModalOpen"))
-const ModalShortcuts = React.lazy(() => import("./modals/ModalShortcuts"))
-const ModalDebug = React.lazy(() => import("./modals/ModalDebug"))
+const ModalExport = lazyModal(() => import("./modals/ModalExport"))
+const ModalSources = lazyModal(() => import("./modals/ModalSources"))
+const ModalOpen = lazyModal(() => import("./modals/ModalOpen"))
+const ModalShortcuts = lazyModal(() => import("./modals/ModalShortcuts"))
+const ModalDebug = lazyModal(() => import("./modals/ModalDebug"))
 
 type ProjectionShortcut = "globe" | "mercator"
 
@@ -72,7 +75,8 @@ import {
   downloadSpriteMetadata,
   type SpritePreview,
 } from "../lib/metadata"
-import style, { parseImportedStyle } from "../lib/style"
+import style, { hasInvalidLayerIds, parseImportedStyle } from "../lib/style"
+import { prepareImport } from "../lib/store/stylestore"
 import { createStyleStore, type StyleStorage } from "../lib/store/style-store-factory"
 import {
   type AppSideView,
@@ -174,9 +178,14 @@ function getCachedStyleHash(mapStyle: StyleSpecification): number {
   return value
 }
 
+const mapTools = [
+  ["pick", "点选要素改样式", IconPointer],
+  ["notes", "地图批注", IconMessage],
+  ["history", "历史", IconHistory],
+] as const
+
 type AppState = {
-  editingMode: "manual" | "tools"
-  toolsOpen: boolean
+  mapTool: MapTool | null
   historyPreview?: StyleSpecificationWithId
   layerPreview?: StyleSpecificationWithId
   loaded: boolean
@@ -202,11 +211,11 @@ export class App extends React.Component<AppProps, AppState> {
   private tileJsonRequests = new globalThis.Map<string, TileJsonRequest>()
   draftSaveTimer: ReturnType<typeof setTimeout> | null = null
   pendingDraft: StyleSpecificationWithId | null = null
+  private pendingValidation?: "valid" | "invalid"
   urlStateTimer: ReturnType<typeof setTimeout> | null = null
   fontsRequest = 0
   private spriteAtlases = new globalThis.Map<string, SpriteAtlas>()
   isUnmounted = false
-  toolsEverOpened = false
   uiUnsubscribe?: () => void
   mapInstance: Map | OpenLayersCamera | null = null
   saving = false
@@ -254,8 +263,7 @@ export class App extends React.Component<AppProps, AppState> {
     this.revisionStore = new RevisionStore<StyleSpecificationWithId>()
 
     this.state = {
-      editingMode: "manual",
-      toolsOpen: false,
+      mapTool: null,
       loaded: false,
       mapStyle: style.emptyStyle,
       saveStatus: "idle",
@@ -319,9 +327,13 @@ export class App extends React.Component<AppProps, AppState> {
     this.saveWarning = undefined
   }
 
+  private get pickingPreview() {
+    return this.state.mapTool === "pick" && !!this.state.layerPreview
+  }
+
   handleSaveStyle = async () => {
     const ui = useEditorUiStore.getState()
-    if (!this.styleStore || this.saving || this.state.historyPreview) return
+    if (!this.styleStore || this.saving || this.state.historyPreview || this.pickingPreview) return
     const snapshot = Object.assign(cloneDeep(this.state.mapStyle), this.getCurrentCamera())
     const errors = validateStyleMin(snapshot)
       .map((error) => error.message)
@@ -345,7 +357,7 @@ export class App extends React.Component<AppProps, AppState> {
     const revision = this.draftRevision
     const write = ++this.writeSequence
     try {
-      await this.styleStore.save(snapshot)
+      await this.styleStore.save(snapshot, "valid")
       if (this.isUnmounted) return
       this.savedStyle = snapshot
       if (write !== this.writeSequence) return
@@ -370,8 +382,18 @@ export class App extends React.Component<AppProps, AppState> {
     }
   }
 
+  setMapTool = (mapTool: MapTool | null) => {
+    if (mapTool) this.setMapState("map")
+    this.setState({ mapTool, historyPreview: undefined, layerPreview: undefined })
+  }
+
+  toggleInspect = () => {
+    if (this.state.mapTool) this.setMapTool(null)
+    this.setMapState(useEditorUiStore.getState().mapState === "inspect" ? "map" : "inspect")
+  }
+
   setSideView = (view: AppSideView) => {
-    this.setState({ editingMode: "manual", toolsOpen: false, historyPreview: undefined })
+    if (this.state.mapTool) this.setMapTool(null)
     useEditorUiStore.getState().setActiveSideView(view)
     if (view !== "layers" && this.state.layerPreview) this.setState({ layerPreview: undefined })
     this.setStateInUrl()
@@ -414,9 +436,7 @@ export class App extends React.Component<AppProps, AppState> {
       {
         key: "i",
         handler: () => {
-          if (this.state.editingMode !== "manual") return
-          const mapState = useEditorUiStore.getState().mapState
-          this.setMapState(mapState === "map" ? "inspect" : "map")
+          if (this._getRenderer() === "mlgljs") this.toggleInspect()
         },
       },
       {
@@ -439,7 +459,8 @@ export class App extends React.Component<AppProps, AppState> {
 
   handleShortcutKeyUp = (e: KeyboardEvent) => {
     if (e.key === "Escape") {
-      // Popovers and dialogs restore focus to their trigger on Escape.
+      // A popup may already have closed and restored focus since keydown.
+      if (this.state.mapTool) return
       if (e.defaultPrevented || !(e.target instanceof HTMLElement) ||
           e.target.closest('[role="dialog"], [aria-haspopup], [data-slot="popover-content"]')) return
       e.target.blur()
@@ -475,6 +496,15 @@ export class App extends React.Component<AppProps, AppState> {
   }
 
   handleKeyPress = (e: KeyboardEvent) => {
+    // Listen in the window bubble phase so Base UI can consume Escape first.
+    if (e.key === "Escape" && this.state.mapTool) {
+      if (e.repeat || e.isComposing || e.defaultPrevented) return
+      const overlay = '[role="dialog"], [role="listbox"], [role="menu"], [data-slot="select-content"], [data-slot="popover-content"]'
+      if (e.composedPath().some(node => node instanceof Element && node.matches(overlay))) return
+      if (document.querySelector('[aria-haspopup][aria-expanded="true"], [role="dialog"][data-open]')) return
+      this.setMapTool(null)
+      return
+    }
     if ((e.target as HTMLElement)?.closest?.("input, textarea, [contenteditable=true]")) return
     if (navigator.platform.toUpperCase().indexOf("MAC") >= 0) {
       if (e.metaKey && e.shiftKey && e.keyCode === 90) {
@@ -539,12 +569,6 @@ export class App extends React.Component<AppProps, AppState> {
     })
   }
 
-  componentDidUpdate() {
-    if (this.state.toolsOpen) {
-      this.toolsEverOpened = true
-    }
-  }
-
   componentWillUnmount() {
     this.isUnmounted = true
     this.mapInstance = null
@@ -578,7 +602,7 @@ export class App extends React.Component<AppProps, AppState> {
     this.pendingDraft = null
     const write = ++this.writeSequence
     try {
-      await this.styleStore?.save(snapshot)
+      await this.styleStore?.save(snapshot, this.pendingValidation)
       if (this.isUnmounted || write !== this.writeSequence || this.state.mapStyle.id !== snapshot.id) return
       if (this.state.saveStatus === "saving" || this.state.saveStatus === "error") {
         this.clearSaveWarning()
@@ -602,7 +626,8 @@ export class App extends React.Component<AppProps, AppState> {
     }, 150)
   }
 
-  saveStyle(snapshotStyle: StyleSpecificationWithId) {
+  saveStyle(snapshotStyle: StyleSpecificationWithId, validation?: "valid" | "invalid") {
+    this.pendingValidation = validation
     this.pendingDraft = snapshotStyle
     if (this.draftSaveTimer !== null) {
       globalThis.clearTimeout(this.draftSaveTimer)
@@ -733,9 +758,14 @@ export class App extends React.Component<AppProps, AppState> {
     this.onStyleChanged(changedStyle)
   }
 
+  // InputJson only emits a full document after validateStyleMin succeeds.
+  private onValidatedJsonChange = (value: StyleSpecificationWithId) => {
+    this.onStyleChanged(value, { validatedStyle: value })
+  }
+
   onStyleChanged = (
     newStyle: StyleSpecificationWithId,
-    opts: OnStyleChangedOpts & { restoreHistory?: boolean } = {},
+    opts: OnStyleChangedOpts & { restoreHistory?: boolean; validatedStyle?: StyleSpecificationWithId } = {},
   ): void => {
     if (this.state.historyPreview && !opts.restoreHistory && !opts.initialLoad) return
     if (
@@ -750,6 +780,10 @@ export class App extends React.Component<AppProps, AppState> {
       useEditorUiStore
         .getState()
         .setInfos([i18n.t("A style must contain a sources object and a layers array.")])
+      return
+    }
+    if (hasInvalidLayerIds(newStyle.layers)) {
+      useEditorUiStore.getState().setInfos([i18n.t("Names must be non-empty and unique.")])
       return
     }
     this.draftRevision++
@@ -816,43 +850,9 @@ export class App extends React.Component<AppProps, AppState> {
       this.getInitialStateFromUrl(newStyle)
     }
 
-    const errors: ValidationError[] = validateStyleMin(newStyle) || []
-    // The validate function doesn't give us errors for duplicate error with
-    // empty string for layer.id, manually deal with that here.
-    const layerErrors: (Error | ValidationError)[] = []
-    if (newStyle && newStyle.layers) {
-      const foundLayers = new globalThis.Map()
-      newStyle.layers.forEach((layer, index) => {
-        if (layer.id === "" && foundLayers.has(layer.id)) {
-          const error = new Error(
-            `layers[${index}]: duplicate layer id [empty_string], previously used`,
-          )
-          layerErrors.push(error)
-        }
-        foundLayers.set(layer.id, true)
-      })
-    }
-
-    const mappedErrors: MappedError[] = layerErrors.concat(errors).map((error) => {
-      // Special case: Duplicate layer id
-      const dupMatch = error.message.match(
-        /layers\[(\d+)\]: (duplicate layer id "?(.*)"?, previously used)/,
-      )
-      if (dupMatch) {
-        const [, index, message] = dupMatch
-        return {
-          message: error.message,
-          parsed: {
-            type: "layer",
-            data: {
-              index: parseInt(index, 10),
-              key: "id",
-              message,
-            },
-          },
-        }
-      }
-
+    // Normalization (including URL resolution) can change the submitted document.
+    const errors: ValidationError[] = newStyle === opts.validatedStyle ? [] : validateStyleMin(newStyle)
+    const mappedErrors: MappedError[] = errors.map((error) => {
       // Special case: Invalid source
       const invalidSourceMatch = error.message.match(/layers\[(\d+)\]: (source "(?:.*)" not found)/)
       if (invalidSourceMatch) {
@@ -912,7 +912,7 @@ export class App extends React.Component<AppProps, AppState> {
       this.revisionStore.addRevision(newStyle)
     }
     if (opts.save) {
-      this.saveStyle(newStyle)
+      this.saveStyle(newStyle, errors.length ? "invalid" : "valid")
     }
 
     const prevErrors = useEditorUiStore.getState().errors
@@ -960,7 +960,7 @@ export class App extends React.Component<AppProps, AppState> {
     if (
       this.isUnmounted ||
       !this.state.loaded ||
-      this.state.editingMode !== "tools" ||
+      !this.state.mapTool ||
       (this.state.historyPreview && !restoring) ||
       ui.remoteSaving ||
       ui.loadFailed ||
@@ -1042,6 +1042,12 @@ export class App extends React.Component<AppProps, AppState> {
     else if (match !== index) ui.setSelectedLayer(match, current.id)
   }
 
+  onLayerFile = (index: number, name?: string) => {
+    const { layers, metadata } = this.state.mapStyle
+    const next = fileIntoFolder(layers, readFolders(metadata, layers), index, name)
+    this.onLayersChange(next.layers, next.folders)
+  }
+
   onMoveLayer = (move: { oldIndex: number; newIndex: number }) => {
     let { oldIndex, newIndex } = move
     let layers = this.state.mapStyle.layers
@@ -1049,12 +1055,10 @@ export class App extends React.Component<AppProps, AppState> {
     newIndex = clamp(newIndex, 0, layers.length - 1)
     if (oldIndex === newIndex) return
 
-    const folders = readFolders(this.state.mapStyle.metadata)
+    const folders = readFolders(this.state.mapStyle.metadata, this.state.mapStyle.layers)
     if (folders.length) {
-      const stack = layerStack(layers, folders)
-      moveInStack(stack, layers[oldIndex], layers[newIndex], newIndex > oldIndex)
-      const next = serializeStack(stack)
-      this.onLayersChange(next.layers, next.folders)
+      const next = dropLayer(layers, folders, oldIndex, newIndex, newIndex > oldIndex)
+      if (next) this.onLayersChange(next.layers, next.folders)
       return
     }
     layers = layers.slice(0)
@@ -1069,15 +1073,15 @@ export class App extends React.Component<AppProps, AppState> {
     }
     if (folders) {
       const metadata = { ...(changedStyle.metadata as Record<string, unknown>) }
-      if (folders.length) metadata[folderKey] = folders
-      else delete metadata[folderKey]
+      // An explicit empty list keeps dissolved imported groups from reappearing.
+      metadata[folderKey] = folders
       changedStyle.metadata = metadata
     }
     this.onStyleChanged(changedStyle)
   }
 
   private updateFolderMember(id: string, replacements: string[]) {
-    const folders = readFolders(this.state.mapStyle.metadata)
+    const folders = readFolders(this.state.mapStyle.metadata, this.state.mapStyle.layers)
     if (!folders.some(folder => folder.ids.includes(id))) return
     const replace = (old: string) => old === id ? replacements : [old]
     return folders.map(folder => ({
@@ -1129,9 +1133,20 @@ export class App extends React.Component<AppProps, AppState> {
   }
 
   onLayerPreview = (index: number, layer?: LayerSpecification) => {
+    if (this.state.mapTool || useEditorUiStore.getState().selectedLayerIndex !== index) return
+    this.previewLayer(index, layer)
+  }
+
+  onPickPreview = (revision: number, layer?: LayerSpecification) => {
+    if (this.state.mapTool !== "pick" || revision !== this.draftRevision) return
+    const index = layer ? this.state.mapStyle.layers.findIndex(item => item.id === layer.id) : -1
+    this.previewLayer(index, layer)
+  }
+
+  private previewLayer(index: number, layer?: LayerSpecification) {
     const { mapStyle } = this.state
-    if (useEditorUiStore.getState().selectedLayerIndex !== index) return
     if (!layer) {
+      if (!this.state.layerPreview) return
       this.setState({ layerPreview: undefined })
       return
     }
@@ -1178,11 +1193,12 @@ export class App extends React.Component<AppProps, AppState> {
   openStyle = (styleObj: StyleSpecificationWithId, fileHandle?: FileSystemFileHandle) => {
     const ui = useEditorUiStore.getState()
     try {
-      styleObj = parseImportedStyle(styleObj)
+      styleObj = prepareImport(parseImportedStyle(styleObj), this.state.mapStyle.id)
     } catch (error) {
       ui.setInfos([i18n.t("Failed to open style. {{message}}", { message: String(error) })])
       return
     }
+    if (this.pendingDraft) void this.flushPendingDraft()
     ui.setFileHandle(fileHandle ?? null)
     ui.clearSelectedLayer()
     this.onStyleChanged(this.setDefaultValues(styleObj))
@@ -1413,14 +1429,12 @@ export class App extends React.Component<AppProps, AppState> {
     // Check if OL code has been loaded?
     if (renderer === "ol") {
       mapElement = (
-        <React.Suspense fallback={null}>
-          <MapOpenLayers
-            {...mapProps}
-            onChange={this.onMapChange}
-            debugToolbox={uiState.openlayersDebugOptions.debugToolbox}
-            onLayerSelect={(layerId) => this.onLayerSelect(+layerId)}
-          />
-        </React.Suspense>
+        <MapOpenLayers
+          {...mapProps}
+          onChange={this.onMapChange}
+          debugToolbox={uiState.openlayersDebugOptions.debugToolbox}
+          onLayerSelect={(layerId) => this.onLayerSelect(+layerId)}
+        />
       )
     } else {
       mapElement = (
@@ -1430,7 +1444,7 @@ export class App extends React.Component<AppProps, AppState> {
           onChange={this.onMapChange}
           options={uiState.maplibreGlDebugOptions}
           inspectModeEnabled={uiState.mapState === "inspect"}
-          designMode={this.state.editingMode === "tools"}
+          designMode={!!this.state.mapTool}
           onLayerSelect={this.onLayerSelect}
           projectionType={
             typeof displayedMapStyle.projection?.type === "string"
@@ -1452,10 +1466,17 @@ export class App extends React.Component<AppProps, AppState> {
     return (
       <div
         style={filterCssVar}
-        className={`flex min-w-0 flex-1 bg-background${filterCssVar ? " map-filter-active" : ""}`}
+        className={`relative flex min-h-0 min-w-0 flex-1 bg-background${filterCssVar ? " map-filter-active" : ""}`}
         data-wd-key="maplibre:container"
       >
         {mapElement}
+        {this.state.historyPreview && (
+          <div className="absolute top-3 left-1/2 z-10 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap border border-border bg-popover px-2 py-1 text-body-sm shadow-map-float">
+            <IconHistory className="size-4 text-primary" />
+            只读预览 · 草稿 {this.revisionStore.revisions.indexOf(this.state.historyPreview) + 1}
+            <Button size="xs" variant="secondary" onClick={() => this.setState({ historyPreview: undefined })}>返回当前</Button>
+          </div>
+        )}
       </div>
     )
   }
@@ -1580,6 +1601,8 @@ export class App extends React.Component<AppProps, AppState> {
     // (the previous behaviour) made `background` keep its highlighted look
     // after the user closed the LayerEditor with the X button, which was
     // misleading — the editor is gone but the list says something is open.
+    const currentTool = mapTools.find(([key]) => key === this.state.mapTool)
+    const editorFolders = selectedLayerIndex === null ? [] : readFolders(mapStyle.metadata, mapStyle.layers)
     const resolvedSelectedLayerIndex = selectedLayerIndex ?? -1
     const maplibreDebugFlags = {
       showTileBoundaries: maplibreGlDebugOptions.showTileBoundaries,
@@ -1601,6 +1624,7 @@ export class App extends React.Component<AppProps, AppState> {
         case "layers":
           return (
             <LayerList
+              onLayerFile={this.onLayerFile}
               metadata={mapStyle.metadata}
               onMoveLayer={this.onMoveLayer}
               onLayerDestroy={this.onLayerDestroy}
@@ -1631,15 +1655,14 @@ export class App extends React.Component<AppProps, AppState> {
 
     const modals = [
       isOpen.export ? (
-        <React.Suspense key="modal-export" fallback={null}>
-          <ModalExport
-            isOpen={isOpen.export}
-            onOpenToggle={() => this.toggleModal("export")}
-            mapStyle={mapStyle}
-            getMap={this.getMapLibreMap}
-            pngSupported={this._getRenderer() !== "ol"}
-          />
-        </React.Suspense>
+        <ModalExport
+          key="modal-export"
+          isOpen={isOpen.export}
+          onOpenToggle={() => this.toggleModal("export")}
+          mapStyle={mapStyle}
+          getMap={this.getMapLibreMap}
+          pngSupported={this._getRenderer() !== "ol"}
+        />
       ) : null,
       <EditorFeedback
         key="editor-feedback"
@@ -1647,47 +1670,43 @@ export class App extends React.Component<AppProps, AppState> {
         saveFailed={this.state.saveStatus === "error"}
       />,
       isOpen.sources ? (
-        <React.Suspense key="modal-sources" fallback={null}>
-          <ModalSources
-            isOpen={isOpen.sources}
-            onOpenToggle={() => this.toggleModal("sources")}
-            mapStyle={mapStyle}
-            onStyleChanged={this.onStyleChanged}
-          />
-        </React.Suspense>
+        <ModalSources
+          key="modal-sources"
+          isOpen={isOpen.sources}
+          onOpenToggle={() => this.toggleModal("sources")}
+          mapStyle={mapStyle}
+          onStyleChanged={this.onStyleChanged}
+        />
       ) : null,
       isOpen.open ? (
-        <React.Suspense key="modal-open" fallback={null}>
-          <ModalOpen
-            sampleStyle={this.props.initialStyle}
-            isOpen={isOpen.open}
-            onOpenToggle={() => this.toggleModal("open")}
-            onStyleOpen={this.openStyle}
-            fileHandle={fileHandle}
-          />
-        </React.Suspense>
+        <ModalOpen
+          key="modal-open"
+          sampleStyle={this.props.initialStyle}
+          isOpen={isOpen.open}
+          onOpenToggle={() => this.toggleModal("open")}
+          onStyleOpen={this.openStyle}
+          fileHandle={fileHandle}
+        />
       ) : null,
       isOpen.shortcuts ? (
-        <React.Suspense key="modal-shortcuts" fallback={null}>
-          <ModalShortcuts
-            isOpen={isOpen.shortcuts}
-            onOpenToggle={() => this.toggleModal("shortcuts")}
-          />
-        </React.Suspense>
+        <ModalShortcuts
+          key="modal-shortcuts"
+          isOpen={isOpen.shortcuts}
+          onOpenToggle={() => this.toggleModal("shortcuts")}
+        />
       ) : null,
       isOpen.debug ? (
-        <React.Suspense key="modal-debug" fallback={null}>
-          <ModalDebug
-            renderer={this._getRenderer()}
-            mapView={mapView}
-            isOpen={isOpen.debug}
-            onOpenToggle={() => this.toggleModal("debug")}
-            maplibreGlDebugOptions={maplibreDebugFlags}
-            openlayersDebugOptions={openlayersDebugOptions}
-            onChangeMaplibreGlDebug={this.onChangeMaplibreGlDebug}
-            onChangeOpenlayersDebug={this.onChangeOpenlayersDebug}
-          />
-        </React.Suspense>
+        <ModalDebug
+          key="modal-debug"
+          renderer={this._getRenderer()}
+          mapView={mapView}
+          isOpen={isOpen.debug}
+          onOpenToggle={() => this.toggleModal("debug")}
+          maplibreGlDebugOptions={maplibreDebugFlags}
+          openlayersDebugOptions={openlayersDebugOptions}
+          onChangeMaplibreGlDebug={this.onChangeMaplibreGlDebug}
+          onChangeOpenlayersDebug={this.onChangeOpenlayersDebug}
+        />
       ) : null,
     ]
 
@@ -1697,12 +1716,18 @@ export class App extends React.Component<AppProps, AppState> {
           <AppToolbar
             mapStyle={mapStyle}
             onStyleNameChange={this.handleStyleNameChange}
+            previewing={!!this.state.historyPreview || this.pickingPreview}
+            onTogglePanels={this.state.mapTool ? () => {
+              this.setMapTool(null)
+              uiState.setPanelsVisible(false)
+            } : undefined}
             onSave={this.handleSaveStyle}
             onExport={this.handleExport}
             saveDisabled={
               !this.state.loaded ||
               useEditorUiStore.getState().remoteSaving ||
               !!this.state.historyPreview ||
+              this.pickingPreview ||
               errors.length > 0 ||
               Object.keys(useEditorUiStore.getState().draftErrors).length > 0 ||
               useEditorUiStore.getState().loadFailed
@@ -1719,53 +1744,33 @@ export class App extends React.Component<AppProps, AppState> {
           >
             <div className="flex shrink-0 items-center gap-0 sm:mx-1 sm:gap-1 lg:mx-3">
               <ToggleGroup
-                aria-label="配图方式"
+                aria-label="地图工具"
                 spacing={1}
                 surface="muted"
                 size="sm"
-                value={[this.state.editingMode]}
-                onValueChange={([next]) => {
-                  if (next === "manual") {
-                    this.setState({
-                      editingMode: "manual",
-                      toolsOpen: false,
-                      historyPreview: undefined,
-                    })
-                  } else if (next === "tools") {
-                    uiState.setPanelsVisible(true)
-                    this.setState({ editingMode: "tools", toolsOpen: true })
-                    this.setMapState("map")
-                  }
-                }}
+                value={this.state.mapTool ? [this.state.mapTool] : []}
+                onValueChange={([next]) => this.setMapTool(mapTools.find(([key]) => key === next)?.[0] ?? null)}
               >
-                <ToggleGroupItem value="manual" aria-label="手动配置" title="手动配置">
-                  <IconAdjustments size={14} stroke={1.75} />
-                  <span className="hidden sm:inline">手动配置</span>
-                </ToggleGroupItem>
-                <ToggleGroupItem
-                  value="tools"
-                  aria-label={i18n.t("Map design tools")}
-                  title={i18n.t("Map design tools")}
-                  onClick={() => {
-                    if (this.state.editingMode === "tools") {
-                      uiState.setPanelsVisible(true)
-                      if (!this.state.toolsOpen) this.setState({ toolsOpen: true })
-                    }
-                  }}
-                  disabled={Object.keys(uiState.draftErrors).length > 0}
-                >
-                  <IconTools size={14} stroke={1.75} />
-                  <span className="hidden sm:inline">{i18n.t("Map design tools")}</span>
-                </ToggleGroupItem>
+                {mapTools.map(([key, label, Icon]) => {
+                  const unsupported = key !== "history" && this._getRenderer() !== "mlgljs"
+                  return (
+                    <ToggleGroupItem key={key} value={key} aria-label={label}
+                      title={unsupported ? "此工具需要 MapLibre 渲染器" : label}
+                      disabled={unsupported || (key !== this.state.mapTool && !!Object.keys(uiState.draftErrors).length)}>
+                      <Icon size={14} stroke={1.75} />
+                      <span className="hidden sm:inline">{label}</span>
+                    </ToggleGroupItem>
+                  )
+                })}
               </ToggleGroup>
-              {this.state.editingMode === "manual" && this._getRenderer() === "mlgljs" && (
+              {this._getRenderer() === "mlgljs" && (
                 <Button
                   variant="subtle"
                   size="sm-compact"
                   aria-label={i18n.t("Inspect properties")}
                   aria-pressed={mapState === "inspect"}
                   title={`${i18n.t("Inspect properties")} (I)`}
-                  onClick={() => this.setMapState(mapState === "inspect" ? "map" : "inspect")}
+                  onClick={this.toggleInspect}
                 >
                   <IconListDetails data-icon="inline-start" stroke={1.75} />
                   <span className="hidden lg:inline">{i18n.t("Inspect properties")}</span>
@@ -1803,27 +1808,18 @@ export class App extends React.Component<AppProps, AppState> {
             </div>
           </AppToolbar>
         }
-        assistant={
-          <FloatingAssistant
-            className={
-              this.state.toolsOpen
-                ? "sm:max-h-toolbar-popover sm:right-16 sm:bottom-14 xl:right-96"
-                : "hidden"
-            }
-            title={i18n.t("Map design tools")}
-            open={this.state.toolsOpen}
-            onOpenChange={(open) => {
-              if (open) uiState.setPanelsVisible(true)
-              this.setState({
-                toolsOpen: open,
-                editingMode: open ? "tools" : "manual",
-                historyPreview: open ? this.state.historyPreview : undefined,
-              })
-            }}
-          >
-            {(this.state.toolsOpen || this.toolsEverOpened) && (
-              <MapDesignTools
-                active={this.state.toolsOpen}
+        toolPanel={currentTool ? (
+          <section aria-label={currentTool[1] + "面板"} className="flex h-full min-h-0 flex-col bg-card">
+            <header className="flex h-11 shrink-0 items-center justify-between border-b border-border px-3">
+              <h2 className="m-0! flex items-center gap-2 text-body-md-strong">
+                {React.createElement(currentTool[2], { size: 16, stroke: 1.75, className: "text-primary" })}
+                {currentTool[1]}
+              </h2>
+              <Button size="icon-xs" variant="ghost" aria-label="关闭地图工具" title="关闭地图工具 (Esc)"
+                onClick={() => this.setMapTool(null)}><IconX /></Button>
+            </header>
+            <MapDesignTools
+                tab={currentTool[0]}
                 busy={uiState.remoteSaving}
                 ready={
                   this.state.loaded &&
@@ -1832,29 +1828,30 @@ export class App extends React.Component<AppProps, AppState> {
                   !errors.length &&
                   !Object.keys(uiState.draftErrors).length
                 }
+                ensureNoteOwner={(document) => this.styleStore?.ensureNoteOwner?.(document)}
                 getSnapshot={this.getDesignSnapshot}
                 map={this.getMapLibreMap()}
                 history={this.revisionStore.revisions}
                 historyIndex={this.revisionStore.currentIdx}
-                previewing={!!this.state.historyPreview}
+                previewIndex={this.state.historyPreview ? this.revisionStore.revisions.indexOf(this.state.historyPreview) : null}
                 onPreview={(index) =>
                   this.setState({
                     historyPreview: index === null ? undefined : this.revisionStore.revisions[index],
                   })
                 }
                 replace={this.replaceCartography}
+                onPickPreview={this.onPickPreview}
                 apply={this.applyCartography}
                 onError={(error) => uiState.setInfos([error])}
-              />
-            )}
-          </FloatingAssistant>
-        }
+            />
+          </section>
+        ) : undefined}
         iconRail={<AppIconRail onViewChange={(view) => this.setSideView(view)} />}
         layerList={sidePanelContent || <div></div>}
         listWidth={activeSideView !== "layers" && activeSideView !== "codeEditor" ? "wide" : "default"}
         codeEditor={
           activeSideView === "codeEditor" ? (
-            <CodeEditor value={mapStyle} onChange={this.onStyleChanged} />
+            <CodeEditor value={mapStyle} onChange={this.onValidatedJsonChange} />
           ) : undefined
         }
         layerEditor={
@@ -1864,6 +1861,9 @@ export class App extends React.Component<AppProps, AppState> {
             <LayerEditor
               layer={mapStyle.layers[selectedLayerIndex]}
               layerIndex={selectedLayerIndex}
+              folders={editorFolders.map(f => f.name)}
+              folder={editorFolders.find(f => f.ids.includes(mapStyle.layers[selectedLayerIndex].id))?.name}
+              onFile={this.onLayerFile}
               onLayerPreview={this.onLayerPreview}
               onLayerChanged={this.onLayerChanged}
               sources={sources}

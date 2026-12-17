@@ -1,5 +1,5 @@
 import React from "react"
-import { IconDatabase } from "@tabler/icons-react"
+import MapPopupHeading from "./MapPopupHeading"
 import type { GeoJSONFeatureWithSourceLayer } from "@maplibre/maplibre-gl-inspect"
 
 export type InspectFeature = GeoJSONFeatureWithSourceLayer & {
@@ -24,24 +24,25 @@ function renderKeyValueTableRow(key: string, value: string | undefined) {
 }
 
 function renderFeature({ feature, count }: FeatureGroup, idx: number) {
+  const title = [feature.layer.source, feature.layer["source-layer"]].filter(Boolean).join(" / ")
   return (
-    <React.Fragment key={idx}>
-      <tr>
-        <td colSpan={2} className="border-b border-border bg-muted/50 py-2 ps-3 pe-9">
-          <div className="flex items-center gap-1.5 font-semibold">
-            <IconDatabase size={15} stroke={1.75} className="shrink-0 text-primary" aria-hidden="true" />
-            <span>{[feature.layer.source, feature.layer["source-layer"]].filter(Boolean).join(" / ")}</span>
-            {count > 1 && <span className="shrink-0 bg-selection-bg px-1.5 text-primary">× {count}</span>}
-          </div>
-        </td>
-      </tr>
-      {renderKeyValueTableRow("$type", feature.geometry.type)}
-      {renderKeyValueTableRow("$id", displayValue(feature.id))}
-      {Object.keys(feature.properties).map((propertyName) => {
-        const property = feature.properties[propertyName]
-        return renderKeyValueTableRow(propertyName, displayValue(property))
-      })}
-    </React.Fragment>
+    <section key={idx}>
+      <MapPopupHeading title={title} count={count} />
+      {/* Only headings contribute to intrinsic width. Long values wrap in the table. */}
+      <div className="contain-inline-size">
+        <table aria-label={title} className="w-full table-fixed border-collapse wrap-anywhere">
+          <colgroup><col className="w-2/5" /><col /></colgroup>
+          <tbody>
+            {renderKeyValueTableRow("$type", feature.geometry.type)}
+            {renderKeyValueTableRow("$id", displayValue(feature.id))}
+            {Object.keys(feature.properties).map((propertyName) => {
+              const property = feature.properties[propertyName]
+              return renderKeyValueTableRow(propertyName, displayValue(property))
+            })}
+          </tbody>
+        </table>
+      </div>
+    </section>
   )
 }
 
@@ -84,11 +85,8 @@ class FeaturePropertyPopup extends React.Component<FeaturePropertyPopupProps> {
   render() {
     const features = groupFeatures(this.props.features)
     return (
-      <div className="max-h-40vh w-56 max-w-full overflow-auto font-sans text-body-md leading-5 text-popover-foreground" dir="ltr" data-wd-key="feature-property-popup">
-        <table className="w-full table-fixed border-collapse wrap-anywhere">
-          <colgroup><col className="w-2/5" /><col /></colgroup>
-          <tbody>{features.map(renderFeature)}</tbody>
-        </table>
+      <div className="max-h-40vh w-full overflow-auto font-sans text-body-md leading-5 text-popover-foreground" dir="ltr" data-wd-key="feature-property-popup">
+        {features.map(renderFeature)}
       </div>
     )
   }

@@ -56,7 +56,7 @@ export default class SingleFilterEditor extends React.Component<SingleFilterEdit
       <StyleFilterEditorSingle
         className={
           this.props.compact
-            ? "grid-cols-filter-compact [&>div:first-child]:col-span-2"
+            ? "grid-cols-filter-compact! [&>div:nth-child(3)]:col-span-2"
             : undefined
         }
         property={

@@ -119,7 +119,8 @@ it("aborts a URL request on Cancel and ignores its late response", async () => {
   vi.stubGlobal("fetch", fetchStyle)
   const { onStyleOpen, onOpenToggle } = openModal()
 
-  submitUrl()
+  submitUrl("https://example.test/style.json?key=private")
+  expect(screen.getByRole("status").textContent).toBe("https://example.test/style.json")
   const { signal } = fetchStyle.mock.calls[0][1]
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }))
   expect(signal?.aborted).toBe(true)
@@ -147,4 +148,27 @@ it("cancels the first browser file read when a second file is selected", async (
   expect(onStyleOpen.mock.calls[0][0]).toMatchObject({ name: "Second" })
   expect(onStyleOpen.mock.calls[0][1]).toBeUndefined()
   expect(onOpenToggle).toHaveBeenCalledTimes(1)
+})
+
+it("pages through styles and returns to the built-in sample", async () => {
+  const onStyleOpen = vi.fn()
+  render(<ModalOpen isOpen fileHandle={null} sampleStyle={sampleStyle} onStyleOpen={onStyleOpen} onOpenToggle={vi.fn()} />)
+  fireEvent.click(screen.getByRole("button", { name: "Next page" }))
+  expect(screen.queryByRole("button", { name: "Open sample" })).toBeNull()
+  fireEvent.click(screen.getByRole("button", { name: "Previous page" }))
+  fireEvent.click(screen.getByRole("button", { name: "Open sample" }))
+  await waitFor(() => expect(onStyleOpen).toHaveBeenCalledTimes(1))
+  expect(onStyleOpen.mock.calls[0][0]).toMatchObject({ name: sampleStyle.name })
+})
+
+it("recovers from invalid JSON when another style is dropped", async () => {
+  const { onStyleOpen } = openModal()
+  const target = screen.getByRole("button", { name: /Choose file/ })
+  const drop = (body: string) =>
+    fireEvent.drop(target, { dataTransfer: { files: [new File([body], "style.json")] } })
+  drop("{")
+  expect(await screen.findByRole("alert")).toBeTruthy()
+  drop(JSON.stringify(sampleStyle))
+  await waitFor(() => expect(onStyleOpen).toHaveBeenCalledTimes(1))
+  expect(screen.queryByRole("alert")).toBeNull()
 })

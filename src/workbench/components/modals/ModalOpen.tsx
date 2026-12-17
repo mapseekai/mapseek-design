@@ -1,12 +1,8 @@
 import React, { useState, useCallback, useLayoutEffect, useRef, type FormEvent } from "react"
-import { IconUpload, IconCirclePlus } from "@tabler/icons-react"
-import { Trans, useTranslation } from "react-i18next"
-import {
-  StyleEditorModalAlert,
-  StyleEditorModalSection,
-  StyleEditorModalTile,
-} from "../../ui/blocks/style-editor-modal/index"
-
+import { IconFileUpload, IconLink, IconArrowRight } from "@tabler/icons-react"
+import { useTranslation } from "react-i18next"
+import { StyleEditorModalAlert } from "../../ui/blocks/style-editor-modal/index"
+import StyleGallery from "./StyleGallery"
 import ModalLoading from "./ModalLoading"
 import Modal from "./Modal"
 import { Button } from "../../ui/components/button"
@@ -14,26 +10,6 @@ import InputUrl from "../InputUrl"
 
 import { parseImportedStyle } from "../../lib/style"
 import type { StyleSpecificationWithId } from "../../lib/definitions"
-import publicStyles from "../../config/styles.json"
-
-type PublicStyleProps = {
-  url: string
-  thumbnailUrl: string
-  title: string
-  onSelect(url: string): void
-}
-
-const PublicStyle: React.FC<PublicStyleProps> = ({ url, thumbnailUrl, title, onSelect }) => {
-  return (
-    <StyleEditorModalTile
-      title={title}
-      imageUrl={thumbnailUrl}
-      onClick={() => onSelect(url)}
-      action={<IconCirclePlus stroke={1.75} className="size-5" />}
-    />
-  )
-}
-
 import type { StyleSpecification } from "maplibre-gl"
 
 export type ModalOpenProps = {
@@ -75,6 +51,8 @@ const ModalOpen: React.FC<ModalOpenProps> = ({
   const activeImportRef = useRef<AbortController | null>(null)
   const [activeRequestUrl, setActiveRequestUrl] = useState<string | null>(null)
 
+  const [dragging, setDragging] = useState(false)
+  const fileInput = useRef<HTMLInputElement>(null)
   const clearError = () => setError(null)
 
   const cancelImport = useCallback(() => {
@@ -90,6 +68,7 @@ const ModalOpen: React.FC<ModalOpenProps> = ({
       setStyleUrl("")
       setActiveRequestUrl(null)
       setError(null)
+      setDragging(false)
     }
   }
   useLayoutEffect(() => cancelImport, [isOpen, cancelImport])
@@ -138,7 +117,7 @@ const ModalOpen: React.FC<ModalOpenProps> = ({
 
   const onSubmitUrl = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    void onStyleSelect(styleUrl)
+    if (styleUrl.trim()) void onStyleSelect(styleUrl.trim())
   }
 
   const onOpenFile = () =>
@@ -172,16 +151,6 @@ const ModalOpen: React.FC<ModalOpenProps> = ({
     onOpenToggle()
   }
 
-  const styleOptions = publicStyles.map((s) => (
-    <PublicStyle
-      key={s.id}
-      url={s.url}
-      title={s.title}
-      thumbnailUrl={s.thumbnail}
-      onSelect={onStyleSelect}
-    />
-  ))
-
   return (
     <>
       <Modal
@@ -189,116 +158,93 @@ const ModalOpen: React.FC<ModalOpenProps> = ({
         isOpen={isOpen}
         onOpenToggle={handleOpenToggle}
         title={t("Open Style")}
+        layout="gallery"
       >
         {error && (
           <StyleEditorModalAlert onDismiss={clearError} dismissLabel={t("Dismiss")}>
             <span role="alert">{t("Failed to open style. {{message}}", { message: error })}</span>
           </StyleEditorModalAlert>
         )}
-        {sampleStyle && (
-          <StyleEditorModalSection title={t("Built-in sample")}>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={() => openStyle(() => ({ body: structuredClone(sampleStyle) }))}
-            >
-              {t("Open sample")}
-            </Button>
-          </StyleEditorModalSection>
-        )}
-        <StyleEditorModalSection
-          title={t("Open local Style")}
-          description={t("Open a local JSON style from your computer.")}
+        <button
+          type="button"
+          data-wd-key="modal:open.file.button"
+          className={`flex w-full cursor-pointer flex-wrap items-center gap-3 rounded-md border border-dashed p-4 text-start transition-colors hover:bg-primary/10 sm:p-5 ${dragging ? "border-primary bg-primary/15" : "border-primary/45 bg-primary/5"}`}
+          onClick={() => typeof window.showOpenFilePicker === "function" ? onOpenFile() : fileInput.current?.click()}
+          onDragOver={(event) => {
+            event.preventDefault()
+            event.stopPropagation()
+            setDragging(true)
+          }}
+          onDragLeave={(event) => {
+            if (!(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) setDragging(false)
+          }}
+          onDrop={(event) => {
+            event.preventDefault()
+            event.stopPropagation()
+            setDragging(false)
+            onFileChanged(event.dataTransfer.files)
+          }}
         >
-          <div>
-            {typeof window.showOpenFilePicker === "function" ? (
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                data-wd-key="modal:open.file.button"
-                className="flex h-10 w-full items-center justify-center sm:w-auto"
-                onClick={onOpenFile}
-              >
-                <IconUpload data-icon="inline-start" stroke={1.75} /> {t("Open Style")}
-              </Button>
-            ) : (
-              <label>
-                <div
-                  className="inline-flex h-8 cursor-pointer items-center border border-border bg-background px-2.5 text-body-sm-medium transition-colors hover:bg-accent/50"
-                  aria-label={t("Open Style")}
-                >
-                  <IconUpload stroke={1.75} className="mr-2" /> {t("Open Style")}
-                </div>
-                <input
-                  data-wd-key="modal:open.file.input"
-                  type="file"
-                  className="hidden"
-                  onChange={(e) => {
-                    onFileChanged(e.target.files)
-                    e.target.value = ""
-                  }}
-                />
-              </label>
-            )}
-          </div>
-        </StyleEditorModalSection>
-
-        <StyleEditorModalSection title={t("Load from URL")}>
-          <form onSubmit={onSubmitUrl} className="flex flex-col gap-4">
-            <p className="text-body-md text-muted-foreground">
-              <Trans t={t}>
-                Load from a URL. Note that the URL must have{" "}
-                <a
-                  href="https://enable-cors.org"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-primary hover:underline"
-                >
-                  CORS enabled
-                </a>
-                .
-              </Trans>
-            </p>
-            <InputUrl
-              aria-label={t("Style URL")}
-              data-wd-key="modal:open.url.input"
-              type="text"
-              className="w-full"
-              default={t("Enter URL...")}
-              value={styleUrl}
-              onInput={(v) => setStyleUrl(v ?? "")}
-              onChange={(v) => setStyleUrl(v ?? "")}
-            />
-            <div>
-              <Button
-                data-wd-key="modal:open.url.button"
-                type="submit"
-                size="sm"
-                variant="outline"
-                className="w-full sm:w-auto"
-                disabled={styleUrl.length < 1}
-              >
-                {t("Load from URL")}
-              </Button>
+          <IconFileUpload stroke={1.6} className="size-10 rounded-md hidden bg-primary/10 p-2 text-primary sm:block" />
+          <span className="flex min-w-32 flex-1 flex-col gap-1">
+            <strong className="text-sm/relaxed font-semibold">{t("Local file")}</strong>
+            <span className="text-xs text-muted-foreground">{t("Drop a JSON style file here")}</span>
+          </span>
+          <span className="rounded-md bg-primary px-4 py-2 text-body-md-medium/relaxed text-primary-foreground">{t("Choose file")}</span>
+        </button>
+        <input
+          ref={fileInput}
+          data-wd-key="modal:open.file.input"
+          type="file"
+          accept=".json,application/json"
+          hidden
+          onChange={(e) => {
+            onFileChanged(e.target.files)
+            e.target.value = ""
+          }}
+        />
+        <form onSubmit={onSubmitUrl} className="mt-4 mb-5">
+          <div className="flex items-start gap-2">
+            <div className="relative min-w-0 flex-1 [&_input]:h-9 [&_input]:ps-9">
+              <IconLink aria-hidden size={17} className="pointer-events-none absolute start-3 top-2.5 z-10 text-muted-foreground" />
+              <InputUrl
+                aria-label={t("Style URL")}
+                data-wd-key="modal:open.url.input"
+                type="text"
+                default={t("Paste a style URL")}
+                value={styleUrl}
+                onInput={(v) => setStyleUrl(v ?? "")}
+                onChange={(v) => setStyleUrl(v ?? "")}
+              />
             </div>
-          </form>
-        </StyleEditorModalSection>
-
-        <StyleEditorModalSection
-          title={t("Gallery Styles")}
-          description={t("Open one of the publicly available styles to start from.")}
-        >
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">{styleOptions}</div>
-        </StyleEditorModalSection>
+            <Button
+              data-wd-key="modal:open.url.button"
+              type="submit"
+              variant="outline"
+              size="lg-wide"
+              disabled={!styleUrl.trim()}
+            >
+              {t("Load")} <IconArrowRight size={16} />
+            </Button>
+          </div>
+          <p className="mt-1.5 text-xs text-muted-foreground">
+            {t("The server must allow cross-origin requests")}{" "}
+            <a href="https://enable-cors.org" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">CORS</a>
+          </p>
+        </form>
+        {isOpen && (
+          <StyleGallery
+            onSample={sampleStyle ? () => openStyle(() => ({ body: structuredClone(sampleStyle) })) : undefined}
+            onSelect={onStyleSelect}
+          />
+        )}
       </Modal>
 
       <ModalLoading
         isOpen={isOpen && activeRequestUrl !== null}
         title={t("Loading style")}
         onCancel={onCancelActiveRequest}
-        message={t("Loading: {{requestUrl}}", { requestUrl: activeRequestUrl })}
+        message={activeRequestUrl?.split(/[?#]/, 1)[0]}
       />
     </>
   )

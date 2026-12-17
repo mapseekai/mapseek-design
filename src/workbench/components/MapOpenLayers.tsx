@@ -219,13 +219,13 @@ class MapOpenLayersInternal extends React.Component<
           ref={(x) => {
             this.popupContainer = x
           }}
-          className="relative border border-border bg-popover p-2 pr-6 text-popover-foreground shadow-md"
+          className="relative w-max w-map-popup-bounds border border-border bg-popover text-popover-foreground shadow-map-float"
         >
           <Button
             type="button"
-            variant="ghost"
+            variant="subtle-primary"
             size="icon-xs"
-            className="absolute top-1 right-1"
+            className="absolute top-1.5 right-1.5"
             onClick={this.closeOverlay}
             aria-label={t("Close popup")}
           >

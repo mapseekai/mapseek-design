@@ -1,33 +1,29 @@
 import React, { type JSX } from "react"
 import { Button } from "../ui/components/button"
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "../ui/components/input-group"
-import { IconFolderPlus, IconPlus, IconSearch, IconX } from "@tabler/icons-react"
-import {
-  DndContext,
-  PointerSensor,
-  useSensor,
-  useSensors,
-  closestCenter,
-  type DragEndEvent,
-} from "@dnd-kit/core"
-import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable"
+import { IconFolder, IconGripVertical, IconFolderPlus, IconStackPlus, IconFold, IconArrowsVertical, IconSearch, IconX } from "@tabler/icons-react"
+import { DragDropProvider, DragOverlay, PointerSensor, useDragOperation } from "@dnd-kit/react"
+import { AutoScroller, PointerActivationConstraints } from "@dnd-kit/dom"
+import { useLayerDrag, type Drop } from "./use-layer-drag"
 
 import { LayerFolder, FolderName } from "./LayerFolder"
-import { layerStack, moveInto, readFolders, serializeStack, toggleFolder, type Entry, type Folder } from "../lib/layer-folders"
+import { dropLayer, fileIntoFolder, layerStack, readFolders, serializeStack, toggleFolder, type Entry, type Folder } from "../lib/layer-folders"
 import { isLayerHidden } from "../lib/layer-visibility"
-import LayerListGroup from "./LayerListGroup"
 import LayerListItem from "./LayerListItem"
 import IconLayer from "./IconLayer"
 
-const ModalAdd = React.lazy(() => import("./modals/ModalAdd"))
+import { lazyModal } from "./lazy-panel"
+
+const ModalAdd = lazyModal(() => import("./modals/ModalAdd"))
 
 import type { LayerSpecification, SourceSpecification } from "maplibre-gl"
-import { layerPrefix } from "../lib/layer"
 import { friendlyGroupName, friendlyLayerName, layerTypeLabelKey } from "../lib/layer-names"
 import { type WithTranslation, withTranslation } from "react-i18next"
 import { type MappedError, type OnMoveLayerCallback } from "../lib/definitions"
 
 type LayerListContainerProps = {
+  onLayerFile(index: number, name?: string): void
+  onMoveLayer: OnMoveLayerCallback
   layers: LayerSpecification[]
   selectedLayerIndex: number
   metadata?: unknown
@@ -44,6 +40,8 @@ type LayerListContainerInternalProps = LayerListContainerProps & WithTranslation
 // List of collapsible layer editors
 const LayerListContainerInternal: React.FC<LayerListContainerInternalProps> = ({
   layers,
+  onLayerFile,
+  onMoveLayer,
   metadata,
   selectedLayerIndex,
   onLayersChange,
@@ -56,7 +54,6 @@ const LayerListContainerInternal: React.FC<LayerListContainerInternalProps> = ({
   t,
 }) => {
   const [collapsedGroups, setCollapsedGroups] = React.useState<Record<string, boolean>>({})
-  const [areAllGroupsExpanded, setAreAllGroupsExpanded] = React.useState(false)
   const [filter, setFilter] = React.useState("")
   const [typeFilter, setTypeFilter] = React.useState<string | null>(null)
   const [modalOpen, setModalOpen] = React.useState({ add: false })
@@ -69,29 +66,33 @@ const LayerListContainerInternal: React.FC<LayerListContainerInternalProps> = ({
   }
 
   const [editing, setEditing] = React.useState<string | null>(null)
-  const folders = React.useMemo(() => readFolders(metadata), [metadata])
-  const names = React.useMemo(() => folders.map(f => f.name), [folders])
+  const folders = React.useMemo(() => readFolders(metadata, layers), [metadata, layers])
+  // Paint edits replace layers and inferred folders, but not the menu choices.
+  const [names, setNames] = React.useState(() => folders.map(f => f.name))
+  if (names.length !== folders.length || folders.some((folder, i) => folder.name !== names[i])) {
+    setNames(folders.map(f => f.name))
+  }
   const stack = React.useMemo(() => layerStack(layers, folders), [layers, folders])
-  const saveStack = (next: Entry[]) => {
-    const result = serializeStack(next)
+  const selectedFolder = folders.find(f => f.ids.includes(layers[selectedLayerIndex]?.id))?.name
+  const [previousFolder, setPreviousFolder] = React.useState(selectedFolder)
+  if (selectedFolder !== previousFolder) {
+    setPreviousFolder(selectedFolder)
+    if (selectedFolder && collapsedGroups[selectedFolder] === true) {
+      setCollapsedGroups({ ...collapsedGroups, [selectedFolder]: false })
+    }
+  }
+  const saveStack = (next: Entry[], moved?: Entry) => {
+    const result = serializeStack(next, layers, moved)
     onLayersChange(result.layers, result.folders)
   }
 
-  // The style paints bottom to top. Display the top layer first, retaining style indices.
+  // Layer selection always uses actual paint indices, including interleaved groups.
   const rows = React.useMemo(() => {
-    let styleIndex = layers.length
-    const result: { name?: string; position: number; indices: number[] }[] = []
-    for (let position = stack.length - 1; position >= 0; position--) {
-      const entry = stack[position]
-      const indices = entry.layers.map(() => --styleIndex)
-      const last = result.at(-1)
-      // Retain prefix-based grouping for styles without explicit folders.
-      if (!folders.length && last && layerPrefix(layers[last.indices[0]].id) === layerPrefix(layers[indices[0]].id)) {
-        last.indices.push(...indices)
-      } else result.push({ name: entry.name, position, indices })
-    }
-    return result
-  }, [layers, folders, stack])
+    const index = new Map(layers.map((layer, i) => [layer, i]))
+    return stack.map(({ name, layers: members }, position) => ({
+      name, position, indices: members.map(layer => index.get(layer)).filter(i => i !== undefined).reverse(),
+    })).reverse()
+  }, [layers, stack])
   const closeName = (name?: string) => {
     if (name && name !== editing) {
       const next = stack.slice()
@@ -102,15 +103,14 @@ const LayerListContainerInternal: React.FC<LayerListContainerInternalProps> = ({
         next[i] = { ...next[i], name }
       }
       saveStack(next)
-      setCollapsedGroups(prev => ({ ...prev, [name]: false }))
+      setCollapsedGroups(prev => ({ ...prev, [name]: editing ? prev[editing] === true : false }))
     }
     setEditing(null)
   }
+  const groupNames = rows.flatMap(row => row.name ?? [])
+  const areAllGroupsExpanded = groupNames.every(name => collapsedGroups[name] !== true)
   const toggleLayers = () => {
-    const collapsed: Record<string, boolean> = {}
-    for (const row of rows) collapsed[row.name ?? row.position] = areAllGroupsExpanded
-    setCollapsedGroups(collapsed)
-    setAreAllGroupsExpanded(!areAllGroupsExpanded)
+    setCollapsedGroups(Object.fromEntries(groupNames.map(name => [name, areAllGroupsExpanded])))
   }
 
   React.useEffect(() => {
@@ -138,7 +138,6 @@ const LayerListContainerInternal: React.FC<LayerListContainerInternalProps> = ({
   }, [selectedLayerIndex])
 
   const listItems: JSX.Element[] = []
-  const visibleIds: string[] = []
   const needle = filter.trim().toLowerCase()
 
   const errorLayerIndices = React.useMemo(() => {
@@ -152,30 +151,29 @@ const LayerListContainerInternal: React.FC<LayerListContainerInternalProps> = ({
   }, [errors])
 
   const fileLayer = React.useCallback((index: number, name?: string) => {
-    const next = layerStack(layers, folders)
-    moveInto(next, layers[index], name ? next.find(e => e.name === name) : undefined)
-    const result = serializeStack(next)
-    onLayersChange(result.layers, result.folders)
+    onLayerFile(index, name)
     if (name) setCollapsedGroups(prev => ({ ...prev, [name]: false }))
-  }, [layers, folders, onLayersChange])
+  }, [onLayerFile])
 
-  const renderItem = (currentIdx: number, folder?: string) => {
+  const renderItem = (currentIdx: number, position: number, folder?: string, grouped = false) => {
     const layer = layers[currentIdx]
-    visibleIds.push(layer.id)
     const hasError = errorLayerIndices.has(currentIdx)
     return (
       <LayerListItem
         hasError={hasError}
-        key={`layer-${layer.id}-${currentIdx}`}
+        key={`layer-${layer.id}`}
         id={`layers-list-${currentIdx}`}
+        onMoveLayer={onMoveLayer}
+        isFirstLayer={currentIdx === 0}
+        isLastLayer={currentIdx === layers.length - 1}
         folders={names}
         folder={folder}
-        indent={!!folder && !filtering}
+        indent={grouped && !filtering}
         onFile={fileLayer}
         layerId={layer.id}
         paint={layer.paint}
-        layerName={friendlyLayerName(layer)}
         layerIndex={currentIdx}
+        position={position}
         layerType={layer.type}
         visibility={layer.layout?.visibility}
         isSelected={currentIdx === selectedLayerIndex}
@@ -196,8 +194,8 @@ const LayerListContainerInternal: React.FC<LayerListContainerInternalProps> = ({
   if (editing === "") listItems.push(<FolderName key="create" names={names} onClose={closeName} />)
   for (const { name, position, indices } of rows) {
     const entry = stack[position]
-    const key = name ?? String(position)
-    const collapsed = Object.hasOwn(collapsedGroups, key) ? collapsedGroups[key] : !name
+    const key = name ?? ""
+    const collapsed = !!key && collapsedGroups[key] === true
     const toggle = () => setCollapsedGroups(prev => ({ ...prev, [key]: !collapsed }))
     if (!filtering && name) {
       const hidden = !!indices.length && entry.layers.every(l => isLayerHidden(l.layout?.visibility))
@@ -205,17 +203,31 @@ const LayerListContainerInternal: React.FC<LayerListContainerInternalProps> = ({
         ? <FolderName key={`edit-${name}`} name={name} names={names} onClose={closeName} />
         : <LayerFolder key={`folder-${name}`} name={name} count={indices.length} position={position}
             total={stack.length} collapsed={collapsed} hidden={hidden} onCollapse={toggle}
+            icon={entry.icon}
+            onIcon={icon => {
+              const next = stack.slice()
+              next[position] = { ...entry, icon }
+              saveStack(next)
+            }}
             onRename={() => setEditing(name)}
             onMove={direction => {
               const next = stack.slice()
               next.splice(position, 1)
               next.splice(position + direction, 0, entry)
-              saveStack(next)
+              saveStack(next, entry)
             }}
             onVisibility={() => {
               const next = stack.slice()
               next[position] = toggleFolder(entry)
               saveStack(next)
+            }}
+            onDelete={() => {
+              // Remove in a single revision, preserving paint order across interleaved folders.
+              const removed = new Set(entry.layers)
+              const remaining = layers.filter(layer => !removed.has(layer))
+              const next = stack.filter(item => item !== entry)
+              onLayersChange(remaining, serializeStack(next).folders)
+              setCollapsedGroups(prev => ({ ...prev, [name]: false }))
             }}
             onUngroup={() => {
               const next = stack.slice()
@@ -224,11 +236,6 @@ const LayerListContainerInternal: React.FC<LayerListContainerInternalProps> = ({
               saveStack(next)
             }}
           />)
-    } else if (!filtering && indices.length > 1) {
-      const prefix = layerPrefix(layers[indices[0]].id)
-      listItems.push(<LayerListGroup key={`prefix-${position}`} data-wd-key={`${prefix}-${position}`}
-        aria-controls={indices.map(i => `layers-list-${i}`).join(" ")}
-        title={friendlyGroupName(prefix)} count={indices.length} isActive={!collapsed} onActiveToggle={toggle} />)
     }
     for (const i of indices) {
       const layer = layers[i]
@@ -238,8 +245,8 @@ const LayerListContainerInternal: React.FC<LayerListContainerInternalProps> = ({
         const sourceLayer = "source-layer" in layer ? layer["source-layer"] ?? "" : ""
         if (![name, layer.id, friendlyLayerName(layer), layer.type, t(layerTypeLabelKey(layer.type)),
           source, sourceLayer, friendlyGroupName(sourceLayer)].some(term => term?.toLowerCase().includes(needle))) continue
-      } else if (collapsed && (name || (indices.length > 1 && i !== selectedLayerIndex))) continue
-      listItems.push(renderItem(i, name))
+      } else if (collapsed) continue
+      listItems.push(renderItem(i, position, name, !!key))
     }
   }
 
@@ -250,56 +257,57 @@ const LayerListContainerInternal: React.FC<LayerListContainerInternalProps> = ({
       aria-label={t("Layers list")}
     >
       {modalOpen.add && (
-        <React.Suspense fallback={null}>
-          <ModalAdd
-            layers={layers}
-            sources={sources}
-            isOpen={modalOpen.add}
-            onOpenToggle={() => toggleModal("add")}
-            onLayersChange={onLayersChange}
-          />
-        </React.Suspense>
+        <ModalAdd
+          layers={layers}
+          sources={sources}
+          isOpen={modalOpen.add}
+          onOpenToggle={() => toggleModal("add")}
+          onLayersChange={onLayersChange}
+        />
       )}
       <header
         className="flex h-10 shrink-0 items-center justify-between bg-card px-3"
         data-wd-key="layer-list.header"
       >
-        <span className="text-body-md-strong leading-none text-card-foreground">{t("Layers")}</span>
-        <span className="ml-2 text-body-sm tabular-nums text-muted-foreground">
+        <span className="shrink-0 whitespace-nowrap text-body-md-strong leading-none text-card-foreground">{t("Layers")}</span>
+        <span className="ms-1.5 min-w-0 truncate text-body-sm tabular-nums text-muted-foreground">
           {filtering ? `${listItems.length} / ` : ""}{layers.length}
         </span>
         <div className="grow" />
         <div className="flex items-center gap-1">
-          {!filtering && !folders.length && rows.some(row => row.indices.length > 1) && (
+          {!filtering && groupNames.length > 0 && (
             <Button
               type="button"
               variant="subtle"
-              size="xs"
+              size="icon-sm"
+              title={areAllGroupsExpanded ? t("Collapse") : t("Expand")}
+              aria-label={areAllGroupsExpanded ? t("Collapse") : t("Expand")}
               id="skip-target-layer-list"
               data-wd-key="skip-target-layer-list"
               onClick={toggleLayers}
             >
-              {areAllGroupsExpanded ? t("Collapse") : t("Expand")}
+              {areAllGroupsExpanded ? <IconFold className="size-4" /> : <IconArrowsVertical className="size-4" />}
             </Button>
           )}
-          <Button type="button" variant="ghost-primary" size="icon-xs" title="新建分组" aria-label="新建分组"
+          <Button type="button" variant="ghost-primary" size="icon-sm" title="新建分组" aria-label="新建分组"
             onClick={() => {
               setTypeFilter(null)
               setFilter("")
               setEditing("")
               if (scrollContainerRef.current) scrollContainerRef.current.scrollTop = 0
             }}>
-            <IconFolderPlus />
+            <IconFolderPlus className="size-4" />
           </Button>
           <Button
             type="button"
-            variant="ghost-primary"
-            size="xs"
+            variant="highlight"
+            size="icon-sm"
+            aria-label={t("Add Layer")}
+            title={t("Add Layer")}
             onClick={() => toggleModal("add")}
             data-wd-key="layer-list:add-layer"
           >
-            <IconPlus stroke={2} />
-            {t("Add Layer")}
+            <IconStackPlus className="size-4.5" stroke={1.9} aria-hidden />
           </Button>
         </div>
       </header>
@@ -353,10 +361,9 @@ const LayerListContainerInternal: React.FC<LayerListContainerInternalProps> = ({
           </fieldset>
         )}
       </div>
+      <UnfileTarget />
       <nav aria-label={t("Layers list")} ref={scrollContainerRef} className="min-h-0 flex-1 overflow-y-auto">
-        <SortableContext items={visibleIds} strategy={verticalListSortingStrategy}>
-          <ul className="m-0 flex flex-col gap-px p-0 pt-2 pb-6">{listItems}</ul>
-        </SortableContext>
+        <ul className="m-0 flex flex-col gap-px p-0 pt-2 pb-6">{listItems}</ul>
         {filtering && listItems.length === 0 && (
           <div className="flex flex-col items-center gap-2 p-4 text-center">
             <p>{t("No layers match the current filter")}</p>
@@ -379,42 +386,62 @@ const LayerListContainerInternal: React.FC<LayerListContainerInternalProps> = ({
 
 const LayerListContainer = withTranslation()(React.memo(LayerListContainerInternal))
 
-type LayerListProps = LayerListContainerProps & {
-  onMoveLayer: OnMoveLayerCallback
+type LayerListProps = LayerListContainerProps
+
+function UnfileTarget() {
+  const { source } = useDragOperation()
+  if (!source?.data.folder) return null
+  return (
+    <div data-wd-key="layer-list:unfile" data-unfile=""
+      className="mx-1.5 mt-2 grid h-8 shrink-0 place-items-center border border-dashed border-primary bg-selection-bg text-body-sm font-medium text-primary data-[drop=inside]:bg-primary data-[drop=inside]:text-primary-foreground">
+      拖到此处移出分组
+    </div>
+  )
 }
 
+const sensors = [PointerSensor.configure({
+  activationConstraints: [new PointerActivationConstraints.Distance({ value: 5 })],
+})]
+const scroll = AutoScroller.configure({ threshold: { x: 0, y: 0.1 }, acceleration: 12 })
+
 const LayerList: React.FC<LayerListProps> = React.memo((props) => {
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }))
-
-  const { layers, metadata, onLayersChange, onMoveLayer } = props
-  const handleDragEnd = React.useCallback(
-    (event: DragEndEvent) => {
-      const { active, over } = event
-      if (!over) return
-
-      const oldIndex = layers.findIndex((layer) => layer.id === active.id)
-      if (oldIndex !== -1 && typeof over.id === "number") {
-        const stack = layerStack(layers, readFolders(metadata))
-        const target = stack[-over.id - 1]
-        if (!target?.name) return
-        moveInto(stack, layers[oldIndex], target)
-        const next = serializeStack(stack)
-        onLayersChange(next.layers, next.folders)
-        return
-      }
-      const newIndex = layers.findIndex((layer) => layer.id === over.id)
-
-      if (oldIndex !== -1 && newIndex !== -1 && oldIndex !== newIndex) {
-        onMoveLayer({ oldIndex, newIndex })
-      }
-    },
-    [layers, metadata, onMoveLayer, onLayersChange],
-  )
-
+  const { layers, metadata, onLayersChange } = props
+  const commit = ({ source, target, above }: Drop) => {
+    const folders = readFolders(metadata, layers)
+    // Negative IDs represent folders, zero is the unfile target, strings are layer IDs.
+    if (typeof source === "number") {
+      const stack = layerStack(layers, folders)
+      const from = -source - 1
+      const to = typeof target === "number" ? -target - 1
+        : stack.findIndex(entry => entry.layers.some(layer => layer.id === target))
+      if (!stack[to] || to === from || !stack[from]?.name) return
+      const [folder] = stack.splice(from, 1)
+      stack.splice(to, 0, folder)
+      const next = serializeStack(stack, layers, folder)
+      onLayersChange(next.layers, next.folders)
+      return
+    }
+    const oldIndex = layers.findIndex(layer => layer.id === source)
+    if (oldIndex < 0) return
+    const next = typeof target === "number"
+      ? fileIntoFolder(layers, folders, oldIndex, target === 0 ? undefined : layerStack(layers, folders)[-target - 1]?.name)
+      : dropLayer(layers, folders, oldIndex, layers.findIndex(layer => layer.id === target), above)
+    if (next) onLayersChange(next.layers, next.folders)
+  }
+  const events = useLayerDrag(commit)
   return (
-    <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+    <DragDropProvider sensors={sensors} plugins={defaults => [...defaults.filter(plugin => plugin !== AutoScroller), scroll]} {...events}>
       <LayerListContainer {...props} />
-    </DndContext>
+      <DragOverlay dropAnimation={null} className="pointer-events-none">
+        {source => (
+          <div className="flex h-8 w-max max-w-60 -translate-y-full items-center gap-2 border border-primary/50 bg-popover px-2 text-body-sm text-primary shadow-map-float">
+            {typeof source.id === "number" ? <IconFolder className="size-4 shrink-0" /> : <IconGripVertical className="size-4 shrink-0" />}
+            <span className="truncate">{String(source.data.name ?? source.id)}</span>
+            {typeof source.id === "number" && <span className="text-muted-foreground">{String(source.data.count)}</span>}
+          </div>
+        )}
+      </DragOverlay>
+    </DragDropProvider>
   )
 })
 

@@ -21,6 +21,8 @@ const buttonVariants = cva(
         navigation: "border-0 text-muted-foreground hover:bg-accent/50 hover:text-foreground",
         ghost:
           "hover:bg-accent/50 hover:text-foreground aria-expanded:bg-accent/50 aria-expanded:text-foreground",
+        highlight: "bg-selection-bg text-primary hover:bg-accent/50 hover:text-foreground",
+        "subtle-primary": "text-muted-foreground hover:bg-selection-bg hover:text-primary",
         "ghost-primary":
           "text-primary hover:bg-accent/50 hover:text-foreground aria-expanded:bg-accent/50 aria-expanded:text-foreground",
         destructive:
@@ -41,6 +43,7 @@ const buttonVariants = cva(
         "sm-compact":
           "h-7 gap-1 rounded-md px-2 has-data-[icon=inline-end]:pe-1.5 has-data-[icon=inline-start]:ps-1.5 [&_svg:not([class*='size-'])]:size-3.5",
         lg: "h-9 gap-1.5 px-2.5 has-data-[icon=inline-end]:pe-2 has-data-[icon=inline-start]:ps-2",
+        "lg-wide": "h-9 gap-1.5 px-4 has-data-[icon=inline-end]:pe-2 has-data-[icon=inline-start]:ps-2",
         rail: "h-12 w-full flex-col gap-1 px-1 py-2",
         inline: "h-auto gap-1.5 p-0",
         tile: "h-auto flex-col gap-2 p-2",

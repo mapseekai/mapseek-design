@@ -29,7 +29,10 @@ export const useMapInspect = ({
 
     const node = document.createElement("div")
     const root = createRoot(node)
-    const popup = new Popup({ closeOnClick: false })
+    const popup = new Popup({
+      closeOnClick: false,
+      maxWidth: "min(24rem, calc(100% - 32px))",
+    })
     let inspect: MaplibreInspect | undefined
     let disposed = false
 

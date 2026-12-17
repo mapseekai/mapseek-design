@@ -266,3 +266,15 @@ test("edits zoom limits through one range and two numeric inputs", () => {
   fireEvent.change(view.getByLabelText("Max Zoom"), { target: { value: "18.5" } })
   expect(onLayerChanged).toHaveBeenLastCalledWith(0, { ...LAYER, maxzoom: 18.5 })
 })
+
+test("keeps partial names local until committing a layer rename", () => {
+  const rename = vi.fn()
+  const view = render(<LayerEditor {...REQUIRED_PROPS} layer={LAYER} onLayerIdChange={rename} />)
+  const input = view.container.querySelector('[data-wd-key="layer-editor.layer-id.input"]')
+  if (!input) throw new Error("Missing layer ID input")
+  fireEvent.change(input, { target: { value: "b" } })
+  fireEvent.change(input, { target: { value: "bc" } })
+  expect(rename).not.toHaveBeenCalled()
+  fireEvent.blur(input)
+  expect(rename).toHaveBeenCalledExactlyOnceWith(0, LAYER.id, "bc")
+})

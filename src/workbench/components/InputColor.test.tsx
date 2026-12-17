@@ -122,7 +122,7 @@ describe("color edit lifecycle", () => {
 
       fireEvent.blur(input)
       fireEvent.click(screen.getByText("Close test picker", { selector: "button" }))
-      expect(input.value).toBe("#000000CC")
+      expect(input.value).toBe("#000C")
       expect(onChange.mock.calls).toEqual([
         ["rgba(0, 0, 0, 0.9)"],
         ["rgba(0, 0, 0, 0.8)"],
@@ -151,4 +151,25 @@ describe("color edit lifecycle", () => {
     expect(onChange).toHaveBeenCalledTimes(1)
     expect(onChange).toHaveBeenLastCalledWith("#224466")
   })
+})
+
+it.each([
+  ["#333344", "#334"],
+  ["#334", "#334"],
+  ["#aabbccdd", "#abcd"],
+  ["#AABBCC80", "#AABBCC80"],
+  ["#123456", "#123456"],
+])("displays default %s in lossless shorthand without rewriting it", (value, expected) => {
+  const onChange = vi.fn()
+  render(<InputColor default={value} aria-label="颜色" onChange={onChange} />)
+  const input = screen.getByRole("textbox") as HTMLInputElement
+  expect(input.value).toBe(expected)
+  fireEvent.focus(input)
+  expect(input.value).toBe(expected)
+  expect(onChange).not.toHaveBeenCalled()
+  fireEvent.change(input, { target: { value: "#112233" } })
+  expect(input.value).toBe("#112233")
+  fireEvent.blur(input)
+  expect(input.value).toBe("#123")
+  expect(onChange).toHaveBeenCalledWith("#112233")
 })

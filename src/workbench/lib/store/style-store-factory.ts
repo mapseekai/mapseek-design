@@ -5,7 +5,7 @@ import { type StyleStorage, type OnStyleChangedCallback, type StyleSpecification
 import style, { parseImportedStyle } from "../style"
 import { loadStyleUrl, takeSearchParam } from "../url"
 import { ApiStyleStore } from "./apistore"
-import { StyleStore } from "./stylestore"
+import { prepareImport, StyleStore } from "./stylestore"
 import { useEditorUiStore } from "./editor-ui-store"
 
 export async function createStyleStore(
@@ -47,7 +47,7 @@ export async function createStyleStore(
   }
   if (useStyleUrl && styleUrl) {
     try {
-      document = await loadStyleUrl(styleUrl)
+      document = prepareImport(await loadStyleUrl(styleUrl))
     } catch (error) {
       ui.setInfos([i18n.t("Failed to open style. {{message}}", { message: String(error) })])
     }

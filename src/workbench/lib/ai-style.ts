@@ -23,7 +23,7 @@ export function applyAIStyle(style: StyleSpecificationWithId, transaction: unkno
   for (const raw of value.operations) {
     const op = record(raw)
     if (!AI_STYLE_OPERATIONS.includes(op.op as never))
-      throw new Error("AI_UNSUPPORTED_OPERATION：请在手动配置中管理数据源")
+      throw new Error("AI_UNSUPPORTED_OPERATION：请在数据源面板中管理数据源")
     if (
       op.op === "setStyleRootProperties" &&
       Object.keys(record(op.properties)).some(

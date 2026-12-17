@@ -18,7 +18,11 @@ export type OnMoveLayerCallback = (move: { oldIndex: number; newIndex: number })
 
 export interface StyleStorage {
   getLatestStyle(): Promise<StyleSpecificationWithId>
-  save(mapStyle: StyleSpecificationWithId): StyleSpecificationWithId | Promise<StyleSpecificationWithId>
+  save(
+    mapStyle: StyleSpecificationWithId,
+    validation?: "valid" | "invalid",
+  ): StyleSpecificationWithId | Promise<StyleSpecificationWithId>
+  ensureNoteOwner?(document: StyleSpecificationWithId): void
   dispose?(): void
 }
 

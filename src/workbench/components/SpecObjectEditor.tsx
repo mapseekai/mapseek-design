@@ -104,6 +104,14 @@ export default function SpecObjectEditor({
                     .map((error) => error.message)
                 }
               : undefined
+          const featureId = isSource && key === "promoteId"
+          const jsonButton = complex && (
+            <JsonFieldButton label={label} compact={featureId}
+              lintType="json" spec={fieldSpec} propertyKey={key}
+              validateValue={sourceValidation} value={value[key] ?? fieldSpec.default}
+              onChange={(next) => change(key, next)}
+            />
+          )
           return (
             <div
               key={key}
@@ -121,10 +129,11 @@ export default function SpecObjectEditor({
                 <Block
                   label={label}
                   fieldSpec={fieldSpec}
+                  action={featureId && value[key] !== undefined && jsonButton ? jsonButton : undefined}
                   wideMode
                 >
-                  {isSource && key === "promoteId" && (
-                    <p className="text-body-sm text-muted-foreground">
+                  {featureId && (
+                    <p className="mb-2 text-body-sm text-muted-foreground">
                       {t(
                         "Use an attribute as the feature ID, optionally configured per source layer.",
                       )}
@@ -147,16 +156,7 @@ export default function SpecObjectEditor({
                     >
                       {t("Configure {{name}}", { name: label })}
                     </Button>
-                  ) : (
-                    <JsonFieldButton label={label}
-                      lintType="json"
-                      spec={fieldSpec}
-                      propertyKey={key}
-                      validateValue={sourceValidation}
-                      value={value[key] ?? fieldSpec.default}
-                      onChange={(next) => change(key, next)}
-                    />
-                  )}
+                  ) : !featureId && jsonButton}
                   {value[key] !== undefined &&
                     sourceValidation &&
                     (key === "promoteId" || key === "clusterProperties") && (

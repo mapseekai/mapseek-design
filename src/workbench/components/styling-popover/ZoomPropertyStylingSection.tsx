@@ -40,6 +40,7 @@ export const ZoomPropertyStylingSection: React.FC<ZoomPropertyStylingSectionProp
   onChange,
 }) => {
   const { t } = useTranslation()
+  const [selectedStop, setSelectedStop] = useState(0)
   const [tableOpen, setTableOpen] = useState(false)
   const interpolated = Boolean(fieldSpec?.expression?.interpolated)
   const selectedMeta = layerFields.find((f) => f.name === model.property)
@@ -147,29 +148,14 @@ export const ZoomPropertyStylingSection: React.FC<ZoomPropertyStylingSectionProp
   )
 
   if (model.variant === "per_zoom") {
+    const stops = model.perZoomStops
+    const idx = Math.max(0, Math.min(selectedStop, stops.length - 1))
+    const stop = stops[idx]
+    const updateStop = (patch: Partial<typeof stop>) => {
+      onChange({ ...model, perZoomStops: stops.map((item, i) => i === idx ? { ...item, ...patch } : item) })
+    }
     return (
-      <div className="flex flex-col gap-3">
-        <div className="flex items-center justify-between gap-2 border border-border bg-muted/40 px-2.5 py-2">
-          <span className="text-body-sm text-muted-foreground">
-            {t("Per-zoom rule mode (preserves nested conditions)")}
-          </span>
-          <div className="flex shrink-0 items-center gap-1">
-            {interpolated && (fieldSpec?.type === "color" || fieldSpec?.type === "number") && (
-              <Button
-                type="button"
-                size="sm-compact"
-                variant="outline"
-                onClick={() => switchToNumericGrid("linear")}
-              >
-                {t("2D surface")}
-              </Button>
-            )}
-            <Button type="button" size="sm-compact" variant="outline" onClick={switchToMatrix}>
-              {t("Matrix view")}
-            </Button>
-          </div>
-        </div>
-
+      <div className="flex min-w-0 flex-col gap-3 text-body-sm">
         <div className="grid grid-cols-2 gap-2">
           <div className="flex flex-col gap-1">
             <span className="block text-body-sm text-muted-foreground">{t("Change method")}</span>
@@ -201,103 +187,78 @@ export const ZoomPropertyStylingSection: React.FC<ZoomPropertyStylingSectionProp
           )}
         </div>
 
-        <div className="flex flex-col gap-2">
-          {model.perZoomStops.map((stop, idx) => {
-            const nested = isExpression(stop.value)
-            return (
-              <div key={idx} className="flex flex-col gap-2 border border-border bg-card p-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5">
-                    <span className="font-mono text-body-sm font-medium">Z</span>
-                    <InputNumber
-                      aria-label={`${t("Zoom")} ${idx + 1}`}
-                      min={0}
-                      max={24}
-                      value={stop.zoom}
-                      className="w-16"
-                      onChange={(next) => {
-                        const perZoomStops = model.perZoomStops.map((item, i) =>
-                          i === idx ? { ...item, zoom: next ?? 0 } : item,
-                        )
-                        onChange({ ...model, perZoomStops })
-                      }}
-                    />
-                    {nested && (
-                      <span className="truncate text-body-sm text-muted-foreground">
-                        {description(stop.value)}
-                      </span>
-                    )}
-                  </div>
-                  <Button
-                    type="button"
-                    size="icon-xs"
-                    variant="ghost"
-                    disabled={model.perZoomStops.length <= (model.zoomMethod === "step" ? 1 : 2)}
-                    aria-label={t("Remove stop")}
-                    onClick={() =>
-                      onChange({
-                        ...model,
-                        perZoomStops: model.perZoomStops.filter((_, i) => i !== idx),
-                      })
-                    }
-                  >
-                    <IconTrash size={14} stroke={1.75} />
-                  </Button>
-                </div>
-
-                {nested ? (
-                  <ExpressionForm
-                    value={stop.value}
-                    spec={fieldSpec}
-                    compact
-                    onChange={(next) => {
-                      const perZoomStops = model.perZoomStops.map((item, i) =>
-                        i === idx ? { ...item, value: next } : item,
-                      )
-                      onChange({ ...model, perZoomStops })
-                    }}
-                  />
-                ) : (
-                  <InputSpec
-                    aria-label={`${t("Output value")} ${idx + 1}`}
-                    fieldName={fieldName}
-                    fieldSpec={fieldSpec}
-                    palette={palette}
-                    value={stop.value}
-                    onChange={(_, next) => {
-                      const perZoomStops = model.perZoomStops.map((item, i) =>
-                        i === idx ? { ...item, value: next } : item,
-                      )
-                      onChange({ ...model, perZoomStops })
-                    }}
-                  />
-                )}
-              </div>
-            )
-          })}
-        </div>
-
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          onClick={() => {
-            const last = model.perZoomStops[model.perZoomStops.length - 1]
-            onChange({
-              ...model,
-              perZoomStops: [
-                ...model.perZoomStops,
-                {
+        <section className="flex min-w-0 flex-col gap-2 border-t border-border pt-2">
+          <div className="flex items-center justify-between">
+            <span className="font-medium">{t("Zoom stops")}</span>
+            <Button type="button" size="sm-compact" variant="ghost-primary"
+              onClick={() => {
+                const last = stops.at(-1)
+                setSelectedStop(stops.length)
+                onChange({ ...model, perZoomStops: [...stops, {
                   zoom: Math.min(24, (last?.zoom ?? 6) + 2),
                   value: last?.value ?? getExpressionDefaultValue(fieldSpec, fieldName),
-                },
-              ],
-            })
-          }}
-        >
-          <IconPlus data-icon="inline-start" stroke={1.75} />
-          {t("Add stop")}
-        </Button>
+                }] })
+              }}>
+              <IconPlus data-icon="inline-start" stroke={1.75} />
+              {t("Add stop")}
+            </Button>
+          </div>
+          <fieldset aria-label={t("Zoom stops")} className="flex min-w-0 flex-wrap gap-1">
+            {stops.map((item, i) => (
+              <button key={i} type="button" aria-pressed={idx === i}
+                className="h-7 min-w-12 cursor-pointer border border-border px-2 text-body-sm tabular-nums hover:border-primary aria-pressed:border-primary aria-pressed:bg-selection-bg aria-pressed:font-medium aria-pressed:text-primary"
+                onClick={() => setSelectedStop(i)}>
+                Z{item.zoom}
+              </button>
+            ))}
+          </fieldset>
+          {stop && (
+            <div key={idx} className="flex min-w-0 flex-col gap-2">
+              <div className="flex items-center gap-2 bg-muted/50 px-2 py-1.5">
+                <span className="shrink-0">{t("Zoom level")}</span>
+                <div className="w-16 shrink-0">
+                  <InputNumber aria-label={`${t("Zoom")} ${idx + 1}`} min={0} max={24}
+                    value={stop.zoom} onChange={(zoom) => updateStop({ zoom: zoom ?? 0 })} />
+                </div>
+                <span className="min-w-0 flex-1 truncate text-right text-muted-foreground">
+                  {isExpression(stop.value) ? description(stop.value) : t("Output value")}
+                </span>
+                <Button type="button" size="icon-xs" variant="ghost"
+                  disabled={stops.length <= (model.zoomMethod === "step" ? 1 : 2)}
+                  aria-label={t("Remove stop")} title={t("Remove stop")}
+                  onClick={() => {
+                    setSelectedStop(Math.min(idx, stops.length - 2))
+                    onChange({ ...model, perZoomStops: stops.filter((_, i) => i !== idx) })
+                  }}>
+                  <IconTrash size={14} stroke={1.75} />
+                </Button>
+              </div>
+              {isExpression(stop.value) ? (
+                <ExpressionForm value={stop.value} spec={fieldSpec} embedded
+                  onChange={(value) => updateStop({ value })} />
+              ) : (
+                <InputSpec aria-label={`${t("Output value")} ${idx + 1}`}
+                  fieldName={fieldName} fieldSpec={fieldSpec} palette={palette}
+                  value={stop.value} onChange={(_, value) => updateStop({ value })} />
+              )}
+            </div>
+          )}
+        </section>
+        <div className="flex flex-wrap items-center justify-end gap-1 border-t border-border pt-2">
+            {interpolated && (fieldSpec?.type === "color" || fieldSpec?.type === "number") && (
+              <Button
+                type="button"
+                size="sm-compact"
+                variant="outline"
+                onClick={() => switchToNumericGrid("linear")}
+              >
+                {t("2D surface")}
+              </Button>
+            )}
+            <Button type="button" size="sm-compact" variant="outline" onClick={switchToMatrix}>
+              {t("Matrix view")}
+            </Button>
+        </div>
       </div>
     )
   }

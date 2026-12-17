@@ -72,6 +72,15 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value)
 }
 
+export function hasInvalidLayerIds(layers: readonly { id: string }[]) {
+  const ids = new Set<string>()
+  for (const { id } of layers) {
+    if (!id.trim() || ids.has(id)) return true
+    ids.add(id)
+  }
+  return false
+}
+
 export function parseImportedStyle(value: unknown): StyleSpecificationWithId {
   if (!isRecord(value) || !isRecord(value.sources) || !Array.isArray(value.layers)) {
     throw new TypeError("A style must contain a sources object and a layers array.")
@@ -95,6 +104,9 @@ export function parseImportedStyle(value: unknown): StyleSpecificationWithId {
         (layer.layout !== undefined && !isRecord(layer.layout))) {
       throw new TypeError(`Invalid layer at layers[${index}]. Check id, type, source, source-layer, paint and layout.`)
     }
+  }
+  if (hasInvalidLayerIds(value.layers)) {
+    throw new TypeError("Layer IDs must be nonempty and unique.")
   }
   if (value.sprite !== undefined && typeof value.sprite !== "string" &&
       !(Array.isArray(value.sprite) && value.sprite.every(entry =>

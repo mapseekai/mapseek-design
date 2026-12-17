@@ -9,7 +9,7 @@ import { VariableValueEditor } from "./VariableValueEditor"
 import { validateSpecValue } from "../../spec-validation"
 import InputJson, { type InputJsonProps } from "./InputJson"
 
-export default function JsonFieldButton({ label, value, onChange, visual, ...props }: InputJsonProps & { label: string; visual?: "fonts" | "variable" }) {
+export default function JsonFieldButton({ label, value, onChange, visual, compact, ...props }: InputJsonProps & { label: string; compact?: boolean; visual?: "fonts" | "variable" }) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   const [draft, setDraft] = useState<unknown>()
@@ -25,15 +25,15 @@ export default function JsonFieldButton({ label, value, onChange, visual, ...pro
       : JSON.stringify(value)
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <button type="button" title={label}
-        className="flex h-7 w-full min-w-0 cursor-pointer items-center gap-2 border border-input bg-card px-2 text-body-sm hover:border-primary hover:text-primary"
+      <button type="button" title={compact ? label + " · JSON" : label}
+        className={compact ? "flex h-6 cursor-pointer items-center gap-1 px-1 text-body-sm hover:text-primary" : "flex h-7 w-full min-w-0 cursor-pointer items-center gap-2 border border-input bg-card px-2 text-body-sm hover:border-primary hover:text-primary"}
         onClick={() => { setDraft(value)
           setInvalid(false)
           setError("")
           setJson(!visual || (visual === "fonts" && validateSpecValue(value, props.spec, props.propertyKey).length > 0))
           setOpen(true) }}>
         <Icon size={visual === "variable" ? 12 : 14} className="shrink-0 text-primary" />
-        <span className="truncate">{summary || (visual === "fonts" ? t("Add font") : t("Edit JSON"))}</span>
+        <span className="truncate">{compact ? "JSON" : summary || (visual === "fonts" ? t("Add font") : t("Edit JSON"))}</span>
       </button>
       {open && (
         <DialogContent width="42rem" title={visual ? (

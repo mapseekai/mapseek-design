@@ -122,10 +122,9 @@ describe("spec-alignment", () => {
       const option = await screen.findByRole("button", {
         name: "poi:pin",
       })
-      expect(option.querySelector("svg")?.getAttribute("viewBox")).toBe("4 8 16 24")
-      expect(option.querySelector("image")?.getAttribute("href")).toMatch(
-        /^data:image\/png;base64,/,
-      )
+      expect(option.querySelector("canvas")?.width).toBe(16)
+      expect(option.querySelector("canvas")?.height).toBe(24)
+      expect(useEditorUiStore.getState().spritePreviews["poi:pin"].image).toMatch(/^data:image\/png;base64,/)
       fireEvent.click(option)
       expect(onChange).toHaveBeenCalledWith("poi:pin")
     } finally {

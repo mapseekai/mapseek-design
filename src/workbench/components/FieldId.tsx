@@ -8,6 +8,7 @@ type FieldIdProps = {
   wdKey: string
   onChange(value: string | undefined): unknown
   wideMode?: boolean
+  live?: boolean
   error?: { message: string }
 }
 
@@ -23,7 +24,8 @@ const FieldId: React.FC<FieldIdProps> = (props) => {
     >
       <InputString
         value={props.value}
-        onInput={props.onChange}
+        onInput={props.live ? props.onChange : undefined}
+        onChange={props.live ? undefined : props.onChange}
         data-wd-key={props.wdKey + ".input"}
       />
     </Block>
