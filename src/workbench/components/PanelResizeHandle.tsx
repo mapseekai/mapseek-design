@@ -8,6 +8,7 @@ export const panels = {
   sources: { storageKey: "mapseek:sources-width", minWidth: 280, maxWidth: 640, label: "Resize data sources panel" },
   fonts: { storageKey: "mapseek:fonts-width", minWidth: 280, maxWidth: 640, label: "Resize fonts panel" },
   icons: { storageKey: "mapseek:icons-width", minWidth: 280, maxWidth: 640, label: "Resize icons panel" },
+  settings: { storageKey: "mapseek:settings-width", minWidth: 280, maxWidth: 640, label: "Resize settings panel" },
   codeEditor: { storageKey: "mapseek:code-editor-width", minWidth: 280, maxWidth: 1280, label: "Resize code editor" },
 }
 export type Panel = keyof typeof panels

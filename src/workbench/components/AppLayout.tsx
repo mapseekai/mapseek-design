@@ -44,8 +44,8 @@ const AppLayout: React.FC<AppLayoutInternalProps> = ({
   const resize = (kind: Panel, width: number | null) => {
     setWidths(previous => ({ ...previous, [kind]: width }))
   }
-  const kind = codeEditor ? "codeEditor" : view === "settings" ? null : view === "layers" ? "list" : view
-  const width = kind ? widths[kind] : null
+  const kind = codeEditor ? "codeEditor" : view === "layers" ? "list" : view
+  const width = widths[kind]
   const editorWidth = widths.editor
   const customWidth = width !== null
   const dir = i18n.dir()
@@ -62,22 +62,19 @@ const AppLayout: React.FC<AppLayoutInternalProps> = ({
             ref={listPanel}
             style={customWidth ? { "--side-panel-width": width + "px" } as React.CSSProperties : undefined}
             className={cn(
-              "flex min-h-0 min-w-0 flex-1 flex-col border-e border-border bg-card sm:flex-none",
+              "relative flex min-h-0 min-w-0 flex-1 flex-col border-e border-border bg-card sm:flex-initial",
               listWidth === "default" && !customWidth && "sm:w-60",
               listWidth === "wide" && !customWidth && "sm:w-panel-wide",
               (codeEditor || listWidth === "extra-wide") && !customWidth && "sm:w-panel-code sm:max-w-1/2",
               layerEditor && showingLayers && !codeEditor && ["hidden lg:flex", !customWidth && "lg:w-52 xl:w-56"],
-              kind && "relative sm:flex-initial",
-              kind && (kind === "list" ? "sm:min-w-52" : "sm:min-w-70"),
+              kind === "list" ? "sm:min-w-52" : "sm:min-w-70",
               customWidth && "sm:w-(--side-panel-width)",
               listClassName,
             )}
           >
             {codeEditor ?? layerList}
-            {kind && (
-              <PanelResizeHandle key={kind} kind={kind} panel={listPanel} mapPanel={mapPanel}
-                rtl={dir === "rtl"} onChange={next => resize(kind, next)} />
-            )}
+            <PanelResizeHandle key={kind} kind={kind} panel={listPanel} mapPanel={mapPanel}
+              rtl={dir === "rtl"} onChange={next => resize(kind, next)} />
           </div>
           {layerEditor && !codeEditor && (
             <div
@@ -96,7 +93,7 @@ const AppLayout: React.FC<AppLayoutInternalProps> = ({
         </div>
         <div ref={mapPanel} className={cn(
           "flex min-h-0 min-w-0 flex-1 overflow-hidden max-sm:order-first",
-          panelsVisible && !toolPanel && (kind || layerEditor) && "sm:min-w-map-canvas",
+          panelsVisible && !toolPanel && "sm:min-w-map-canvas",
         )}>{map}</div>
         {toolPanel && (
           <div className="h-tool-panel min-h-0 shrink-0 border-t border-border sm:h-full sm:w-80 sm:border-t-0 sm:border-s xl:w-88">
