@@ -211,6 +211,21 @@ export function fileIntoFolder(layers: Layer[], folders: Folder[], index: number
   return result
 }
 
+function dropBeside(stack: Entry[], layers: Layer[], layer: Layer, target: Entry, above: boolean) {
+  const item = moveInto(stack, layer)
+  if (!item) return
+  stack.splice(stack.indexOf(item), 1)
+  stack.splice(stack.indexOf(target) + Number(above), 0, item)
+  return serializeStack(stack, layers, item)
+}
+
+export function dropBesideFolder(layers: Layer[], folders: Folder[], index: number, position: number, above: boolean) {
+  const stack = layerStack(layers, folders)
+  const target = stack[position]
+  if (!target?.name || !layers[index]) return
+  return dropBeside(stack, layers, layers[index], target, above)
+}
+
 // The UI lists topmost layers first, opposite to the style's paint order.
 export function dropLayer(layers: Layer[], folders: Folder[], index: number, overIndex: number, above: boolean) {
   const layer = layers[index]
@@ -220,11 +235,7 @@ export function dropLayer(layers: Layer[], folders: Folder[], index: number, ove
   const target = stack.find(e => e.layers.includes(over))
   if (!target) return
   if (!target.name) {
-    const item = moveInto(stack, layer)
-    if (!item) return
-    stack.splice(stack.indexOf(item), 1)
-    stack.splice(stack.indexOf(target) + Number(above), 0, item)
-    return serializeStack(stack, layers, item)
+    return dropBeside(stack, layers, layer, target, above)
   }
   const current = target.layers.indexOf(layer)
   let insert = target.layers.indexOf(over) + Number(above)

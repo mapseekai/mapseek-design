@@ -1,5 +1,5 @@
 import { assert, expect, it } from "vitest"
-import { dropLayer, fileIntoFolder, readFolders, sourceRows, layerStack, moveInto, serializeStack, toggleFolder } from "./layer-folders"
+import { dropBesideFolder, dropLayer, fileIntoFolder, readFolders, sourceRows, layerStack, moveInto, serializeStack, toggleFolder } from "./layer-folders"
 
 const layers = ["base", "roads", "labels"].map(id => ({ id, type: "background" as const }))
 const folders = [{ name: "交通", ids: ["roads", "labels"], position: 1 }]
@@ -120,4 +120,10 @@ it("keeps interleaved folders in place during a sort within one folder", () => {
   assert.isDefined(result)
   expect(result.layers.map(l => l.id)).toEqual(["e", "b", "a", "d", "c"])
   expect(layerStack(result.layers, result.folders).map(e => e.name)).toEqual(["B", "A"])
+})
+
+it.each([true, false])("unfiles a layer on the indicated folder edge (above=%s)", above => {
+  const result = dropBesideFolder(layers, folders, 1, 1, above)
+  expect(result?.folders[0].ids).toEqual(["labels"])
+  expect(result?.layers.map(l => l.id)).toEqual(above ? ["base", "labels", "roads"] : ["base", "roads", "labels"])
 })

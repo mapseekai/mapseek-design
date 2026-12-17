@@ -224,4 +224,5 @@
     background: var(--primary);
   }
   &[data-drop="below"]::after { top: 100%; }
+  &[data-folder][data-root-drop][data-drop="below"]::after { inset-inline-start: -1.125rem; }
 }

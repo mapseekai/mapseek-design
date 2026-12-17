@@ -2,12 +2,12 @@ import React, { type JSX } from "react"
 import { Button } from "../ui/components/button"
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "../ui/components/input-group"
 import { IconFolder, IconGripVertical, IconFolderPlus, IconStackPlus, IconFold, IconArrowsVertical, IconSearch, IconX } from "@tabler/icons-react"
-import { DragDropProvider, DragOverlay, PointerSensor, useDragOperation } from "@dnd-kit/react"
+import { DragDropProvider, DragOverlay, PointerSensor } from "@dnd-kit/react"
 import { AutoScroller, PointerActivationConstraints } from "@dnd-kit/dom"
 import { useLayerDrag, type Drop } from "./use-layer-drag"
 
 import { LayerFolder, FolderName } from "./LayerFolder"
-import { dropLayer, fileIntoFolder, layerStack, readFolders, serializeStack, toggleFolder, type Entry, type Folder } from "../lib/layer-folders"
+import { dropBesideFolder, dropLayer, fileIntoFolder, layerStack, readFolders, serializeStack, toggleFolder, type Entry, type Folder } from "../lib/layer-folders"
 import { isLayerHidden } from "../lib/layer-visibility"
 import LayerListItem from "./LayerListItem"
 import IconLayer from "./IconLayer"
@@ -361,7 +361,6 @@ const LayerListContainerInternal: React.FC<LayerListContainerInternalProps> = ({
           </fieldset>
         )}
       </div>
-      <UnfileTarget />
       <nav aria-label={t("Layers list")} ref={scrollContainerRef} className="min-h-0 flex-1 overflow-y-auto">
         <ul className="m-0 flex flex-col gap-px p-0 pt-2 pb-6">{listItems}</ul>
         {filtering && listItems.length === 0 && (
@@ -388,17 +387,6 @@ const LayerListContainer = withTranslation()(React.memo(LayerListContainerIntern
 
 type LayerListProps = LayerListContainerProps
 
-function UnfileTarget() {
-  const { source } = useDragOperation()
-  if (!source?.data.folder) return null
-  return (
-    <div data-wd-key="layer-list:unfile" data-unfile=""
-      className="mx-1.5 mt-2 grid h-8 shrink-0 place-items-center border border-dashed border-primary bg-selection-bg text-body-sm font-medium text-primary data-[drop=inside]:bg-primary data-[drop=inside]:text-primary-foreground">
-      拖到此处移出分组
-    </div>
-  )
-}
-
 const sensors = [PointerSensor.configure({
   activationConstraints: [new PointerActivationConstraints.Distance({ value: 5 })],
 })]
@@ -406,9 +394,9 @@ const scroll = AutoScroller.configure({ threshold: { x: 0, y: 0.1 }, acceleratio
 
 const LayerList: React.FC<LayerListProps> = React.memo((props) => {
   const { layers, metadata, onLayersChange } = props
-  const commit = ({ source, target, above }: Drop) => {
+  const commit = ({ source, target, above, edge }: Drop) => {
     const folders = readFolders(metadata, layers)
-    // Negative IDs represent folders, zero is the unfile target, strings are layer IDs.
+    // Negative IDs represent folders, strings are layer IDs.
     if (typeof source === "number") {
       const stack = layerStack(layers, folders)
       const from = -source - 1
@@ -423,9 +411,16 @@ const LayerList: React.FC<LayerListProps> = React.memo((props) => {
     }
     const oldIndex = layers.findIndex(layer => layer.id === source)
     if (oldIndex < 0) return
-    const next = typeof target === "number"
-      ? fileIntoFolder(layers, folders, oldIndex, target === 0 ? undefined : layerStack(layers, folders)[-target - 1]?.name)
-      : dropLayer(layers, folders, oldIndex, layers.findIndex(layer => layer.id === target), above)
+    if (typeof target === "number") {
+      const folder = layerStack(layers, folders)[-target - 1]
+      if (!folder?.name) return
+      const next = edge === "inside"
+        ? fileIntoFolder(layers, folders, oldIndex, folder.name)
+        : dropBesideFolder(layers, folders, oldIndex, -target - 1, above)
+      if (next) onLayersChange(next.layers, next.folders)
+      return
+    }
+    const next = dropLayer(layers, folders, oldIndex, layers.findIndex(layer => layer.id === target), above)
     if (next) onLayersChange(next.layers, next.folders)
   }
   const events = useLayerDrag(commit)
