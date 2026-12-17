@@ -417,5 +417,9 @@ function cloneExpression(value: unknown): unknown {
 }
 
 function expressionLiteral(value: unknown): unknown {
-  return Array.isArray(value) && !isExpression(value) ? ["literal", value] : value
+  if (!Array.isArray(value)) return value
+  // Strict JSON transactions require independent branches, even when converted
+  // zoom stops reuse a literal or every stop gets the same new dash pattern.
+  const copy = cloneExpression(value)
+  return isExpression(value) ? copy : ["literal", copy]
 }

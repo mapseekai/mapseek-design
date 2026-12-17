@@ -78,6 +78,49 @@ describe("AI style transactions shared with the manual editor", () => {
     expect(validateStyleMin(result.style)).toHaveLength(0)
     expect(style).toEqual(originalStyle)
   })
+  it.each(["feature", "similar", "layer"] as const)(
+    "applies a %s dash pattern over legacy zoom stops",
+    (scope) => {
+      const input: StyleSpecificationWithId = {
+        ...style,
+        layers: [
+          {
+            id: "boundary_country",
+            type: "line",
+            source: "roads",
+            "source-layer": "boundary",
+            // Imported legacy stop functions are supported at runtime by convertFunction.
+            // @ts-expect-error Modern style types only describe arrays and expressions.
+            paint: { "line-dasharray": { stops: [[3, [10, 1, 3, 1]]] } },
+          },
+        ],
+      }
+      const original = structuredClone(input)
+      const layer = input.layers[0]
+      const patch = buildMapStyleEditPatch(layer, {
+        expectedRevision: 1,
+        target: {
+          layerId: layer.id,
+          sourceId: "roads",
+          sourceLayer: "boundary",
+          featureId: 282943290,
+          properties: { admin_level: 2 },
+          anchor: [70.20091, 38.05103],
+          geometryType: "LineString",
+        },
+        scope,
+        match: scope === "similar" ? { property: "admin_level", value: 2 } : undefined,
+        changes: { "line-dasharray": [1, 2] },
+      })
+      const result = applyAIStyle(input, {
+        operations: [{ op: "setLayerProperties", layerId: layer.id, ...patch }],
+      })
+      expect(result.changedLayers).toEqual([layer.id])
+      expect(result.style.layers[0].paint).toMatchObject(patch.paint)
+      expect(validateStyleMin(result.style)).toHaveLength(0)
+      expect(input).toEqual(original)
+    },
+  )
   it("rejects the whole batch on invalid values and blocks source/URL changes", () => {
     expect(() =>
       applyAIStyle(style, {
