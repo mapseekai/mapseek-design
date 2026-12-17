@@ -1,13 +1,8 @@
 import { useEffectEvent, useEffect, useMemo, useRef, useState } from "react"
-import { useTranslation } from "react-i18next"
-import capitalize from "lodash.capitalize"
-import labelFromFieldName from "../lib/label-from-field-name"
+import { PickedStyleFields } from "./PickedStyleFields"
 import { Marker, type Map as MapLibreMap, type MapMouseEvent } from "maplibre-gl"
 import {
   buildMapStyleEditPatch,
-  canScopeMapStyleControl,
-  getMapStyleControls,
-  isMapStyleEditValue,
   type MapStyleEditScope,
   type MapCommentTarget,
   type MapStyleEditChangeValue,
@@ -15,11 +10,8 @@ import {
 import { Dialog, DialogContent, DialogFooter } from "../ui/components/dialog"
 import { Button } from "../ui/components/button"
 import { Textarea } from "../ui/components/textarea"
-import { Input } from "../ui/components/input"
 import { Select } from "../ui/components/select"
 import { Checkbox } from "../ui/components/checkbox"
-import { StyleColorInput } from "../ui/blocks/style-color-input/index"
-import { Field, FieldGroup, FieldLabel } from "../ui/components/field"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "../ui/components/collapsible"
 import { IconMapPin, IconFocus2 } from "@tabler/icons-react"
 import type { LayerSpecification } from "@maplibre/maplibre-gl-style-spec"
@@ -38,7 +30,6 @@ import {
   featureScopeAvailable,
   featureScopeStatus,
   generatedSourceIds,
-  pickedStyleValue,
   queryBox,
   type FeatureCandidate,
 } from "../lib/map-design-picking"
@@ -91,7 +82,6 @@ function loadNotes(storageKey: string | null, readNotes: Props["readNotes"]) {
 }
 
 export default function MapDesignTools(props: Props) {
-  const { t } = useTranslation()
   const { map, busy, tab, ready, previewIndex } = props
   const previewing = previewIndex !== null
   const panel = useRef<HTMLDivElement>(null)
@@ -339,12 +329,6 @@ export default function MapDesignTools(props: Props) {
       props.onError(error instanceof Error ? error.message : String(error))
     }
   }
-  const controls = layer
-    ? getMapStyleControls(layer.type).filter(
-        (c) =>
-          layer.type !== "symbol" || !c.property.startsWith("text-") || !!layer.layout?.["text-field"],
-      )
-    : []
   const apply = async () => {
     if (!layer || !patch || disabled || applying) return
     setApplying(true)
@@ -499,80 +483,15 @@ export default function MapDesignTools(props: Props) {
           )}
           {tab === "pick" && layer && hit && (
             <>
-              <FieldGroup density="compact">
-                {controls.map((control) => {
-                  const value =
-                    changes[control.property] ??
-                    pickedStyleValue(layer, hit.feature.layer, control)
-                  const input = changes[control.property] ?? (isMapStyleEditValue(control, value) ? value : "")
-                  const update = (next: MapStyleEditChangeValue) =>
-                    setChanges((current) => ({ ...current, [control.property]: next }))
-                  const blocked =
-                    disabled || (scope !== "layer" && !canScopeMapStyleControl(layer, control))
-                  return (
-                    <Field
-                      key={control.property}
-                      orientation={control.kind === "boolean" ? "horizontal" : "vertical"}
-                    >
-                      <FieldLabel>
-                        {t(labelFromFieldName(control.property))}
-                        {control.units && ` (${control.units})`}
-                      </FieldLabel>
-                      {control.kind === "color" ? (
-                        <StyleColorInput
-                          aria-label={control.property}
-                          swatchLabel={`${control.property} 调色板`}
-                          value={String(input)}
-                          inputPlaceholder={Array.isArray(value) ? "保留现有表达式" : "—"}
-                          disabled={blocked}
-                          onTextChange={update}
-                        />
-                      ) : control.kind === "enum" ? (
-                        <Select
-                          aria-label={control.property}
-                          value={String(input)}
-                          disabled={blocked}
-                          onValueChange={update}
-                        >
-                          <Select.Item value="">—</Select.Item>
-                          {control.options?.map((v) => (
-                            <Select.Item key={v} value={v}>
-                              {t(capitalize(v))}
-                            </Select.Item>
-                          ))}
-                        </Select>
-                      ) : control.kind === "boolean" ? (
-                        <Checkbox
-                          aria-label={control.property}
-                          checked={input === true}
-                          disabled={blocked}
-                          onCheckedChange={update}
-                        />
-                      ) : (
-                        <Input
-                          aria-label={control.property}
-                          type={control.kind === "number" ? "number" : "text"}
-                          placeholder={Array.isArray(value) ? "保留现有表达式" : "—"}
-                          value={Array.isArray(input) ? input.join(", ") : String(input)}
-                          disabled={blocked}
-                          min={control.min}
-                          max={control.max}
-                          step="any"
-                          onChange={(e) =>
-                            update(
-                              control.kind === "array"
-                                ? e.target.value.split(",").map(Number)
-                                : control.kind === "number" && e.target.value
-                                  ? Number(e.target.value)
-                                  : e.target.value,
-                            )
-                          }
-                        />
-                      )}
-                    </Field>
-                  )
-                })}
-              </FieldGroup>
+              <PickedStyleFields
+                key={hit.key}
+                layer={layer}
+                rendered={hit.feature.layer}
+                scope={scope}
+                disabled={disabled || applying}
+                changes={changes}
+                onChange={(property, value) => setChanges(current => ({ ...current, [property]: value }))}
+              />
               <div className="sticky bottom-0 z-10 border-t border-border bg-card pt-2">
                 {pending && (
                   <output className="mb-2 block text-body-sm text-muted-foreground">

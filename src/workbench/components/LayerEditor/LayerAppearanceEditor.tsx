@@ -1,17 +1,11 @@
-import { useId, useState, type ComponentType } from "react"
+import { useId, useState } from "react"
 import {
   IconAdjustments,
   IconAlertCircle,
-  IconBrush,
-  IconEye,
-  IconLayout,
-  IconMapPin,
   IconSearch,
-  IconTypography,
   IconX,
   IconZoomIn,
   IconZoomOut,
-  type IconProps,
 } from "@tabler/icons-react"
 import type { LayerSpecification, SourceSpecification } from "maplibre-gl"
 import { useTranslation } from "react-i18next"
@@ -31,12 +25,7 @@ import {
 import { findPropertyOrTransitionError } from "../FieldFunction"
 import { getFieldSpec, getGroupName } from "../PropertyGroup"
 import LayerEditorProperties from "./LayerEditorProperties"
-
-export interface LayerPropertyGroup {
-  id: string
-  title: string
-  fields: string[]
-}
+import { DETAIL_ICONS, type LayerPropertyGroup } from "./property-groups"
 
 interface LayerAppearanceEditorProps {
   layer: LayerSpecification
@@ -54,17 +43,6 @@ interface LayerAppearanceEditorProps {
   ): void
 }
 
-const DETAIL_ICONS: Record<string, ComponentType<IconProps>> = {
-  patterns: IconBrush,
-  "stroke-detail": IconBrush,
-  layout: IconLayout,
-  geometry: IconLayout,
-  effects: IconEye,
-  text: IconTypography,
-  icon: IconMapPin,
-  position: IconMapPin,
-  placement: IconLayout,
-}
 const MAX_ZOOM = 24
 
 export function LayerAppearanceEditor({

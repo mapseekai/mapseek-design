@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react"
 import { afterEach, expect, it, vi } from "vitest"
 import MapDesignTools, { type MapDesignHost } from "./MapDesignTools"
+import { PickedStyleFields } from "./PickedStyleFields"
 
 vi.mock("../lib/map-design-highlight", () => ({ useFeatureHighlight: () => {} }))
 vi.mock("maplibre-gl", () => ({
@@ -42,7 +43,7 @@ function setup() {
     onPickPreview={vi.fn()} history={[]} historyIndex={0} previewIndex={null}
     onPreview={vi.fn()} replace={vi.fn()} />)
   const pick = (next: string) => act(() => { id = next; click() })
-  const opacity = () => screen.getByLabelText<HTMLInputElement>("fill-opacity")
+  const opacity = () => screen.getByLabelText<HTMLInputElement>("fill-opacity", { selector: "input[type=number]" })
   pick("river")
   fireEvent.change(opacity(), { target: { value: "0.4" } })
   pick("")
@@ -69,4 +70,29 @@ it("retains the original selection and draft when applying fails", async () => {
   expect(onError).toHaveBeenCalledWith("save failed")
   expect(screen.getByText("river")).toBeTruthy()
   expect(opacity().value).toBe("0.4")
+})
+
+it("uses grouped fixed controls with evaluated line values and never edits the original expression", () => {
+  const layer = {
+    id: "boundary_country", type: "line" as const, source: "data",
+    paint: { "line-width": ["get", "width"] as ["get", string], "line-opacity": 0.75 },
+  }
+  const onChange = vi.fn()
+  const props = { layer, rendered: { id: layer.id, paint: { "line-width": 3 } }, disabled: false, changes: {}, onChange }
+  const view = render(<PickedStyleFields {...props} scope="layer" />)
+  const common = within(screen.getByRole("region", { name: "Common styles" }))
+  expect(common.getByLabelText("line-opacity", { selector: "[data-slot=slider]" })).toBeTruthy()
+  expect(common.getByLabelText<HTMLInputElement>("line-width").value).toBe("3")
+  expect(screen.queryByText("JSON")).toBeNull()
+  expect(screen.queryByRole("button", { name: "Value options" })).toBeNull()
+  expect(onChange).not.toHaveBeenCalled()
+  fireEvent.change(common.getByLabelText("line-opacity", { selector: "input[type=number]" }), { target: { value: "0.6" } })
+  expect(onChange).toHaveBeenCalledExactlyOnceWith("line-opacity", 0.6)
+  expect(layer.paint["line-width"]).toEqual(["get", "width"])
+  const details = screen.getByRole("button", { name: "Cap and join" })
+  expect(details.getAttribute("aria-expanded")).toBe("false")
+  fireEvent.click(details)
+  expect(details.getAttribute("aria-expanded")).toBe("true")
+  view.rerender(<PickedStyleFields {...props} scope="feature" />)
+  expect(screen.queryByLabelText("line-dasharray")).toBeNull()
 })
