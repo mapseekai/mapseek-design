@@ -1,4 +1,5 @@
 import { useEditorUiStore } from "../lib/store/editor-ui-store"
+import type { MapTool } from "./MapDesignTools"
 import React from "react"
 import { PanelResizeHandle, panels, readPanelWidth, type Panel } from "./PanelResizeHandle"
 import { useTranslation } from "react-i18next"
@@ -15,6 +16,7 @@ type AppLayoutInternalProps = {
   map: React.ReactElement
   modals?: React.ReactNode
   assistant?: React.ReactElement
+  toolKind?: MapTool | "ai"
   toolPanel?: React.ReactElement
 }
 
@@ -29,6 +31,7 @@ const AppLayout: React.FC<AppLayoutInternalProps> = ({
   map,
   modals,
   assistant,
+  toolKind,
   toolPanel,
 }) => {
   const { i18n } = useTranslation()
@@ -37,6 +40,7 @@ const AppLayout: React.FC<AppLayoutInternalProps> = ({
   const showingLayers = view === "layers"
   const mapPanel = React.useRef<HTMLDivElement>(null)
   const listPanel = React.useRef<HTMLDivElement>(null)
+  const rightPanel = React.useRef<HTMLDivElement>(null)
   const editorPanel = React.useRef<HTMLDivElement>(null)
   const [widths, setWidths] = React.useState(() =>
     Object.fromEntries(Object.keys(panels).map(key => [key, readPanelWidth(key as Panel)])),
@@ -46,6 +50,7 @@ const AppLayout: React.FC<AppLayoutInternalProps> = ({
   }
   const kind = codeEditor ? "codeEditor" : view === "layers" ? "list" : view
   const width = widths[kind]
+  const toolWidth = toolKind ? widths[toolKind] : null
   const editorWidth = widths.editor
   const customWidth = width !== null
   const dir = i18n.dir()
@@ -94,10 +99,20 @@ const AppLayout: React.FC<AppLayoutInternalProps> = ({
         <div ref={mapPanel} className={cn(
           "flex min-h-0 min-w-0 flex-1 overflow-hidden max-sm:order-first",
           panelsVisible && !toolPanel && "sm:min-w-map-canvas",
+          toolPanel && "sm:min-w-80",
         )}>{map}</div>
         {toolPanel && (
-          <div className="h-tool-panel min-h-0 shrink-0 border-t border-border sm:h-full sm:w-80 sm:border-t-0 sm:border-s xl:w-88">
+          <div
+            ref={rightPanel}
+            style={toolWidth === null ? undefined : { "--tool-width": toolWidth + "px" } as React.CSSProperties}
+            className={cn(
+              "relative h-tool-panel min-h-0 shrink-0 border-t border-border sm:h-full sm:min-w-80 sm:shrink sm:border-t-0 sm:border-s",
+              toolWidth === null ? "sm:w-80 xl:w-88" : "sm:w-(--tool-width)",
+            )}
+          >
             {toolPanel}
+            {toolKind && <PanelResizeHandle key={toolKind} kind={toolKind} startEdge panel={rightPanel}
+              mapPanel={mapPanel} rtl={dir === "rtl"} onChange={next => resize(toolKind, next)} />}
           </div>
         )}
       </div>

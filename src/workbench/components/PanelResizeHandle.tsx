@@ -3,6 +3,10 @@ import { useTranslation } from "react-i18next"
 import { Separator } from "../ui/components/separator"
 
 export const panels = {
+  history: { storageKey: "mapseek:tool-history-width", minWidth: 320, maxWidth: 720, label: "Resize history panel" },
+  notes: { storageKey: "mapseek:tool-notes-width", minWidth: 320, maxWidth: 720, label: "Resize map notes panel" },
+  pick: { storageKey: "mapseek:tool-pick-width", minWidth: 320, maxWidth: 720, label: "Resize feature styling panel" },
+  ai: { storageKey: "mapseek:tool-ai-width", minWidth: 320, maxWidth: 720, label: "Resize AI cartography panel" },
   list: { storageKey: "mapseek:layer-list-width", minWidth: 208, maxWidth: 640, label: "Resize layer list" },
   editor: { storageKey: "mapseek:layer-editor-width", minWidth: 280, maxWidth: 640, label: "Resize layer editor" },
   sources: { storageKey: "mapseek:sources-width", minWidth: 280, maxWidth: 640, label: "Resize data sources panel" },
@@ -24,11 +28,12 @@ export function readPanelWidth(kind: Panel) {
   return null
 }
 
-export function PanelResizeHandle({ kind, panel, mapPanel, rtl, onChange }: {
+export function PanelResizeHandle({ kind, panel, mapPanel, rtl, startEdge = false, onChange }: {
   kind: Panel
   panel: RefObject<HTMLDivElement | null>
   mapPanel: RefObject<HTMLDivElement | null>
   rtl: boolean
+  startEdge?: boolean
   onChange: (width: number | null) => void
 }) {
   const { t } = useTranslation()
@@ -36,7 +41,7 @@ export function PanelResizeHandle({ kind, panel, mapPanel, rtl, onChange }: {
   const label = t(panels[kind].label)
   const drag = useRef<{ id: number; x: number; width: number } | null>(null)
   const [size, setSize] = useState({ width: minWidth, max: maxWidth })
-  const direction = rtl ? -1 : 1
+  const direction = rtl !== startEdge ? -1 : 1
 
   useEffect(() => {
     const node = panel.current
@@ -73,7 +78,7 @@ export function PanelResizeHandle({ kind, panel, mapPanel, rtl, onChange }: {
       title={t("Drag to resize. Double-click to reset.")}
       aria-valuemin={minWidth} aria-valuemax={size.max} aria-valuenow={size.width}
       data-resize-handle=""
-      className="absolute inset-y-0 -end-px z-10 hidden cursor-col-resize touch-none select-none sm:block"
+      className={`absolute inset-y-0 z-10 hidden cursor-col-resize touch-none select-none sm:block ${startEdge ? "-start-px" : "-end-px"}`}
       onGotPointerCapture={event => { event.currentTarget.dataset.resizing = "true" }}
       onPointerDown={event => {
         if (!event.isPrimary || event.button !== 0 || !panel.current) return

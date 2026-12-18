@@ -1,0 +1,132 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen } from "@testing-library/react"
+import { afterEach, expect, it, vi } from "vitest"
+import { createCartographySession } from "../lib/store/cartography-session"
+import { ConfirmProvider } from "../ui/components/confirm-dialog"
+import AICartographyPanel from "./AICartographyPanel"
+
+afterEach(cleanup)
+function setup() {
+  const session = createCartographySession()
+  const show = () =>
+    render(
+      <ConfirmProvider>
+        <AICartographyPanel
+          session={session}
+          ready
+          map={null}
+          getSnapshot={() => ({
+            revision: 1,
+            style: { id: "test", name: "街区", version: 8, sources: {}, layers: [] },
+          })}
+          apply={vi.fn()}
+          onBusyChange={vi.fn()}
+        />
+      </ConfirmProvider>,
+    )
+  return { session, show }
+}
+it("adds a suggestion to a map note without submitting and keeps it through model setup", () => {
+  const { session, show } = setup()
+  session.setState({ prompt: "批注内容" })
+  show()
+  fireEvent.click(screen.getByText("夜间底图"))
+  expect(session.getState().prompt).toMatch(/^批注内容\n.*夜间/)
+  expect(document.activeElement).toBe(screen.getByLabelText("配图要求"))
+  fireEvent.click(screen.getByText("配置 AI 模型"))
+  fireEvent.click(screen.getByText("取消"))
+  expect(
+    Array.from(
+      screen.getByLabelText("配图要求").querySelectorAll(".cm-line"),
+      (line) => line.textContent,
+    ).join("\n"),
+  ).toBe(session.getState().prompt)
+  expect(session.getState().messages).toHaveLength(0)
+})
+it("renders assistant formatting without loading external media and clears messages on new chat", () => {
+  const { session, show } = setup()
+  session.setState({
+    messages: [
+      { role: "user", content: "地图" },
+      { role: "tool", content: "读取地图 · 完成" },
+      { role: "assistant", content: "**配色** ![图片](https://example.com/external.png)" },
+    ],
+  })
+  show()
+  expect(screen.getByText("配色").tagName).toBe("STRONG")
+  expect(screen.queryByRole("img")).toBeNull()
+  fireEvent.click(screen.getByText("新对话"))
+  expect(screen.queryByText("读取地图 · 完成")).toBeNull()
+  expect(screen.getByText("自然配色")).toBeTruthy()
+})
+
+it("isolates provider turns and persists only non-secret profile metadata", () => {
+  const session = createCartographySession()
+  const first = {
+    id: crypto.randomUUID(),
+    name: "City",
+    model: "one",
+    protocol: "openai" as const,
+    endpoint: "https://api.openai.com/v1",
+    apiKey: "dummy-private",
+    requiresKey: true,
+  }
+  const second = {
+    ...first,
+    id: crypto.randomUUID(),
+    name: "Land",
+    model: "two",
+    protocol: "anthropic" as const,
+    endpoint: "https://api.anthropic.com/v1",
+  }
+  try {
+    const { setProfiles } = session.getState()
+    setProfiles([first])
+    session.setState({ messages: [{ role: "user", content: "only first" }] })
+    setProfiles([second, first])
+    expect(session.getState().messages).toEqual([])
+    setProfiles([first, second])
+    expect(session.getState().messages[0].content).toBe("only first")
+    expect(localStorage.getItem("mapseek:ai-profiles-v1")).not.toContain("dummy-private")
+    expect(
+      createCartographySession()
+        .getState()
+        .profiles.map((p) => [p.name, p.apiKey]),
+    ).toEqual([
+      ["City", ""],
+      ["Land", ""],
+    ])
+    setProfiles([second])
+    expect(createCartographySession().getState().profiles).toHaveLength(1)
+  } finally {
+    localStorage.removeItem("mapseek:ai-profiles-v1")
+  }
+})
+
+it("groups repeated layer queries and exposes a failed step on demand", async () => {
+  const { session, show } = setup()
+  session.setState({
+    messages: [
+      { role: "user", content: "检查图层" },
+      {
+        role: "tool",
+        content: "water",
+        step: { name: "map_search_layers", title: "water", detail: "返回 2 个" },
+      },
+      {
+        role: "tool",
+        content: "road",
+        step: { name: "map_search_layers", title: "road", detail: "关键词 road", error: "参数不正确" },
+      },
+      { role: "assistant", content: "分析结束" },
+    ],
+  })
+  show()
+  expect(screen.queryByText("查询图层")).toBeNull()
+  expect(screen.getByText("1 次失败")).toBeTruthy()
+  fireEvent.click(screen.getByText("配图操作"))
+  fireEvent.click(await screen.findByText("查询图层"))
+  expect(await screen.findByText("参数不正确")).toBeTruthy()
+  fireEvent.click(screen.getByText("1. water"))
+  expect(await screen.findByText("返回 2 个")).toBeTruthy()
+})

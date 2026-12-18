@@ -1,5 +1,5 @@
 import type * as ReactTypes from "react"
-import logoUrl from "../assets/mapseek-mark.png?url"
+import logoUrl from "../assets/mapseek-mark.svg?url"
 import {
   IconCircleCheck,
   IconCircleX,

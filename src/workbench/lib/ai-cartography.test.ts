@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { cartographyTools, type Cartography } from "./ai-cartography"
-import { endpoint, profiles, runCartography, type AIConfig } from "./ai-client"
+import { endpoint, runCartography, type AIConfig } from "./ai-client"
 
-const config: AIConfig = { protocol: "compatible", endpoint: "/v1", model: "test", apiKey: "" }
+const config: AIConfig = { protocol: "openai", endpoint: "/v1", model: "test", apiKey: "" }
 const edit = {
   expectedRevision: 1,
   intentSummary: "背景",
@@ -34,7 +34,7 @@ function setup() {
     ...tools,
     config,
     signal: controller.signal,
-    context: "{}",
+
     onMessage: vi.fn(),
     messages: [{ role: "user" as const, content: "hi" }],
   }
@@ -47,21 +47,40 @@ describe("AI cartography", () => {
   afterEach(() => vi.unstubAllGlobals())
   it("rejects insecure or ambiguous endpoints", () => {
     for (const address of ["http://example.com", "example.com/v1", "//example.com", "/v1?key=123"])
-      expect(() => endpoint({ ...config, endpoint: address }, "chat")).toThrow()
-    expect(endpoint(config, "chat")).toBe("https://editor.test/v1/chat/completions")
+      expect(() => endpoint({ ...config, endpoint: address })).toThrow()
+    expect(endpoint(config)).toBe("https://editor.test/v1/chat/completions")
   })
-  it("reads Muse profiles and uses the selected gateway profile", async () => {
-    const gateway: AIConfig = { ...config, protocol: "muse", endpoint: "/v1/ai" }
+  it("uses Anthropic Messages with image blocks and grouped tool results", async () => {
     const fetch = vi
       .fn()
-      .mockResolvedValueOnce(Response.json({ data: [{ id: "test", name: "Test", model: "Model" }] }))
-      .mockResolvedValueOnce(Response.json({ data: { message: { content: "ok" } } }))
+      .mockResolvedValueOnce(
+        Response.json({
+          content: ["a", "b"].map((id) => ({ type: "tool_use", id, name: "map_get_context", input: {} })),
+        }),
+      )
+      .mockResolvedValueOnce(Response.json({ content: [{ type: "text", text: "ok" }] }))
     vi.stubGlobal("fetch", fetch)
     const { options } = setup()
-    expect(await profiles(gateway, options.signal)).toHaveLength(1)
-    await runCartography({ ...options, config: gateway })
-    expect(fetch.mock.calls[0][0]).toBe("https://editor.test/v1/ai/profiles")
-    expect(JSON.parse(fetch.mock.calls[1][1].body)).toMatchObject({ mode: "cartography", profile_id: "test" })
+    await runCartography({
+      ...options,
+      config: { ...config, protocol: "anthropic", apiKey: "sample" },
+      messages: [
+        { role: "user", content: "hi", images: [{ data: "data:image/png;base64,AAAA", label: "map" }] },
+      ],
+    })
+    expect(fetch.mock.calls[0][0]).toBe("https://editor.test/v1/messages")
+    const { body, headers } = fetch.mock.calls[1][1]
+    expect(headers.get("x-api-key")).toBe("sample")
+    expect(headers.has("authorization")).toBe(false)
+    const input = JSON.parse(body)
+    expect(input.tools[0].input_schema.type).toBe("object")
+    expect(input.messages[0].content[1].source).toEqual({
+      type: "base64",
+      media_type: "image/png",
+      data: "AAAA",
+    })
+    expect(input.messages[1].content[0].type).toBe("tool_use")
+    expect(input.messages[2].content).toMatchObject([{ tool_use_id: "a" }, { tool_use_id: "b" }])
     expect(options.onMessage).toHaveBeenCalledWith("ok")
   })
   it("answers compatible tool calls without disclosing source URLs", async () => {

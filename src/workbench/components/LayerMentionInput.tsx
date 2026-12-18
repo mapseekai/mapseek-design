@@ -1,0 +1,313 @@
+import { useId, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react"
+import { createPortal } from "react-dom"
+import { useTranslation } from "react-i18next"
+import { IconAt } from "@tabler/icons-react"
+import type { StyleSpecificationWithId } from "../lib/definitions"
+import { layerTypeLabelKey } from "../lib/layer-names"
+import { Compartment, EditorState, StateField } from "@codemirror/state"
+import { Decoration, EditorView, keymap, placeholder } from "@codemirror/view"
+import { defaultKeymap, history, historyKeymap } from "@codemirror/commands"
+import IconLayer from "./IconLayer"
+
+type Layers = StyleSpecificationWithId["layers"]
+const simple = /^[\p{L}\p{M}\p{N}_-]+$/u
+export function layerReference(id: string) {
+  return "@" + (simple.test(id) ? id : JSON.stringify(id))
+}
+
+// Parse only unambiguous references to IDs that exist in this draft.
+function mentionRanges(text: string, ids: ReadonlySet<string>) {
+  const matches: { start: number; end: number; id: string }[] = []
+  for (const match of text.matchAll(/(?<![\w.])[@＠]("(?:[^"\\]|\\.)*"|[\p{L}\p{M}\p{N}_-]+)/gu)) {
+    try {
+      const id = match[1].startsWith('"') ? JSON.parse(match[1]) : match[1]
+      if (ids.has(id)) matches.push({ start: match.index, end: match.index + match[0].length, id })
+    } catch {
+      /* Unfinished quoted ID. */
+    }
+  }
+  return matches
+}
+
+export function referencedLayers(text: string, layers: Layers) {
+  return [...new Set(mentionRanges(text, new Set(layers.map((l) => l.id))).map((m) => m.id))]
+}
+
+export function LayerText({ text, ids }: { text: string; ids: ReadonlySet<string> }) {
+  const parts = []
+  let offset = 0
+  for (const { start, end, id } of mentionRanges(text, ids)) {
+    parts.push(
+      text.slice(offset, start),
+      <mark key={start} data-layer-mention={id}>
+        {text.slice(start, end)}
+      </mark>,
+    )
+    offset = end
+  }
+  parts.push(text.slice(offset))
+  return parts
+}
+
+type Props = {
+  layers: Layers
+  value: string
+  disabled: boolean
+  onChange: (text: string) => void
+  onSend: () => void
+  composer: RefObject<HTMLElement | null>
+  container: RefObject<HTMLDivElement | null>
+}
+export function LayerMentionInput({ layers, value, disabled, onChange, onSend, composer, container }: Props) {
+  const { t } = useTranslation()
+  const ids = useMemo(() => new Set(layers.map((l) => l.id)), [layers])
+  const host = useRef<HTMLDivElement>(null)
+  const editor = useRef<EditorView | null>(null)
+  const config = useMemo(() => new Compartment(), [])
+  const latest = useRef({ value, onChange })
+  useLayoutEffect(() => {
+    latest.current = { value, onChange }
+  })
+  const listId = useId()
+  const [token, setToken] = useState<{ start: number; end: number; text: string } | null>(null)
+  const [index, setIndex] = useState(0)
+  const selected = useRef<HTMLLIElement>(null)
+
+  const composing = useRef(false)
+  const open = !!token && token.text === value && !disabled
+  const query = open ? value.slice(token.start + 1, token.end).toLowerCase() : ""
+  const options = useMemo(() => {
+    if (!open) return []
+    const ordered = layers.slice().reverse()
+    if (!query) return ordered
+    const prefix = [],
+      other = []
+    for (const layer of ordered) {
+      const id = layer.id.toLowerCase()
+      if (id.startsWith(query)) prefix.push(layer)
+      else if (id.includes(query)) other.push(layer)
+    }
+    return [...prefix, ...other]
+  }, [layers, query, open])
+  const active = Math.max(0, Math.min(index, options.length - 1))
+  useLayoutEffect(() => {
+    selected.current?.scrollIntoView?.({ block: "nearest" })
+  }, [active, options])
+
+  function update(view: EditorView) {
+    const text = view.state.doc.toString()
+    const { head: end, empty } = view.state.selection.main
+    const match = /(?<![\w.])[@＠][^\s@＠"，。；！？、]*$/u.exec(text.slice(0, end))
+    setToken(match && empty ? { start: match.index, end, text } : null)
+    setIndex(0)
+  }
+  const base = useMemo(
+    () => [
+      EditorView.lineWrapping,
+      placeholder("描述配图要求，输入 @ 选择图层"),
+      history(),
+      keymap.of([...defaultKeymap, ...historyKeymap]),
+      EditorView.updateListener.of((u) => {
+        if (u.docChanged) {
+          latest.current.onChange(u.state.doc.toString())
+          if (!composing.current) update(u.view)
+        } else if (u.selectionSet && !composing.current) setToken(null)
+      }),
+    ],
+    [],
+  )
+  useLayoutEffect(() => {
+    const view = new EditorView({
+      parent: host.current ?? undefined,
+      doc: latest.current.value,
+      extensions: [base, config.of([])],
+    })
+    composer.current = view.contentDOM
+    editor.current = view
+    return () => {
+      composer.current = null
+      editor.current = null
+      view.destroy()
+    }
+  }, [composer, config, base])
+
+  const tags = useMemo(() => {
+    const build = (state: EditorState) =>
+      Decoration.set(
+        mentionRanges(state.doc.toString(), ids).map(({ id, start, end }) =>
+          Decoration.mark({ tagName: "mark", attributes: { "data-layer-mention": id } }).range(start, end),
+        ),
+      )
+    const decorations = StateField.define({
+      create: build,
+      update: (prev, tr) => (tr.docChanged ? build(tr.state) : prev),
+      provide: (field) => EditorView.decorations.from(field),
+    })
+    return [decorations, EditorView.atomicRanges.of((view) => view.state.field(decorations))]
+  }, [ids])
+
+  useLayoutEffect(() => {
+    const view = editor.current
+    if (!view) return
+    view.dispatch({
+      effects: config.reconfigure([
+        tags,
+        EditorView.editable.of(!disabled),
+        EditorState.readOnly.of(disabled),
+        EditorView.contentAttributes.of({
+          "aria-label": "配图要求",
+          "data-slot": "input-group-control",
+          "aria-autocomplete": "list",
+          "aria-disabled": String(disabled),
+          ...(open ? { "aria-controls": listId } : {}),
+          ...(open && options.length ? { "aria-activedescendant": listId + "-" + active } : {}),
+        }),
+      ]),
+    })
+  }, [tags, config, disabled, open, listId, active, options.length])
+  useLayoutEffect(() => {
+    const view = editor.current
+    if (!view) return
+    if (view.state.doc.toString() === value) return
+    // External prompt changes (send, new conversation) start a fresh undo history.
+    view.setState(
+      EditorState.create({
+        doc: value,
+        selection: { anchor: value.length },
+        extensions: [base, config.of(config.get(view.state) ?? [])],
+      }),
+    )
+    setToken(null)
+  }, [value, base, config])
+
+  function replace(from: number, to: number, insert: string) {
+    const view = editor.current
+    if (!view) return
+    view.dispatch({
+      changes: { from, to, insert },
+      selection: { anchor: from + insert.length },
+      scrollIntoView: true,
+    })
+    setToken(null)
+    view.focus()
+  }
+  function choose(id: string) {
+    if (!token) return
+    replace(token.start, token.end, layerReference(id) + (/^\s/.test(value.slice(token.end)) ? "" : " "))
+  }
+  return (
+    <>
+      <div
+        ref={host}
+        className="w-full min-w-0 text-body-sm"
+        data-wd-key="layer-composer"
+        onBlur={() => setToken(null)}
+        onCompositionStart={() => {
+          composing.current = true
+        }}
+        onCompositionEnd={() => {
+          composing.current = false
+          if (editor.current) update(editor.current)
+        }}
+        onKeyDownCapture={(e) => {
+          if (disabled) return
+          if (composing.current || e.nativeEvent.isComposing || e.keyCode === 229) {
+            if (e.key === "Enter") e.stopPropagation()
+            return
+          }
+          if (!editor.current) return
+          const { head, empty } = editor.current.state.selection.main
+          if (
+            !open &&
+            empty &&
+            e.key === "Backspace" &&
+            value[head - 1] === " " &&
+            !e.ctrlKey &&
+            !e.metaKey &&
+            !e.altKey
+          ) {
+            const tag = mentionRanges(value, ids).find((m) => m.end === head - 1)
+            if (tag) {
+              e.preventDefault()
+              e.stopPropagation()
+              replace(tag.start, head, "")
+              return
+            }
+          }
+          if (open) {
+            if (e.key === "Escape") {
+              e.preventDefault()
+              e.stopPropagation()
+              setToken(null)
+              return
+            }
+            if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+              e.preventDefault()
+              e.stopPropagation()
+              if (options.length)
+                setIndex((active + (e.key === "ArrowDown" ? 1 : -1) + options.length) % options.length)
+              return
+            }
+            if (!e.shiftKey && (e.key === "Enter" || (e.key === "Tab" && options.length))) {
+              e.preventDefault()
+              e.stopPropagation()
+              if (options[active]) choose(options[active].id)
+              return
+            }
+          }
+          if (e.key === "Enter" && !e.shiftKey) {
+            e.preventDefault()
+            e.stopPropagation()
+            onSend()
+          }
+        }}
+      />
+      {open &&
+        container.current &&
+        createPortal(
+          <div
+            className="absolute inset-x-3 bottom-full z-20 overflow-hidden rounded-md border border-border bg-popover text-body-sm text-popover-foreground shadow-md"
+            onMouseDown={(e) => e.preventDefault()}
+          >
+            <div className="flex items-center gap-2 border-b border-border px-3 py-2 text-body-md-strong">
+              <IconAt className="size-4 text-primary" />
+              选择图层
+              <span className="ms-auto text-body-sm text-muted-foreground">
+                {options.length} / {layers.length}
+              </span>
+            </div>
+            <ul
+              role="listbox"
+              aria-label="可引用图层"
+              id={listId}
+              className="max-h-56 overflow-y-auto overscroll-contain p-1"
+            >
+              {options.map((layer, i) => (
+                <li
+                  key={layer.id}
+                  id={listId + "-" + i}
+                  ref={i === active ? selected : null}
+                  role="option"
+                  aria-selected={i === active}
+                  onClick={() => choose(layer.id)}
+                  className="flex cursor-pointer items-center gap-2 px-2 py-2 hover:bg-muted aria-selected:bg-selection-bg aria-selected:text-primary"
+                >
+                  <IconLayer type={layer.type} />
+                  <span title={layer.id} className="min-w-0 flex-1 truncate">
+                    {layer.id}
+                  </span>
+                  <span className="shrink-0 text-muted-foreground">{t(layerTypeLabelKey(layer.type))}</span>
+                </li>
+              ))}
+            </ul>
+            {!options.length && (
+              <p role="status" className="px-3 pb-3 text-muted-foreground">
+                {layers.length ? "未找到匹配的图层" : "当前地图没有图层"}
+              </p>
+            )}
+          </div>,
+          container.current,
+        )}
+    </>
+  )
+}

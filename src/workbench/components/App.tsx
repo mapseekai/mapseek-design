@@ -851,7 +851,7 @@ export class App extends React.Component<AppProps, AppState> {
       return
     }
     if (opts.initialLoad || newStyle.id !== this.state.mapStyle.id) {
-      this.ai.setState({ ...emptyConversation, settings: false })
+      this.ai.setState({ ...emptyConversation, histories: new globalThis.Map(), settings: false })
       if (this.state.mapTool === "ai") this.setMapTool(null)
     }
     this.draftRevision++
@@ -1275,7 +1275,7 @@ export class App extends React.Component<AppProps, AppState> {
       ui.setInfos([i18n.t("Failed to open style. {{message}}", { message: String(error) })])
       return
     }
-    this.ai.setState({ ...emptyConversation, settings: false })
+    this.ai.setState({ ...emptyConversation, histories: new globalThis.Map(), settings: false })
     if (this.state.mapTool === "ai") this.setMapTool(null)
     if (this.pendingDraft) void this.flushPendingDraft()
     ui.setFileHandle(fileHandle ?? null)
@@ -1904,6 +1904,7 @@ export class App extends React.Component<AppProps, AppState> {
           </AppToolbar>
         }
         assistant={host?.assistant(this)}
+        toolKind={currentTool?.[0]}
         toolPanel={currentTool ? (
           <section aria-label={currentTool[1] + "面板"} className="flex h-full min-h-0 flex-col bg-card">
             <header className="flex h-11 shrink-0 items-center justify-between border-b border-border px-3">
@@ -1917,6 +1918,7 @@ export class App extends React.Component<AppProps, AppState> {
             {currentTool[0] === "ai" ? (
               <AICartographyPanel
                 session={this.ai}
+                ensureOwner={() => this.styleStore?.ensureNoteOwner?.(this.getDesignSnapshot().style)}
                 ready={this.state.loaded && !uiState.remoteSaving && !uiState.loadFailed &&
                   !errors.length && !Object.keys(uiState.draftErrors).length}
                 getSnapshot={this.getDesignSnapshot}
@@ -1926,6 +1928,7 @@ export class App extends React.Component<AppProps, AppState> {
               />
             ) : (
               <MapDesignTools
+                key={currentTool[0]}
                 onPrompt={!host || host.onPrompt ? this.openAI : undefined}
                 tab={currentTool[0]}
                 busy={uiState.remoteSaving}

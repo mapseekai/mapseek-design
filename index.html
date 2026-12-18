@@ -5,17 +5,12 @@
   <meta charset="utf-8">
   <title>Mapseek Design</title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <link rel="icon" href="/assets/favicon.ico" type="image/x-icon" />
+  <link rel="icon" href="/src/workbench/assets/mapseek-mark.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/src/workbench/assets/mapseek-loading.css" />
   <style>
     html { background: #f7fbfa; }
     html.dark { background: #101b1b; }
     .loading {
-      --paper: #f7fbfa;
-      --ink: #122e30;
-      --muted: #536e70;
-      --grid: #b8d9d1;
-      --accent: #008573;
-      --track: #dcece7;
       position: fixed;
       inset: 0;
       z-index: 9999;
@@ -23,61 +18,21 @@
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      overflow: hidden;
-      isolation: isolate;
-      background: var(--paper);
-      color: var(--ink);
-      font-family: system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+      gap: 12px;
+      background: #f7fbfa;
+      color: #122e30;
       transition: opacity 180ms ease-out;
     }
-    .dark .loading {
-      --paper: #101b1b;
-      --ink: #ecf9f6;
-      --muted: #a6c2be;
-      --grid: #35504b;
-      --accent: #51d8b6;
-      --track: #29413c;
-    }
-    .loading::before {
-      content: "";
-      position: absolute;
-      inset: 0;
-      z-index: -1;
-      background: radial-gradient(circle, var(--grid) 1px, transparent 1.2px) center / 22px 22px;
-      mask-image: radial-gradient(ellipse 65% 60% at 50% 40%, #0009, transparent);
-    }
-    .loading__art { width: min(262px, 68vw, 47vh); height: auto; }
+    .dark .loading { background: #101b1b; color: #ecf9f6; }
+    .loading [data-mapseek-loading] { width: 80px; height: 80px; }
     .loading__title {
-      margin: 4px 0 0;
-      font: 650 24px/1.3 system-ui, sans-serif;
-      letter-spacing: -.045em;
-    }
-    .loading__title span { color: var(--accent); }
-    .loading__status { margin: 9px 0 0; font-size: 13px; line-height: 20px; color: var(--muted); }
-    .loading__track {
-      width: 176px;
-      height: 3px;
-      margin: 22px 0 4vh;
-      background: var(--track);
-      overflow: hidden;
-      border-radius: 3px;
-    }
-    .loading__track::after {
-      content: "";
-      display: block;
-      width: 48%;
-      height: 100%;
-      background: linear-gradient(90deg, transparent, var(--accent) 40%, var(--accent) 60%, transparent);
-      animation: mapseek-sweep 1.8s ease-in-out infinite;
-    }
-    @keyframes mapseek-sweep {
-      from { transform: translateX(-100%); }
-      to { transform: translateX(210%); }
+      margin: 0;
+      font: 650 18px/1.3 system-ui, sans-serif;
+      letter-spacing: -.035em;
     }
     .loading.is-ready { opacity: 0; pointer-events: none; }
     @media (prefers-reduced-motion: reduce) {
       .loading { transition: none; }
-      .loading__track::after { width: 100%; animation: none; }
     }
   </style>
   <script>
@@ -155,11 +110,9 @@
   </svg>
 
   <div id="app"></div>
-  <div class="loading" role="status" aria-live="polite" lang="zh-CN">
-    <img class="loading__art" src="/src/workbench/assets/mapseek-loading.svg?inline" width="320" height="244" alt="" fetchpriority="high">
-    <p class="loading__title">Mapseek <span>Design</span></p>
-    <p class="loading__status">正在打开地图编辑器…</p>
-    <div class="loading__track" aria-hidden="true"></div>
+  <div class="loading" role="status" aria-label="正在加载 Mapseek Design" lang="zh-CN">
+    <span data-mapseek-loading aria-hidden="true"></span>
+    <p class="loading__title">Mapseek Design</p>
   </div>
   <script type="module" src="/demo/workbench.ts"></script>
 </body>

@@ -1,4 +1,5 @@
 import { useEffectEvent, useEffect, useMemo, useRef, useState } from "react"
+import { MapNotePopup } from "./MapNotePopup"
 import { PickedStyleFields } from "./PickedStyleFields"
 import { Marker, type Map as MapLibreMap, type MapMouseEvent } from "maplibre-gl"
 import {
@@ -227,7 +228,7 @@ export default function MapDesignTools(props: Props) {
   }
   const selectDestination = (next: PickDestination) => {
     setDestination(null)
-    if (panel.current) panel.current.scrollTop = 0
+    if (panel.current && tab === "pick") panel.current.scrollTop = 0
     setLocation(next.candidates.length ? null : next.anchor)
     if (editingNote) setNoteText("")
     setHits(next.candidates)
@@ -238,7 +239,7 @@ export default function MapDesignTools(props: Props) {
     if (next.selected) choose(next.selected, next.anchor)
   }
   const requestSelection = (next: PickDestination) => {
-    if (applying || destination) return
+    if (applying || destination || savingNote) return
     if (pending) {
       if (!next.candidates.length || next.selected?.key === hit?.key) return
       setDestination(next)
@@ -307,11 +308,11 @@ export default function MapDesignTools(props: Props) {
     }
   }, [map, point, editing, pending, tab])
   const openNote = (note: Note) => {
+    if (savingNote) return
     setHit(null)
     setHits([])
     setEditingNote(note.id)
     setNoteText(note.text)
-    if (panel.current) panel.current.scrollTop = 0
     setLocation(note.scope === "location" ? note.target.anchor : null)
     if (note.scope !== "location") {
       setScope(note.scope)
@@ -358,26 +359,179 @@ export default function MapDesignTools(props: Props) {
     setLocation(null)
     setHits([])
   }
+  const selectionFields = (
+    <>
+      {tab === "pick" && point && (
+        <div className="flex items-center gap-2">
+          <IconMapPin size={15} />
+          <span className="flex-1 font-mono">{point.map((n) => n.toFixed(5)).join(", ")}</span>
+          <Button size="xs" variant="outline" onClick={() => map?.easeTo({ center: point })}>
+            定位
+          </Button>
+        </div>
+      )}
+      {hits.length > 1 && (
+        <Select
+          aria-label="拾取对象"
+          value={hit?.key ?? ""}
+          onValueChange={(value) => {
+            const next = hits.find((h) => h.key === value)
+            if (next) requestSelection({ candidates: hits, anchor, selected: next })
+          }}
+        >
+          <Select.Item value="">选择叠加对象（{hits.length}）</Select.Item>
+          {hits.map((h) => (
+            <Select.Item key={h.key} value={h.key}>
+              {h.label}
+            </Select.Item>
+          ))}
+        </Select>
+      )}
+      {noteTarget && (
+        <>
+          <p className="break-all">
+            {noteTarget.layerId} {noteTarget.featureId !== undefined && `#${noteTarget.featureId}`}
+          </p>
+          <Select
+            aria-label="配置作用范围"
+            value={scope}
+            disabled={disabled}
+            onValueChange={(value) => {
+              setScope(value as MapStyleEditScope)
+              setChanges({})
+            }}
+          >
+            <Select.Item value="feature" disabled={!stable && !editingNote}>
+              单个要素
+            </Select.Item>
+            <Select.Item value="similar" disabled={!Object.keys(noteTarget.properties).length}>
+              同类要素
+            </Select.Item>
+            <Select.Item value="layer">整个图层</Select.Item>
+          </Select>
+          {!stable && !editingNote && (
+            <p className="text-muted-foreground">
+              此数据缺少稳定且唯一的要素 ID，可按属性匹配同类要素或配置整个图层。
+            </p>
+          )}
+          {scopeStatus === "unverified" && scope === "feature" && (
+            <p className="text-muted-foreground">
+              无法验证要素 ID 是否唯一，当前图层中所有同 ID 要素都会匹配。
+            </p>
+          )}
+          {scope === "similar" && (
+            <Select aria-label="匹配属性" value={property} onValueChange={setProperty}>
+              {Object.entries(noteTarget.properties).map(([key, value]) => (
+                <Select.Item key={key} value={key}>
+                  {key} = {String(value)}
+                </Select.Item>
+              ))}
+            </Select>
+          )}
+          <Collapsible>
+            <CollapsibleTrigger render={<Button variant="ghost" size="sm" />}>
+              对象属性 · EPSG:4326
+            </CollapsibleTrigger>
+            <CollapsibleContent>
+              <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-all">
+                {JSON.stringify(noteTarget, null, 2)}
+              </pre>
+            </CollapsibleContent>
+          </Collapsible>
+        </>
+      )}
+    </>
+  )
+  const popupAnchor = point ?? (hits.length > 1 ? anchor : null)
   return (
     <div
       ref={panel}
       className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto p-3 text-body-sm [&>*]:shrink-0"
     >
       {props.actions}
+      {tab === "notes" && map && popupAnchor && (
+        <MapNotePopup
+          map={map}
+          anchor={popupAnchor}
+          editing={!!editing}
+          saving={savingNote}
+          onClose={clearNote}
+        >
+          {selectionFields}
+          {point && (
+            <>
+              <Textarea
+                aria-label="批注内容"
+                value={noteText}
+                readOnly={savingNote}
+                maxLength={4000}
+                onChange={(e) => setNoteText(e.target.value)}
+                placeholder="描述这个位置需要怎样调整…"
+              />
+              <div className="sticky bottom-0 flex justify-end gap-2 bg-popover">
+                <Button size="sm" variant="outline" disabled={savingNote} onClick={clearNote}>
+                  取消
+                </Button>
+                <Button
+                  size="sm"
+                  disabled={
+                    disabled ||
+                    !storageKey ||
+                    storedNotes.key !== storageKey ||
+                    !noteText.trim() ||
+                    (!!noteTarget && scope === "similar" && !match)
+                  }
+                  onClick={async () => {
+                    const base = {
+                      id: editingNote ?? crypto.randomUUID(),
+                      text: noteText.trim(),
+                      resolved: editing?.resolved ?? false,
+                    }
+                    const note: Note = noteTarget
+                      ? { ...base, target: noteTarget, scope, match }
+                      : { ...base, scope: "location", target: { anchor: point } }
+                    if (
+                      await saveNotes(
+                        editing ? notes.map((n) => (n.id === note.id ? note : n)) : [...notes, note],
+                      )
+                    )
+                      clearNote()
+                  }}
+                >
+                  保存批注
+                </Button>
+              </div>
+            </>
+          )}
+        </MapNotePopup>
+      )}
+
       {tab === "pick" && destination && (
-        <Dialog open onOpenChange={(open) => { if (!open && !applying) setDestination(null) }}>
+        <Dialog
+          open
+          onOpenChange={(open) => {
+            if (!open && !applying) setDestination(null)
+          }}
+        >
           <DialogContent
             width={420}
             title="切换要素前应用当前修改？"
-            description={patch
-              ? "放弃后将丢失当前要素的未应用修改。取消可继续编辑当前要素。"
-              : "当前修改无法应用。请取消并检查输入值或作用范围，或放弃修改后切换。"}
+            description={
+              patch
+                ? "放弃后将丢失当前要素的未应用修改。取消可继续编辑当前要素。"
+                : "当前修改无法应用。请取消并检查输入值或作用范围，或放弃修改后切换。"
+            }
           >
             <DialogFooter>
               <Button size="sm" variant="ghost" disabled={applying} onClick={() => setDestination(null)}>
                 取消
               </Button>
-              <Button size="sm" variant="outline" disabled={applying} onClick={() => selectDestination(destination)}>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={applying}
+                onClick={() => selectDestination(destination)}
+              >
                 放弃并切换
               </Button>
               <Button size="sm" disabled={disabled || !patch || applying} onClick={apply}>
@@ -389,96 +543,22 @@ export default function MapDesignTools(props: Props) {
       )}
       {(tab === "pick" || tab === "notes") && (
         <>
-          <output className="flex gap-2 bg-selection-bg p-3 text-primary">
-            <IconFocus2 size={16} className="shrink-0" />
-            <span>
-              {disabled
-                ? "地图暂不可用，请等待加载或检查样式。"
-                : tab === "notes"
-                  ? "点击地图添加批注，点击编号查看已有批注。"
-                  : location
-                    ? "此处没有可拾取的要素，请点击其他位置。"
-                    : "点击地图要素，选择作用范围后调整样式。"}
-              <span className="mt-1 block text-muted-foreground">聚焦地图后按 Enter 选取中心 · Esc 退出</span>
-            </span>
-          </output>
-          {point && (
-            <div className="flex items-center gap-2">
-              <IconMapPin size={15} />
-              <span className="flex-1 font-mono">{point.map((n) => n.toFixed(5)).join(", ")}</span>
-              <Button size="xs" variant="outline" onClick={() => map?.easeTo({ center: point })}>
-                定位
-              </Button>
-            </div>
-          )}
-          {hits.length > 1 && (
-            <Select
-              aria-label="拾取对象"
-              value={hit?.key ?? ""}
-              onValueChange={(value) => {
-                const next = hits.find((h) => h.key === value)
-                if (next) requestSelection({ candidates: hits, anchor, selected: next })
-              }}
-            >
-              <Select.Item value="">选择叠加对象（{hits.length}）</Select.Item>
-              {hits.map((h) => (
-                <Select.Item key={h.key} value={h.key}>
-                  {h.label}
-                </Select.Item>
-              ))}
-            </Select>
-          )}
-          {noteTarget && (
+          {tab === "pick" && (
             <>
-              <p className="break-all">
-                {noteTarget.layerId} {noteTarget.featureId !== undefined && `#${noteTarget.featureId}`}
-              </p>
-              <Select
-                aria-label="配置作用范围"
-                value={scope}
-                disabled={disabled}
-                onValueChange={(value) => {
-                  setScope(value as MapStyleEditScope)
-                  setChanges({})
-                }}
-              >
-                <Select.Item value="feature" disabled={!stable && !editingNote}>
-                  单个要素
-                </Select.Item>
-                <Select.Item value="similar" disabled={!Object.keys(noteTarget.properties).length}>
-                  同类要素
-                </Select.Item>
-                <Select.Item value="layer">整个图层</Select.Item>
-              </Select>
-              {!stable && !editingNote && (
-                <p className="text-muted-foreground">
-                  此数据缺少稳定且唯一的要素 ID，可按属性匹配同类要素或配置整个图层。
-                </p>
-              )}
-              {scopeStatus === "unverified" && scope === "feature" && (
-                <p className="text-muted-foreground">
-                  无法验证要素 ID 是否唯一，当前图层中所有同 ID 要素都会匹配。
-                </p>
-              )}
-              {scope === "similar" && (
-                <Select aria-label="匹配属性" value={property} onValueChange={setProperty}>
-                  {Object.entries(noteTarget.properties).map(([key, value]) => (
-                    <Select.Item key={key} value={key}>
-                      {key} = {String(value)}
-                    </Select.Item>
-                  ))}
-                </Select>
-              )}
-              <Collapsible>
-                <CollapsibleTrigger render={<Button variant="ghost" size="sm" />}>
-                  对象属性 · EPSG:4326
-                </CollapsibleTrigger>
-                <CollapsibleContent>
-                  <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-all">
-                    {JSON.stringify(noteTarget, null, 2)}
-                  </pre>
-                </CollapsibleContent>
-              </Collapsible>
+              <output className="flex gap-2 bg-selection-bg p-3 text-primary">
+                <IconFocus2 size={16} className="shrink-0" />
+                <span>
+                  {disabled
+                    ? "地图暂不可用，请等待加载或检查样式。"
+                    : location
+                      ? "此处没有可拾取的要素，请点击其他位置。"
+                      : "点击地图要素，选择作用范围后调整样式。"}
+                  <span className="mt-1 block text-muted-foreground">
+                    聚焦地图后按 Enter 选取中心 · Esc 退出
+                  </span>
+                </span>
+              </output>
+              {selectionFields}
             </>
           )}
           {tab === "pick" && layer && hit && (
@@ -490,19 +570,28 @@ export default function MapDesignTools(props: Props) {
                 scope={scope}
                 disabled={disabled || applying}
                 changes={changes}
-                onChange={(property, value) => setChanges(current => ({ ...current, [property]: value }))}
+                onChange={(property, value) => setChanges((current) => ({ ...current, [property]: value }))}
               />
               <div className="sticky bottom-0 z-10 border-t border-border bg-card pt-2">
                 {pending && (
                   <output className="mb-2 block text-body-sm text-muted-foreground">
-                    {!patch ? "无法预览，请检查输入值或作用范围" : disabled ? "预览已暂停" : "实时预览中 · 尚未应用"}
+                    {!patch
+                      ? "无法预览，请检查输入值或作用范围"
+                      : disabled
+                        ? "预览已暂停"
+                        : "实时预览中 · 尚未应用"}
                   </output>
                 )}
                 <div className="flex gap-2">
                   <Button variant="outline" size="sm" disabled={!pending} onClick={() => setChanges({})}>
                     取消
                   </Button>
-                  <Button className="flex-1" size="sm" disabled={disabled || !patch || applying} onClick={apply}>
+                  <Button
+                    className="flex-1"
+                    size="sm"
+                    disabled={disabled || !patch || applying}
+                    onClick={apply}
+                  >
                     应用配置
                   </Button>
                   {props.onPrompt && target && (
@@ -525,51 +614,23 @@ export default function MapDesignTools(props: Props) {
               </div>
             </>
           )}
-          {tab === "notes" && point && (
-            <>
-              <Textarea
-                aria-label="批注内容"
-                value={noteText}
-                readOnly={savingNote}
-                maxLength={4000}
-                onChange={(e) => setNoteText(e.target.value)}
-                placeholder="描述这个位置需要怎样调整…"
-              />
-              <Button
-                size="sm"
-                disabled={
-                  disabled ||
-                  !storageKey ||
-                  storedNotes.key !== storageKey ||
-                  !noteText.trim() ||
-                  (!!noteTarget && scope === "similar" && !match)
-                }
-                onClick={async () => {
-                  const base = {
-                    id: editingNote ?? crypto.randomUUID(),
-                    text: noteText.trim(),
-                    resolved: editing?.resolved ?? false,
-                  }
-                  const note: Note = noteTarget
-                    ? { ...base, target: noteTarget, scope, match }
-                    : { ...base, scope: "location", target: { anchor: point } }
-                  if (
-                    await saveNotes(
-                      editing ? notes.map((n) => (n.id === note.id ? note : n)) : [...notes, note],
-                    )
-                  )
-                    clearNote()
-                }}
-              >
-                保存批注
-              </Button>
-            </>
-          )}
           {tab === "notes" && (
             <>
               <p className="text-muted-foreground">批注 · {notes.length} / 50　仅保存在当前浏览器</p>
-              {!props.noteKey && <OrphanNotes key={mapUid} mapUid={mapUid} notes={notes} saveNotes={saveNotes}
-                disabled={disabled || !!editingNote} />}
+              {!notes.length && (
+                <p className="py-6 text-center text-muted-foreground">
+                  {disabled ? "地图暂不可用，请等待加载或检查样式。" : "点击地图添加第一条批注"}
+                </p>
+              )}
+              {!props.noteKey && (
+                <OrphanNotes
+                  key={mapUid}
+                  mapUid={mapUid}
+                  notes={notes}
+                  saveNotes={saveNotes}
+                  disabled={disabled || !!editingNote}
+                />
+              )}
               {notes.map((note, index) => (
                 <div key={note.id} className="flex flex-col gap-1 border border-border p-2">
                   <div className="flex gap-2">
@@ -597,9 +658,14 @@ export default function MapDesignTools(props: Props) {
                       </span>
                     </Button>
                   </div>
-                  <p className="whitespace-pre-wrap break-words">{note.text}</p>
+                  <p className="whitespace-pre-wrap wrap-anywhere">{note.text}</p>
                   <div className="flex gap-2">
-                    <Button size="sm" variant="ghost" disabled={disabled || (!!editingNote && editingNote !== note.id)} onClick={() => openNote(note)}>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={disabled || (!!editingNote && editingNote !== note.id)}
+                      onClick={() => openNote(note)}
+                    >
                       编辑
                     </Button>
                     <Button
@@ -607,9 +673,7 @@ export default function MapDesignTools(props: Props) {
                       variant="ghost"
                       disabled={disabled || (!!editingNote && editingNote !== note.id)}
                       onClick={() =>
-                        saveNotes(
-                          notes.map((n) => (n.id === note.id ? { ...n, resolved: !n.resolved } : n)),
-                        )
+                        saveNotes(notes.map((n) => (n.id === note.id ? { ...n, resolved: !n.resolved } : n)))
                       }
                     >
                       {note.resolved ? "重新打开" : "标为已处理"}
@@ -619,7 +683,10 @@ export default function MapDesignTools(props: Props) {
                       variant="ghost"
                       disabled={disabled || (!!editingNote && editingNote !== note.id)}
                       onClick={async () => {
-                        if (await saveNotes(notes.filter((n) => n.id !== note.id)) && editingNote === note.id)
+                        if (
+                          (await saveNotes(notes.filter((n) => n.id !== note.id))) &&
+                          editingNote === note.id
+                        )
                           clearNote()
                       }}
                     >
@@ -628,7 +695,7 @@ export default function MapDesignTools(props: Props) {
                   </div>
                 </div>
               ))}
-              {props.onPrompt && (
+              {props.onPrompt && notes.length > 0 && (
                 <Button
                   size="sm"
                   disabled={disabled || !checked.length}
@@ -678,9 +745,7 @@ export default function MapDesignTools(props: Props) {
                 size="sm"
                 disabled={busy}
                 onClick={() =>
-                  run(() =>
-                    props.replace(props.history[previewIndex], props.getSnapshot().revision, true),
-                  )
+                  run(() => props.replace(props.history[previewIndex], props.getSnapshot().revision, true))
                 }
               >
                 恢复为新草稿

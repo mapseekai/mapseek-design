@@ -3,6 +3,7 @@ import type { TFunction } from "i18next"
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, expect, it, vi } from "vitest"
 import { AppToolbarInternal } from "./AppToolbar"
+import logoUrl from "../assets/mapseek-mark.svg?url"
 import { useEditorUiStore } from "../lib/store/editor-ui-store"
 
 const props = {
@@ -38,7 +39,7 @@ it("renders the compact toolbar, open action and map tools", () => {
   expect(screen.getByRole("button", { name: "点选要素改样式" })).toBeTruthy()
   expect(container.querySelector("nav")?.className).toContain("h-12")
   expect(screen.getByText("Mapseek Design")).toBeTruthy()
-  expect(container.querySelector("nav img")?.getAttribute("src")).toContain("mapseek-mark.png")
+  expect(container.querySelector("nav img")?.getAttribute("src")).toBe(logoUrl)
 })
 
 it("runs save and export callbacks and blocks save while disabled", () => {

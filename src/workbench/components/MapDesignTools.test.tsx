@@ -96,3 +96,33 @@ it("uses grouped fixed controls with evaluated line values and never edits the o
   view.rerender(<PickedStyleFields {...props} scope="feature" />)
   expect(screen.queryByLabelText("line-dasharray")).toBeNull()
 })
+
+it("opens the coordinate editor on the map, leaving only the list in the notes panel", () => {
+  const canvas = document.createElement("canvas")
+  const container = document.createElement("div")
+  container.append(canvas)
+  let click: () => void
+  const map = {
+    getContainer: () => container,
+    getCanvas: () => canvas,
+    project: () => ({ x: 80, y: 90 }),
+    on: (name: string, handler: (event: unknown) => void) => {
+      if (name === "click") click = () => handler({ point: { x: 80, y: 90 }, lngLat: { lng: 121, lat: 31 } })
+    },
+    off: vi.fn(),
+    queryRenderedFeatures: () => [],
+  } as unknown as MapDesignHost["map"]
+  const style = { id: "note-test", version: 8 as const, sources: {}, layers: [] }
+  const view = render(<MapDesignTools tab="notes" map={map} busy={false} ready
+    getSnapshot={() => ({ style, revision: 1 })} apply={vi.fn()} onError={vi.fn()}
+    onPickPreview={vi.fn()} history={[]} historyIndex={0} previewIndex={null}
+    onPreview={vi.fn()} replace={vi.fn()} />)
+  act(() => click())
+  const field = within(container).getByLabelText("批注内容")
+  expect(view.container.querySelector("textarea")).toBeNull()
+  expect(within(container).queryByText("定位")).toBeNull()
+  expect(container.textContent).not.toContain("121.00000")
+  fireEvent.keyDown(field, { key: "Escape" })
+  expect(container.querySelector("textarea")).toBeNull()
+  expect(view.getByText(/批注 · 0/)).toBeTruthy()
+})

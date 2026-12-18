@@ -59,8 +59,11 @@ export async function writeMapNotes(
     }
     const valid = mapNotesSchema.parse([...merged.values()])
     ensureOwner()
-    localStorage.setItem(key, JSON.stringify(valid))
-    return valid
+    // Store and return the same snapshot. JSON drops optional undefined fields
+    // (match, sourceLayer, featureId) that would look like concurrent edits.
+    const serialized = JSON.stringify(valid)
+    localStorage.setItem(key, serialized)
+    return JSON.parse(serialized) as MapNote[]
   }
   // Serialize the read/merge/write across tabs on browsers that support Web Locks.
   return navigator.locks ? navigator.locks.request(key, commit) : commit()

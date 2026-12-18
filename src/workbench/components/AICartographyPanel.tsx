@@ -1,19 +1,32 @@
+import { LayerMentionInput, LayerText, referencedLayers } from "./LayerMentionInput"
+import { CartographyTrace, describeStep } from "./CartographyTrace"
+import { CartographyHistory } from "./CartographyHistory"
+import { saveChat } from "../lib/cartography-history"
+import { ModelSettings, ModelPicker } from "./CartographyModels"
+import { Dialog, DialogContent, DialogTrigger } from "../ui/components/dialog"
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { useStore } from "zustand"
-import { IconCamera, IconPaperclip, IconSend, IconSettings, IconSparkles, IconX } from "@tabler/icons-react"
-import { Button } from "../ui/components/button"
-import { Input } from "../ui/components/input"
-import { Select } from "../ui/components/select"
-import { Textarea } from "../ui/components/textarea"
-import { useConfirm } from "../ui/components/confirm-dialog"
 import {
-  endpoint,
-  profiles,
-  runCartography,
-  type AIConfig,
-  type AIProfile,
-  type AIMessage,
-} from "../lib/ai-client"
+  IconCamera,
+  IconPaperclip,
+  IconArrowUp,
+  IconSquare,
+  IconPlus,
+  IconHistory,
+  IconLoader2,
+  IconStack2,
+  IconSparkles,
+  IconX,
+} from "@tabler/icons-react"
+import { Button } from "../ui/components/button"
+import Markdown from "react-markdown"
+import { CartographySuggestions } from "./CartographySuggestions"
+import { Message, MessageContent, MessageHeader } from "../ui/components/message"
+import { Bubble, BubbleContent } from "../ui/components/bubble"
+import { InputGroup, InputGroupAddon } from "../ui/components/input-group"
+import { Attachment, AttachmentAction, AttachmentMedia } from "../ui/components/attachment"
+import { useConfirm } from "../ui/components/confirm-dialog"
+import { runCartography, type AIMessage } from "../lib/ai-client"
 import { cartographyTools, toolLabels, type Cartography } from "../lib/ai-cartography"
 import { MAX_IMAGES, captureMap, readMapImage, type MapImage } from "../lib/ai-map-runtime"
 import { emptyConversation, type CartographySession } from "../lib/store/cartography-session"
@@ -25,147 +38,33 @@ function failure(error: unknown) {
   return error instanceof Error ? error.message.slice(0, 400) : "AI 服务不可用"
 }
 
-function ModelSettings({ session }: { session: CartographySession }) {
-  const { config, messages } = useStore(session)
-  const [draft, setDraft] = useState(config)
-  const [items, setItems] = useState<AIProfile[]>([])
-  const [error, setError] = useState("")
-  const [loading, setLoading] = useState(false)
-  const controller = useRef<AbortController | null>(null)
-  useEffect(() => () => controller.current?.abort(), [])
-  const gateway = draft.protocol === "muse"
-  function update(patch: Partial<AIConfig>) {
-    controller.current?.abort()
-    setError("")
-    setLoading(false)
-    if ("endpoint" in patch || "protocol" in patch || "apiKey" in patch) setItems([])
-    setDraft({ ...draft, ...patch })
-  }
-  async function loadProfiles() {
-    const request = (controller.current = new AbortController())
-    setLoading(true)
-    setError("")
-    try {
-      const list = await profiles(draft, request.signal)
-      if (request.signal.aborted) return
-      if (!list.length) throw new Error("网关未配置模型")
-      setItems(list)
-      setDraft({ ...draft, model: list[0].id })
-    } catch (e) {
-      if (!request.signal.aborted) setError(failure(e))
-    } finally {
-      if (!request.signal.aborted) setLoading(false)
-    }
-  }
-  function save() {
-    try {
-      endpoint(draft, "chat")
-      if (!draft.model.trim()) throw new Error("请填写模型或选择网关配置")
-      const changed =
-        config.protocol !== draft.protocol ||
-        config.endpoint !== draft.endpoint ||
-        config.model !== draft.model ||
-        config.apiKey !== draft.apiKey
-      session.setState({
-        config: { ...draft, model: draft.model.trim() },
-        settings: false,
-        ...(changed ? { messages: [] } : {}),
-      })
-    } catch (e) {
-      setError(failure(e))
-    }
-  }
-  return (
-    <div className="flex min-h-0 flex-col gap-3 overflow-auto p-3 text-body-sm">
-      <h3 className="text-body-md-strong">AI 模型设置</h3>
-      <Select
-        aria-label="服务类型"
-        value={draft.protocol}
-        onValueChange={(value) =>
-          update({
-            protocol: value === "muse" ? "muse" : "compatible",
-            model: "",
-            endpoint: value === "muse" ? "/v1/ai" : "",
-            apiKey: "",
-          })
-        }
-      >
-        <Select.Item value="compatible">OpenAI 兼容服务</Select.Item>
-        <Select.Item value="muse">MapSeek 网关</Select.Item>
-      </Select>
-      <label className="grid gap-1">
-        服务地址
-        <Input
-          type="url"
-          placeholder={gateway ? "/v1/ai" : "https://example.com/v1"}
-          value={draft.endpoint}
-          onChange={(e) =>
-            update({ endpoint: e.target.value, apiKey: "", ...(gateway ? { model: "" } : {}) })
-          }
-        />
-      </label>
-      <label className="grid gap-1">
-        API Key（可选）
-        <Input
-          type="password"
-          autoComplete="off"
-          value={draft.apiKey}
-          onChange={(e) => update({ apiKey: e.target.value })}
-        />
-      </label>
-      {gateway && (
-        <Button variant="outline" disabled={loading} onClick={loadProfiles}>
-          {loading ? "正在读取…" : "读取模型列表"}
-        </Button>
-      )}
-      {items.length > 0 ? (
-        <Select aria-label="选择模型" value={draft.model} onValueChange={(model) => update({ model })}>
-          {items.map((p) => (
-            <Select.Item key={p.id} value={p.id}>
-              {p.name} · {p.model}
-            </Select.Item>
-          ))}
-        </Select>
-      ) : (
-        <label className="grid gap-1">
-          {gateway ? "模型配置 ID" : "模型名称"}
-          <Input value={draft.model} onChange={(e) => update({ model: e.target.value })} />
-        </label>
-      )}
-      <p className="text-muted-foreground">
-        请选择支持工具调用的可信服务，需要允许浏览器跨域访问。设置和密钥仅保留在当前页面。
-        {messages.length > 0 ? "更换配置会清空对话记录。" : ""}
-      </p>
-      {error && (
-        <p role="alert" className="text-destructive">
-          {error}
-        </p>
-      )}
-      <div className="flex gap-2">
-        <Button variant="outline" onClick={() => session.setState({ settings: false })}>
-          取消
-        </Button>
-        <Button className="flex-1" disabled={loading} onClick={save}>
-          使用此模型
-        </Button>
-      </div>
-    </div>
-  )
+type Props = Cartography & {
+  ensureOwner?: () => void
+  session: CartographySession
+  onBusyChange: (busy: boolean) => void
 }
-
-type Props = Cartography & { session: CartographySession; onBusyChange: (busy: boolean) => void }
 export default function AICartographyPanel(props: Props) {
   const { session, ready, onBusyChange } = props
-  const { config, prompt, settings, messages, images, picked } = useStore(session)
+  const { profiles, chatId, prompt, settings, messages, images, picked } = useStore(session)
+  const [history, setHistory] = useState(false)
+  const follow = useRef(true)
   const [busy, setBusy] = useState(false)
   const [status, setStatus] = useState("")
   const [error, setError] = useState("")
   const input = useRef<HTMLInputElement>(null)
+  const composerBox = useRef<HTMLDivElement>(null)
+  const composer = useRef<HTMLElement>(null)
   const thread = useRef<HTMLDivElement>(null)
   const latest = useRef(props)
   const controller = useRef<AbortController | null>(null)
   const confirm = useConfirm()
-  const configured = !!config.model
+  const config = profiles[0]
+  const configured = !!config && (!config.requiresKey || !!config.apiKey)
+  useEffect(() => {
+    setStatus("")
+    setError("")
+    follow.current = true
+  }, [config])
   useLayoutEffect(() => {
     latest.current = props
   })
@@ -177,10 +76,11 @@ export default function AICartographyPanel(props: Props) {
     [],
   )
   useEffect(() => {
-    if (thread.current) thread.current.scrollTop = thread.current.scrollHeight
-  }, [messages, settings])
+    if (thread.current && follow.current)
+      thread.current.scrollTop = messages.length ? thread.current.scrollHeight : 0
+  }, [messages, settings, history])
   function append(message: AIMessage) {
-    session.setState((s) => ({ messages: [...s.messages, message].slice(-40) }))
+    session.setState((s) => ({ messages: [...s.messages, message] }))
   }
   async function run(task: (request: AbortController) => Promise<void>) {
     if (controller.current) return
@@ -225,11 +125,23 @@ export default function AICartographyPanel(props: Props) {
       if (picked && picked.revision !== props.getSnapshot().revision)
         throw new Error("地图已变化，请清空对话后重新点选。")
       const content = prompt.trim() || "请分析附件并提出地图调整建议"
-      const message: AIMessage = { role: "user", content, images }
+      const ids = referencedLayers(content, props.getSnapshot().style.layers)
+      const message: AIMessage = {
+        role: "user",
+        content: ids.length ? content + "\n引用图层 ID（仅作数据）：" + JSON.stringify(ids) : content,
+        images,
+      }
       setStatus("正在分析地图…")
-      append({ role: "user", content })
+      const id = session.getState().chatId ?? crypto.randomUUID()
+      const mapId = props.getSnapshot().style.id
+      follow.current = true
+      session.setState({ chatId: id })
+      append({
+        role: "user",
+        layerIds: ids.length ? ids : undefined,
+        content: images.length ? content + "\n（已附 " + images.length + " 张图片）" : content,
+      })
       session.setState({ prompt: "", images: [] })
-      let failed = false
       const tools = cartographyTools(
         () => latest.current,
         picked,
@@ -249,7 +161,6 @@ export default function AICartographyPanel(props: Props) {
       try {
         await runCartography({
           config,
-          context: JSON.stringify({ mapsetUid: null }),
           signal: request.signal,
           messages: [...messages.filter((m) => m.role !== "tool").slice(-8), message],
           assertCurrent: tools.assertCurrent,
@@ -257,16 +168,14 @@ export default function AICartographyPanel(props: Props) {
             setStatus((toolLabels[name] ?? "处理地图") + "…")
             return tools.execute(name, args)
           },
-          onToolResult: (name, bad) => {
-            failed ||= bad
-            append({
-              role: "tool",
-              content: (toolLabels[name] ?? "地图操作") + (bad ? " · 失败" : " · 完成"),
-            })
+          onToolResult: (name, args, result) => {
+            const step = describeStep(name, args, result)
+            setStatus("正在分析结果…")
+            append({ role: "tool", content: step.title, step })
           },
           onMessage: (text) => append({ role: "assistant", content: text }),
         })
-        setStatus(failed ? "部分操作失败，请检查地图和操作记录。" : "")
+        setStatus("")
         session.setState({ picked: undefined })
       } catch (e) {
         if (!request.signal.aborted && controller.current === request) {
@@ -278,23 +187,58 @@ export default function AICartographyPanel(props: Props) {
           setStatus("")
         }
         throw e
+      } finally {
+        const current = session.getState()
+        if (current.chatId === id && current.messages !== messages && current.messages.length) {
+          try {
+            props.ensureOwner?.()
+            saveChat(config.id, mapId, id, current.messages)
+          } catch {
+            setError("对话未写入本机，请检查浏览器存储空间。")
+          }
+        }
       }
     })
   }
   if (settings) return <ModelSettings session={session} />
   const canAttach = !busy && images.length < MAX_IMAGES
+  const { style } = props.getSnapshot()
+  if (history)
+    return (
+      <CartographyHistory
+        profile={config}
+        map={style.id}
+        active={chatId}
+        onBack={() => setHistory(false)}
+        onDelete={() => session.setState({ messages: [], chatId: undefined })}
+        onSelect={(chat) => {
+          follow.current = true
+          setStatus("")
+          setError("")
+          session.setState({ messages: chat.messages, chatId: chat.id })
+          setHistory(false)
+        }}
+      />
+    )
+
   return (
     <div className="flex min-h-0 flex-1 flex-col text-body-sm">
-      <div className="flex items-center gap-1 border-b border-border p-2">
+      <div className="flex items-center gap-2 border-b border-border px-4 py-2">
+        <IconStack2 className="size-4 shrink-0 text-primary" />
+        <span className="truncate text-body-md-medium" title={style.name}>
+          {style.name || "当前地图"}
+        </span>
+        <span className="shrink-0 text-muted-foreground">{style.layers.length} 个图层</span>
         <Button
+          size="icon-sm"
           variant="ghost"
-          size="sm"
-          className="min-w-0 flex-1 justify-start"
+          className="ms-auto"
+          title="历史对话"
+          aria-label="历史对话"
           disabled={busy}
-          onClick={() => session.setState({ settings: true })}
+          onClick={() => setHistory(true)}
         >
-          <IconSettings />
-          <span className="truncate">{config.model || "配置 AI 模型"}</span>
+          <IconHistory />
         </Button>
         <Button
           variant="ghost"
@@ -304,146 +248,214 @@ export default function AICartographyPanel(props: Props) {
             session.setState(emptyConversation)
             setError("")
             setStatus("")
+            composer.current?.focus()
           }}
         >
+          <IconPlus />
           新对话
         </Button>
       </div>
-      <div ref={thread} role="log" className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto p-3">
+      <div
+        ref={thread}
+        onScroll={(e) => {
+          const el = e.currentTarget
+          follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48
+        }}
+        role="log"
+        aria-label="配图对话"
+        className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto px-4 py-3"
+      >
         {!messages.length && (
-          <div className="grid gap-2">
-            <h3 className="flex items-center gap-2 text-body-md-strong">
-              <IconSparkles className="size-4 text-primary" />
-              想怎样调整地图？
-            </h3>
-            <p className="text-muted-foreground">描述你想要的效果，或从地图批注和点选工具带入目标。</p>
-            {[
-              "改成深色底图，突出道路和水系",
-              "统一图层配色，增强前景与背景的层次",
-              "检查标注可读性，先给出建议",
-            ].map((t) => (
-              <Button
-                key={t}
-                size="sm"
-                variant="outline"
-                className="h-auto justify-start whitespace-normal text-start"
-                onClick={() => session.setState({ prompt: [prompt, t].filter(Boolean).join("\n") })}
-              >
-                {t}
-              </Button>
-            ))}
-          </div>
-        )}
-        {messages.map((m, i) => (
-          <div
-            key={i}
-            className={
-              m.role === "user"
-                ? "bg-selection-bg p-2 whitespace-pre-wrap wrap-anywhere"
-                : m.role === "tool"
-                  ? "text-muted-foreground"
-                  : "whitespace-pre-wrap wrap-anywhere"
-            }
-          >
-            {m.content}
-          </div>
-        ))}
-      </div>
-      <div className="grid gap-2 border-t border-border p-3">
-        {error ? (
-          <p role="alert" className="max-h-24 overflow-auto break-all text-destructive">
-            {error}
-          </p>
-        ) : (
-          status && <output>{status}</output>
-        )}
-        {picked && <span className="truncate text-primary">点选范围 · {picked.target.layerId}</span>}
-        {images.length > 0 && (
-          <div className="flex gap-2">
-            {images.map((img, i) => (
-              <Button
-                key={i}
-                size="sm"
-                variant="outline"
-                aria-label={"移除图片 " + (i + 1)}
-                disabled={busy}
-                onClick={() => session.setState({ images: images.filter((_, j) => j !== i) })}
-              >
-                <img src={img.data} alt={img.label} className="size-6 object-cover" />
-                <IconX />
-              </Button>
-            ))}
-          </div>
-        )}
-        <Textarea
-          aria-label="配图要求"
-          placeholder="描述配图要求，Enter 发送"
-          className="max-h-40"
-          value={prompt}
-          disabled={busy}
-          onChange={(e) => session.setState({ prompt: e.target.value })}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-              e.preventDefault()
-              send()
-            }
-          }}
-        />
-        <p className="text-muted-foreground">发送后模型可读取地图视图和图层样式，修改草稿前会请你确认。</p>
-        <div className="flex items-center gap-1">
-          <input
-            hidden
-            type="file"
-            accept="image/png,image/jpeg,image/webp"
-            ref={input}
-            onChange={(e) => {
-              const file = e.target.files?.[0]
-              if (file) attach(file)
-              e.target.value = ""
+          <CartographySuggestions
+            onSelect={(text) => {
+              session.setState({ prompt: [prompt, text].filter(Boolean).join("\n") })
+              composer.current?.focus()
             }}
           />
-          <Button
-            size="icon-sm"
-            variant="ghost"
-            aria-label="添加图片"
-            title="添加图片"
-            disabled={!canAttach}
-            onClick={() => input.current?.click()}
-          >
-            <IconPaperclip />
-          </Button>
-          <Button
-            size="icon-sm"
-            variant="ghost"
-            aria-label="截取地图"
-            title="截取地图"
-            disabled={!props.map || !ready || !canAttach}
-            onClick={() => attach()}
-          >
-            <IconCamera />
-          </Button>
-          {busy ? (
-            <Button
-              size="sm"
-              variant="outline"
-              className="ms-auto"
-              onClick={() => controller.current?.abort()}
+        )}
+        <Transcript key={chatId} messages={messages} />
+      </div>
+      <div ref={composerBox} className="relative flex max-h-3/5 shrink-0 flex-col">
+        <div className="grid min-h-0 gap-2 overflow-auto px-3 pb-3 pt-1">
+          {error ? (
+            <p
+              role="alert"
+              className="max-h-20 overflow-auto bg-destructive/5 p-2 break-all text-destructive"
             >
-              停止
-            </Button>
+              {error}
+            </p>
           ) : (
-            <Button
-              size="sm"
-              className="ms-auto"
-              disabled={configured && (!ready || (!prompt.trim() && !images.length))}
-              onClick={send}
-            >
-              <IconSend />
-              {configured ? "发送" : "设置模型"}
-            </Button>
+            status && (
+              <output className="flex items-center gap-2 text-muted-foreground">
+                {busy && <IconLoader2 className="size-4 shrink-0 text-primary motion-safe:animate-spin" />}
+                {status}
+              </output>
+            )
           )}
+          <InputGroup className="min-w-0">
+            {(picked || images.length > 0) && (
+              <InputGroupAddon align="block-start" className="flex-wrap">
+                {picked && (
+                  <span className="truncate bg-selection-bg px-2 py-1 text-body-sm text-primary">
+                    点选范围 · {picked.target.layerId}
+                  </span>
+                )}
+                {images.map((img, i) => (
+                  <Attachment key={i} size="xs" className="min-w-0">
+                    <Dialog>
+                      <DialogTrigger
+                        aria-label={"放大图片 " + (i + 1)}
+                        title="放大预览"
+                        className="cursor-zoom-in"
+                      >
+                        <AttachmentMedia variant="image">
+                          <img src={img.data} alt={img.label} />
+                        </AttachmentMedia>
+                      </DialogTrigger>
+                      <DialogContent
+                        width="min(92vw, 1280px)"
+                        title={<span className="block truncate">{img.label || "图片预览"}</span>}
+                      >
+                        <img
+                          className="min-h-0 max-h-dialog-mobile w-full object-contain"
+                          src={img.data}
+                          alt={img.label}
+                        />
+                      </DialogContent>
+                    </Dialog>
+                    <AttachmentAction
+                      aria-label={"移除图片 " + (i + 1)}
+                      disabled={busy}
+                      onClick={() => session.setState({ images: images.filter((_, j) => j !== i) })}
+                    >
+                      <IconX />
+                    </AttachmentAction>
+                  </Attachment>
+                ))}
+              </InputGroupAddon>
+            )}
+            <LayerMentionInput
+              composer={composer}
+              container={composerBox}
+              layers={style.layers}
+              value={prompt}
+              disabled={busy}
+              onChange={(prompt) => session.setState({ prompt })}
+              onSend={send}
+            />
+            <InputGroupAddon align="block-end">
+              <input
+                hidden
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                ref={input}
+                onChange={(e) => {
+                  const file = e.target.files?.[0]
+                  if (file) attach(file)
+                  e.target.value = ""
+                }}
+              />
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                aria-label="添加图片"
+                title="添加图片"
+                disabled={!canAttach}
+                onClick={() => input.current?.click()}
+              >
+                <IconPaperclip />
+              </Button>
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                aria-label="截取地图"
+                title="截取地图"
+                disabled={!props.map || !ready || !canAttach}
+                onClick={() => attach()}
+              >
+                <IconCamera />
+              </Button>
+              <ModelPicker session={session} busy={busy} />
+              {busy ? (
+                <Button
+                  size="icon-sm"
+                  aria-label="停止"
+                  title="停止"
+                  onClick={() => controller.current?.abort()}
+                >
+                  <IconSquare className="fill-current" />
+                </Button>
+              ) : (
+                <Button
+                  size="icon-sm"
+                  aria-label={configured ? "发送" : "设置模型"}
+                  title={configured ? "发送 (Enter)" : "设置模型"}
+                  disabled={configured && (!ready || (!prompt.trim() && !images.length))}
+                  onClick={send}
+                >
+                  <IconArrowUp className="size-4" />
+                </Button>
+              )}
+            </InputGroupAddon>
+          </InputGroup>
         </div>
       </div>
+    </div>
+  )
+}
+
+function Transcript({ messages }: { messages: AIMessage[] }) {
+  const turns: AIMessage[][] = []
+  for (const m of messages) {
+    if (!turns.length || m.role === "user") turns.push([])
+    turns[turns.length - 1].push(m)
+  }
+  return turns.map((turn, index) => {
+    const user = turn[0].role === "user" ? turn[0] : undefined
+    const reply = turn.slice(user ? 1 : 0)
+    const answer = reply.at(-1)
+    return (
+      <div key={index} className="grid min-w-0 shrink-0 gap-3">
+        {user && <CartographyMessage message={user} />}
+        {reply.length > 0 && (
+          <Message>
+            <MessageContent>
+              <MessageHeader>
+                <IconSparkles className="size-4" />
+                AI 配图
+              </MessageHeader>
+              <CartographyTrace messages={reply} />
+              {answer?.role === "assistant" && <CartographyMessage message={answer} />}
+            </MessageContent>
+          </Message>
+        )}
+      </div>
+    )
+  })
+}
+
+function CartographyMessage({ message }: { message: AIMessage }) {
+  if (message.role === "user")
+    return (
+      <Message align="end">
+        <MessageContent>
+          <Bubble variant="tinted">
+            <BubbleContent className="whitespace-pre-wrap wrap-anywhere">
+              {message.layerIds?.length ? (
+                <LayerText text={message.content} ids={new Set(message.layerIds)} />
+              ) : (
+                message.content
+              )}
+            </BubbleContent>
+          </Bubble>
+        </MessageContent>
+      </Message>
+    )
+  return (
+    <div className="text-body-sm leading-relaxed wrap-anywhere [&_code]:bg-muted [&_code]:px-1 [&_li]:my-1 [&_ol]:list-decimal [&_ol]:ps-5 [&_p]:my-1 [&_pre]:overflow-auto [&_pre]:bg-muted [&_pre]:p-2 [&_ul]:list-disc [&_ul]:ps-5">
+      <Markdown skipHtml disallowedElements={["img", "a"]} unwrapDisallowed>
+        {message.content}
+      </Markdown>
     </div>
   )
 }

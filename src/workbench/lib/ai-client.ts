@@ -2,24 +2,25 @@
 import { z } from "zod"
 import { MAX_IMAGES, type MapImage } from "./ai-map-runtime"
 
-export type AIProfile = { id: string; name: string; model: string }
 export type AIMessage = {
   role: "user" | "assistant" | "tool"
   content: string
+  layerIds?: string[]
   calls?: { id: string; name: string; arguments: string }[]
   call_id?: string
-  continuation?: unknown
+  step?: { name: string; title: string; detail: string; error?: string }
+
   images?: MapImage[]
 }
 
 export type AIConfig = {
-  protocol: "muse" | "compatible"
+  protocol: "openai" | "anthropic"
   endpoint: string
   model: string
   apiKey: string
 }
 
-export function endpoint(config: AIConfig, path: "profiles" | "chat") {
+export function endpoint(config: AIConfig) {
   if (!config.endpoint.trim()) throw new Error("请先配置 AI 服务地址")
   const address = config.endpoint.trim()
   if (!/^(https?:\/\/|\/(?!\/))/i.test(address) || address.includes("\\")) {
@@ -37,58 +38,73 @@ export function endpoint(config: AIConfig, path: "profiles" | "chat") {
     throw new Error("请使用 HTTPS 或本机服务地址，不要在地址中填写密钥或参数")
   }
   const base = url.href.replace(/\/+$/, "")
-  return config.protocol === "muse"
-    ? base + "/" + path
-    : base.endsWith("/chat/completions")
-      ? base
-      : base + "/chat/completions"
+  const suffix = config.protocol === "anthropic" ? "/messages" : "/chat/completions"
+  if (base.endsWith(suffix)) return base
+  if (/\/(messages|chat\/completions)$/.test(base)) throw new Error("服务地址与所选类型不匹配")
+  return base + (url.pathname === "/" ? "/v1" : "") + suffix
 }
 
-async function request(config: AIConfig, signal: AbortSignal, body?: unknown) {
-  const response = await fetch(endpoint(config, body ? "chat" : "profiles"), {
+async function request(config: AIConfig, signal: AbortSignal, body: unknown) {
+  const key = config.apiKey.trim()
+  const headers = new Headers({ "Content-Type": "application/json" })
+  if (config.protocol === "anthropic") {
+    headers.set("anthropic-version", "2023-06-01")
+    headers.set("anthropic-dangerous-direct-browser-access", "true")
+    if (key) headers.set("x-api-key", key)
+  } else if (key) headers.set("Authorization", "Bearer " + key)
+  const response = await fetch(endpoint(config), {
     signal: AbortSignal.any([signal, AbortSignal.timeout(100_000)]),
     redirect: "error",
-    credentials: config.protocol === "muse" ? "same-origin" : "omit",
-    headers: {
-      ...(body ? { "Content-Type": "application/json" } : {}),
-      ...(config.apiKey.trim() ? { Authorization: "Bearer " + config.apiKey.trim() } : {}),
-    },
-    ...(body ? { method: "POST", body: JSON.stringify(body) } : {}),
+    credentials: "omit",
+    headers,
+    method: "POST",
+    body: JSON.stringify(body),
   })
   if (!response.ok) throw new Error("AI 请求失败（HTTP " + response.status + "），请检查地址、权限和模型")
   return response.json()
-}
-
-export async function profiles(config: AIConfig, signal: AbortSignal): Promise<AIProfile[]> {
-  const result = await request(config, signal)
-  return z.array(z.object({ id: z.string(), name: z.string(), model: z.string() })).parse(result.data)
 }
 
 const call = z.object({ id: z.string(), name: z.string(), arguments: z.string() })
 const assistant = z.object({
   content: z.string().nullish(),
   calls: z.array(call).max(32).nullish(),
-  continuation: z.unknown().optional(),
 })
 
 async function chat(
   config: AIConfig,
   messages: AIMessage[],
-  context: string,
+
   signal: AbortSignal,
 ): Promise<AIMessage> {
   let raw
-  if (config.protocol === "muse") {
-    const result = await request(config, signal, {
-      mode: "cartography",
-      profile_id: config.model,
-      messages,
-      context,
-    })
-    raw = result.data?.message
+  const { compatibleRequest, anthropicRequest } = await import("./ai-compatible")
+  signal.throwIfAborted()
+  if (config.protocol === "anthropic") {
+    const result = await request(config, signal, anthropicRequest(config.model, messages))
+    const blocks = z
+      .array(
+        z.discriminatedUnion("type", [
+          z.object({ type: z.literal("text"), text: z.string() }),
+          z.object({
+            type: z.literal("tool_use"),
+            id: z.string(),
+            name: z.string(),
+            input: z.record(z.string(), z.unknown()),
+          }),
+        ]),
+      )
+      .parse(result.content)
+    if (result.stop_reason === "max_tokens") throw new Error("模型输出已截断，请拆分配图要求后重试")
+    raw = {
+      content: blocks
+        .filter((b) => b.type === "text")
+        .map((b) => b.text)
+        .join("\n"),
+      calls: blocks
+        .filter((b) => b.type === "tool_use")
+        .map((b) => ({ id: b.id, name: b.name, arguments: JSON.stringify(b.input) })),
+    }
   } else {
-    const { compatibleRequest } = await import("./ai-compatible")
-    signal.throwIfAborted()
     const result = await request(config, signal, compatibleRequest(config.model, messages))
     const message = result.choices?.[0]?.message
     raw = {
@@ -109,10 +125,9 @@ export async function runCartography(options: {
   config: AIConfig
   messages: AIMessage[]
   signal: AbortSignal
-  context: string
   execute(name: string, args: Record<string, unknown>): unknown | Promise<unknown>
   onMessage(text: string): void
-  onToolResult?(name: string, failed: boolean): void
+  onToolResult?(name: string, args: Record<string, unknown>, result: unknown): void
   assertCurrent(): void
 }) {
   const messages = [...options.messages]
@@ -134,7 +149,7 @@ export async function runCartography(options: {
         230 * 1024
     )
       throw new Error("AI_CONTEXT_LIMIT：本次配图上下文已满，已完成的草稿保留，请拆分要求继续")
-    const message = await chat(options.config, messages, options.context, options.signal)
+    const message = await chat(options.config, messages, options.signal)
     options.signal.throwIfAborted()
     options.assertCurrent()
     messages.push(message)
@@ -145,9 +160,11 @@ export async function runCartography(options: {
       options.signal.throwIfAborted()
       options.assertCurrent()
       let result: unknown
+      let input: Record<string, unknown> = {}
       try {
         const args = JSON.parse(call.arguments)
         if (!args || typeof args !== "object" || Array.isArray(args)) throw new Error("AI_INVALID_INPUT")
+        input = args
         result = await options.execute(call.name, args)
         options.signal.throwIfAborted()
         options.assertCurrent()
@@ -162,7 +179,7 @@ export async function runCartography(options: {
         result = { error: error instanceof Error ? error.message : "AI_TOOL_FAILED" }
       }
       messages.push({ role: "tool", call_id: call.id, content: JSON.stringify(result) })
-      options.onToolResult?.(call.name, !!result && typeof result === "object" && "error" in result)
+      options.onToolResult?.(call.name, input, result)
     }
     // All tool calls must be answered before adding a visual observation.
     if (captures.length)

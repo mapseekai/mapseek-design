@@ -68,3 +68,18 @@ it("refuses conflicting edits and deletions to the same note", async () => {
     .rejects.toThrow(MapNoteConflict)
   expect(readMapNotes({ current: key })).toEqual(newer)
 })
+
+it("can edit a newly stored layer note with omitted optional fields", async () => {
+  const layer: MapNote = {
+    id: "water", text: "blue", scope: "layer", resolved: false, match: undefined,
+    target: {
+      anchor: [121, 31], layerId: "water", sourceId: "source", properties: {},
+      geometryType: "Polygon", sourceLayer: undefined, featureId: undefined,
+    },
+  }
+  const first = await writeMapNotes(key, [], [layer], ensure)
+  expect(first).toStrictEqual(readMapNotes({ current: key }))
+  const edited = await writeMapNotes(key, first, [{ ...layer, text: "green" }], ensure)
+  expect(edited[0].text).toBe("green")
+  await expect(writeMapNotes(key, first, [{ ...layer, text: "red" }], ensure)).rejects.toThrow(MapNoteConflict)
+})
