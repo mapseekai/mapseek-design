@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react"
+import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react"
 import { createPortal } from "react-dom"
 import { useTranslation } from "react-i18next"
 import { IconAt } from "@tabler/icons-react"
@@ -58,7 +58,15 @@ type Props = {
   composer: RefObject<HTMLElement | null>
   container: RefObject<HTMLDivElement | null>
 }
-export function LayerMentionInput({ layers, value, disabled, onChange, onSend, composer, container }: Props) {
+export function LayerMentionInput({
+  layers,
+  value,
+  disabled,
+  onChange,
+  onSend,
+  composer: composerRef,
+  container,
+}: Props) {
   const { t } = useTranslation()
   const ids = useMemo(() => new Set(layers.map((l) => l.id)), [layers])
   const host = useRef<HTMLDivElement>(null)
@@ -101,7 +109,7 @@ export function LayerMentionInput({ layers, value, disabled, onChange, onSend, c
     setToken(match && empty ? { start: match.index, end, text } : null)
     setIndex(0)
   }
-  const base = useMemo(
+  const createBase = useCallback(
     () => [
       EditorView.lineWrapping,
       placeholder("描述配图要求，输入 @ 选择图层"),
@@ -120,16 +128,16 @@ export function LayerMentionInput({ layers, value, disabled, onChange, onSend, c
     const view = new EditorView({
       parent: host.current ?? undefined,
       doc: latest.current.value,
-      extensions: [base, config.of([])],
+      extensions: [createBase(), config.of([])],
     })
-    composer.current = view.contentDOM
+    composerRef.current = view.contentDOM
     editor.current = view
     return () => {
-      composer.current = null
+      composerRef.current = null
       editor.current = null
       view.destroy()
     }
-  }, [composer, config, base])
+  }, [composerRef, config, createBase])
 
   const tags = useMemo(() => {
     const build = (state: EditorState) =>
@@ -174,11 +182,11 @@ export function LayerMentionInput({ layers, value, disabled, onChange, onSend, c
       EditorState.create({
         doc: value,
         selection: { anchor: value.length },
-        extensions: [base, config.of(config.get(view.state) ?? [])],
+        extensions: [createBase(), config.of(config.get(view.state) ?? [])],
       }),
     )
     setToken(null)
-  }, [value, base, config])
+  }, [value, createBase, config])
 
   function replace(from: number, to: number, insert: string) {
     const view = editor.current

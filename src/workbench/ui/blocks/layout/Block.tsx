@@ -1,4 +1,4 @@
-import { FieldAccessibilityContext } from "../../lib/field-accessibility"
+import { FieldAccessibilityContext, useFieldIds } from "../../lib/field-accessibility"
 import React, { useRef, type PropsWithChildren, type ReactNode } from "react"
 import { cn } from "../../lib/utils"
 import { Label } from "../../components/label"
@@ -42,8 +42,8 @@ export const Block: React.FC<BlockProps> = (props) => {
     <Label tone={props.error ? "destructive" : "muted"}>{props.label}</Label>
   )
 
-  const labelId = React.useId()
-  const errorId = React.useId()
+  const ids = useFieldIds(!!props.error)
+  const { labelId, errorId } = ids
   const rootRef = React.useRef<HTMLDivElement>(null)
   React.useEffect(() => {
     const input = rootRef.current?.querySelector<HTMLElement>(
@@ -53,9 +53,7 @@ export const Block: React.FC<BlockProps> = (props) => {
     if (input?.id && label) label.htmlFor = input.id
   }, [labelId])
   return (
-    <FieldAccessibilityContext.Provider
-      value={{ labelId, errorId: props.error ? errorId : undefined }}
-    >
+    <FieldAccessibilityContext.Provider value={ids}>
       <div ref={rootRef} className="w-full" data-invalid={props.error ? true : undefined}>
         <div data-wd-key={props["data-wd-key"]} className={containerClasses}>
           {props.wideMode ? (

@@ -13,8 +13,8 @@ type FieldSourceLayerProps = {
 }
 
 const FieldSourceLayer: React.FC<FieldSourceLayerProps> = ({
-  onChange = () => {},
-  sourceLayerIds = [],
+  onChange,
+  sourceLayerIds,
   value,
   error,
   wideMode,
@@ -34,12 +34,12 @@ const FieldSourceLayer: React.FC<FieldSourceLayerProps> = ({
           aria-label={t("Source Layer")}
           list={listId}
           value={value ?? ""}
-          onChange={(event) => onChange(event.target.value || undefined)}
+          onChange={(event) => onChange?.(event.target.value || undefined)}
           placeholder={t("Source Layer")}
           data-wd-key="layer-source-layer.input"
         />
         <datalist id={listId}>
-          {sourceLayerIds.map((id) => (
+          {sourceLayerIds?.map((id) => (
             <option key={id} value={id}>{id}</option>
           ))}
         </datalist>

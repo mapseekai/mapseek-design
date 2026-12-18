@@ -160,6 +160,8 @@ const MapCoordinateOverlay: React.FC<MapCoordinateOverlayProps> = ({
   )
 }
 
+const DEFAULT_MAP_OPTIONS: NonNullable<MapMaplibreGlInternalProps["options"]> = {}
+
 const MapMaplibreGlInternal: React.FC<MapMaplibreGlInternalProps> = React.memo(
   ({
     onDataChange,
@@ -170,7 +172,7 @@ const MapMaplibreGlInternal: React.FC<MapMaplibreGlInternalProps> = React.memo(
     inspectModeEnabled,
     useMap = useMapInstance,
     designMode = false,
-    options = {},
+    options = DEFAULT_MAP_OPTIONS,
     replaceAccessTokens,
     onChange,
     projectionType,

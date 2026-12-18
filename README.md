@@ -11,7 +11,9 @@ bun install --frozen-lockfile
 bun run dev
 ```
 
-运行 `bun run lint` 可一次完成 Oxlint 和 `@shadcn/lint` 检查。CI 使用同一命令，违反已启用的 shadcn 规则会导致检查失败。
+本地和 CI 都用 `bun run lint` 运行 Oxlint，包含 `@shadcn/lint` 和 React 规则。Hooks 调用及依赖、列表 key、无返回值的 useMemo、在 Effect 中派生状态、不稳定的默认属性和 Context 值、组件内定义组件等问题会使检查失败。
+
+React 规则覆盖 Vercel React Best Practices 中可静态判断的部分。请求是否可以并行、资源加载时机和实际渲染开销仍需结合代码审查和性能分析。
 
 打开命令显示的本地地址。左侧是图层、数据源、代码和样式设置，选择图层后会显示原来的属性编辑面板。
 

@@ -22,14 +22,16 @@ export type ModalDebugProps = {
   }
 }
 
+const EMPTY_DEBUG_OPTIONS: Record<string, boolean> = {}
+
 const ModalDebug: React.FC<ModalDebugProps> = ({
   isOpen,
   renderer,
   onChangeMaplibreGlDebug,
   onChangeOpenlayersDebug,
   onOpenToggle,
-  maplibreGlDebugOptions = {},
-  openlayersDebugOptions = {},
+  maplibreGlDebugOptions = EMPTY_DEBUG_OPTIONS,
+  openlayersDebugOptions = EMPTY_DEBUG_OPTIONS,
   mapView,
 }) => {
   const { t } = useTranslation()

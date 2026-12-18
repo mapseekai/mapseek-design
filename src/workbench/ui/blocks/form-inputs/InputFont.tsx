@@ -15,11 +15,13 @@ export type InputFontProps = {
  * Font-stack editor: a column of autocomplete rows, always trailing one empty
  * row so the user can append. Domain-free. See BLOCKS-EXTRACTION.md § form-inputs.
  */
+const EMPTY_FONTS: string[] = []
+
 export const InputFont: React.FC<InputFontProps> = ({
   name,
   value,
   default: defaultValue,
-  fonts = [],
+  fonts = EMPTY_FONTS,
   style,
   onChange,
   "aria-label": ariaLabel,

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, expect, it, vi } from "vitest"
 import { createCartographySession } from "../lib/store/cartography-session"
 import { ConfirmProvider } from "../ui/components/confirm-dialog"
@@ -129,4 +129,29 @@ it("groups repeated layer queries and exposes a failed step on demand", async ()
   expect(await screen.findByText("参数不正确")).toBeTruthy()
   fireEvent.click(screen.getByText("1. water"))
   expect(await screen.findByText("返回 2 个")).toBeTruthy()
+})
+
+it("clears feedback from the previous model when switching profiles", async () => {
+  const { session, show } = setup()
+  const { container } = show()
+  const upload = container.querySelector('input[type="file"]')
+  if (!upload) throw new Error("Missing image input")
+  fireEvent.change(upload, { target: { files: [new File(["x"], "test.txt", { type: "text/plain" })] } })
+  expect(await screen.findByText(/AI_IMAGE_INVALID/)).toBeTruthy()
+  act(() => {
+    session.setState({
+      profiles: [
+        {
+          id: crypto.randomUUID(),
+          name: "Test",
+          protocol: "openai",
+          model: "test",
+          endpoint: "/v1",
+          requiresKey: false,
+          apiKey: "",
+        },
+      ],
+    })
+  })
+  expect(screen.queryByText(/AI_IMAGE_INVALID/)).toBeNull()
 })

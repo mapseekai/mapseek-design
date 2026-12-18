@@ -32,13 +32,13 @@ const ExpressionProperty: React.FC<ExpressionPropertyProps> = ({
   fieldType,
   fieldSpec,
   value,
-  errors = {},
+  errors,
   onDelete,
   onChange,
   onUndo,
   canUndo,
-  onFocus = () => {},
-  onBlur = () => {},
+  onFocus,
+  onBlur,
 }) => {
   const { t } = useTranslation()
   const undoDisabled = canUndo ? !canUndo() : true
@@ -103,7 +103,7 @@ const ExpressionProperty: React.FC<ExpressionPropertyProps> = ({
   )
 
   const fieldKey = fieldType ? `${fieldType}.${fieldName}` : fieldName
-  const error = errors[fieldKey]
+  const error = errors?.[fieldKey]
 
   return (
     <Block

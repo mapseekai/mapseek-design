@@ -41,11 +41,13 @@ const sourceLabels: Record<string, string> = {
   type: "Source type",
 }
 
+const EMPTY_VALUE: Record<string, unknown> = {}
+
 export default function SpecObjectEditor({
-  value = {},
+  value = EMPTY_VALUE,
   spec,
   onChange,
-  exclude = [],
+  exclude,
 }: {
   value?: Record<string, unknown>
   spec: Record<string, StyleFieldSpec>
@@ -70,7 +72,7 @@ export default function SpecObjectEditor({
       }
     >
       {Object.entries(spec)
-        .filter(([key]) => key !== "*" && !exclude.includes(key))
+        .filter(([key]) => key !== "*" && !exclude?.includes(key))
         .map(([key, fieldSpec]) => {
           const label = isSource ? t(sourceLabels[key] ?? key) : key
           const complex =

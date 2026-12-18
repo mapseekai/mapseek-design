@@ -61,10 +61,13 @@ export default function AICartographyPanel(props: Props) {
   const config = profiles[0]
   const configured = !!config && (!config.requiresKey || !!config.apiKey)
   useEffect(() => {
-    setStatus("")
-    setError("")
-    follow.current = true
-  }, [config])
+    return session.subscribe((next, previous) => {
+      if (next.profiles[0] === previous.profiles[0]) return
+      setStatus("")
+      setError("")
+      follow.current = true
+    })
+  }, [session])
   useLayoutEffect(() => {
     latest.current = props
   })

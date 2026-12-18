@@ -1,5 +1,12 @@
-import { createContext, useContext, useId } from "react"
+import { createContext, useContext, useId, useMemo } from "react"
 export const FieldAccessibilityContext = createContext<{ labelId?: string; errorId?: string }>({})
+
+export function useFieldIds(hasError: boolean) {
+  const labelId = useId()
+  const errorId = useId()
+  return useMemo(() => ({ labelId, errorId: hasError ? errorId : undefined }), [labelId, errorId, hasError])
+}
+
 export function useFieldAccessibility<
   T extends {
     id?: string

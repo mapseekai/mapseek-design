@@ -15,8 +15,8 @@ type FieldSourceProps = {
 }
 
 const FieldSource: React.FC<FieldSourceProps> = ({
-  onChange = () => {},
-  sourceIds = [],
+  onChange,
+  sourceIds,
   wdKey,
   value,
   error,
@@ -37,11 +37,11 @@ const FieldSource: React.FC<FieldSourceProps> = ({
           value ? (sourceNames[value] ? `${sourceNames[value]} · ${value}` : value) : undefined
         }
         value={value}
-        onValueChange={(v) => onChange(v || undefined)}
+        onValueChange={(v) => onChange?.(v || undefined)}
         placeholder={t("Source")}
         data-wd-key={wdKey ? `${wdKey}.select` : undefined}
       >
-        {sourceIds.map((src) => (
+        {sourceIds?.map((src) => (
           <Select.Item key={src} value={src}>
             {sourceNames[src] || src}
           </Select.Item>

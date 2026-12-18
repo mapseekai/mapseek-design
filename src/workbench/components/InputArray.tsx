@@ -20,7 +20,7 @@ const InputArray: React.FC<InputArrayProps> = ({
   value: propsValue,
   type,
   length = 0,
-  default: defaultValues = [],
+  default: defaultValues,
   onChange,
   "aria-label": ariaLabel,
   label,

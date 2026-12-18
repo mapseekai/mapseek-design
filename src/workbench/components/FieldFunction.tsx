@@ -104,7 +104,7 @@ const FieldFunction: React.FC<FieldFunctionProps> = ({
   fieldName,
   fieldType,
   fieldSpec,
-  errors = {},
+  errors,
   value,
   isCommon,
   layerFields,
@@ -162,7 +162,7 @@ const FieldFunction: React.FC<FieldFunctionProps> = ({
   }, [onTransitionPropertyChange, onTransitionChange, fieldName])
 
   const fieldKey = fieldType ? `${fieldType}.${fieldName}` : fieldName
-  const error = findPropertyOrTransitionError(errors, fieldKey)
+  const error = errors && findPropertyOrTransitionError(errors, fieldKey)
   const slider = useSliderDraft<number>(
     (next) => onPreview?.(fieldName, next),
     (next) => {

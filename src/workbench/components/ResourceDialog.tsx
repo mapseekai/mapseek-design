@@ -18,7 +18,7 @@ type ResourceDialogProps = {
 }
 
 export default function ResourceDialog({
-  kind, initial, existingIds = [], currentGlyphs, onSave, onRemove,
+  kind, initial, existingIds, currentGlyphs, onSave, onRemove,
 }: ResourceDialogProps) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
@@ -32,7 +32,7 @@ export default function ResourceDialog({
   const replacing = font && !initial && !!currentGlyphs
   const id = identifier.trim()
   const url = address.trim()
-  const duplicate = !font && id !== initial?.id && existingIds.includes(id)
+  const duplicate = !font && id !== initial?.id && existingIds?.includes(id)
   const valid = url && validateUrl(url) === UrlValidationError.None && (font
     ? url.includes("{fontstack}") && url.includes("{range}") && url !== currentGlyphs
     : id && !duplicate && !/\.(png|json)($|[?#])/i.test(url))
@@ -41,7 +41,7 @@ export default function ResourceDialog({
     if (next) {
       setAddress(initial?.url ?? "")
       let nextId = "default"
-      for (let i = 1; existingIds.includes(nextId); i++) nextId = `sprite${i}`
+      for (let i = 1; existingIds?.includes(nextId); i++) nextId = `sprite${i}`
       setIdentifier(initial?.id ?? nextId)
     }
     setOpen(next)

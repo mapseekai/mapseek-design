@@ -28,7 +28,7 @@ type AddSourceProps = {
   onAdd(id: string, source: SourceSpecification): void
 }
 
-export const AddSource: React.FC<AddSourceProps> = ({ onAdd, existingSourceIds = [] }) => {
+export const AddSource: React.FC<AddSourceProps> = ({ onAdd, existingSourceIds }) => {
   const { t } = useTranslation()
   const [sourceId, setSourceId] = useState(() => style.generateId())
   const [mode, setMode] = useState<EditorMode>("tilejson_vector")
@@ -150,7 +150,7 @@ export const AddSource: React.FC<AddSourceProps> = ({ onAdd, existingSourceIds =
   }
 
   const handleAdd = () => {
-    if (!sourceId.trim() || existingSourceIds.includes(sourceId)) {
+    if (!sourceId.trim() || existingSourceIds?.includes(sourceId)) {
       useEditorUiStore.getState().setInfos([t("Source ID must be nonempty and unique.")])
       return
     }

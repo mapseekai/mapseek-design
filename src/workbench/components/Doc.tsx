@@ -15,36 +15,33 @@ type DocProps = {
   }
 }
 
+const markdownComponents: Components = {
+  a: ({ node: _node, className, children, ...props }) => (
+    <a
+      {...props}
+      target="_blank"
+      className={className ? `text-primary underline ${className}` : "text-primary underline"}
+    >{children ?? props.href}</a>
+  ),
+  code: ({ className, children, ...props }) => (
+    <code
+      {...props}
+      className={
+        className
+          ? `rounded-none bg-muted px-1 py-0.5 font-mono text-body-sm ${className}`
+          : "rounded-none bg-muted px-1 py-0.5 font-mono text-body-sm"
+      }
+    >
+      {children}
+    </code>
+  ),
+}
+
 const Doc: React.FC<DocProps> = ({ fieldSpec }) => {
   const { t } = useTranslation()
   const { doc, values, docUrl, docUrlLinkText } = fieldSpec
 
   const renderValues = !!values && !Array.isArray(values)
-
-  const markdownComponents = React.useMemo<Components>(
-    () => ({
-      a: ({ node: _node, className, children, ...props }) => (
-        <a
-          {...props}
-          target="_blank"
-          className={className ? `text-primary underline ${className}` : "text-primary underline"}
-        >{children ?? props.href}</a>
-      ),
-      code: ({ className, children, ...props }) => (
-        <code
-          {...props}
-          className={
-            className
-              ? `rounded-none bg-muted px-1 py-0.5 font-mono text-body-sm ${className}`
-              : "rounded-none bg-muted px-1 py-0.5 font-mono text-body-sm"
-          }
-        >
-          {children}
-        </code>
-      ),
-    }),
-    [],
-  )
 
   return (
     <div className="flex flex-col gap-3 text-body-sm text-muted-foreground">
