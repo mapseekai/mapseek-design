@@ -1,6 +1,7 @@
 import isEqual from "lodash.isequal"
 import "../lib/maplibre-worker"
-import { useEffectEvent, useEffect, useRef, useState } from "react"
+import { MapResourcesContext } from "../lib/map-resources"
+import { useContext, useEffectEvent, useEffect, useRef, useState } from "react"
 import * as MapLibreGl from "maplibre-gl"
 import {
   type Map as MapLibreMap,
@@ -40,6 +41,57 @@ type UseMapInstanceOptions = Partial<MapOptions> & {
 
 const EMPTY_OPTIONS: UseMapInstanceOptions = {}
 
+// MapLibre 6 serializes the growing style for each layer added by a diff.
+// Avoid that cost on bulk replacements, even when two styles reuse layer IDs.
+const BULK_LAYER_COUNT = 32
+
+type LayerIdentity = { type: string; source?: string; "source-layer"?: string }
+
+function canReuseLayer(before: LayerIdentity | undefined, next: LayerIdentity) {
+  return (
+    before?.type === next.type &&
+    before.source === next.source &&
+    before["source-layer"] === next["source-layer"]
+  )
+}
+
+function shouldDiffStyle(previous: StyleSpecification | null, next: StyleSpecification) {
+  if (!previous || (previous.layers.length === 0 && next.layers.length > 0)) return false
+  if (next.layers.length < BULK_LAYER_COUNT) return true
+  if (next.layers.length - previous.layers.length >= BULK_LAYER_COUNT) return false
+
+  if ("id" in previous && "id" in next && previous.id !== next.id) return false
+
+  // Source replacements also recreate their dependent layers. MapLibre can
+  // update GeoJSON data in place when the source options are unchanged.
+  const replacedSources = new Set<string>()
+  if (previous.sources !== next.sources) {
+    for (const [id, source] of Object.entries(next.sources)) {
+      const before = previous.sources[id]
+      if (before === source) continue
+      const reusable = before?.type === "geojson" && source.type === "geojson"
+        ? isEqual({ ...before, data: undefined }, { ...source, data: undefined })
+        : isEqual(before, source)
+      if (!reusable) replacedSources.add(id)
+    }
+  }
+
+  // As in MapLibre's diffLayers, a new type or source recreates the layer.
+  // Group visibility and paint changes can still use the incremental path.
+  const existing = new Map(previous.layers.map((layer) => [layer.id, layer]))
+  let additions = 0
+  for (const layer of next.layers) {
+    if (
+      !canReuseLayer(existing.get(layer.id), layer) ||
+      ("source" in layer && replacedSources.has(layer.source))
+    ) {
+      additions++
+      if (additions >= BULK_LAYER_COUNT) return false
+    }
+  }
+  return true
+}
+
 type UseMapInstanceProps = {
   container: HTMLElement | null
   mapStyle: StyleSpecification
@@ -67,8 +119,10 @@ export const useMapInstance = ({
   prepareStyle,
   resolveStyle,
 }: UseMapInstanceProps) => {
+  const resources = useContext(MapResourcesContext)
   const [map, setMap] = useState<MapLibreMap | null>(null)
   const appliedStyle = useRef<StyleSpecification | null>(null)
+  const stylePending = useRef(true)
   const mapRef = useRef<MapLibreMap | null>(null)
   const callbacksRef = useRef({
     onChange,
@@ -99,8 +153,11 @@ export const useMapInstance = ({
     let hasLoaded = false
     const releasePmtilesProtocol = acquirePmtilesProtocol()
 
-    const transformRequest = async (url: string, type?: ResourceType): Promise<RequestParameters> =>
-      (await callbacksRef.current.transformRequest?.(url, type)) ?? { url }
+    if (resources) MapLibreGl.addProtocol(resources.protocol, resources.load)
+    const transformRequest = async (url: string, type?: ResourceType): Promise<RequestParameters> => {
+      const request = (await callbacksRef.current.transformRequest?.(url, type)) ?? { url }
+      return resources?.transform(url, type, request) ?? request
+    }
 
     const mapOpts: MapOptions = {
       ...options,
@@ -125,6 +182,7 @@ export const useMapInstance = ({
     }
 
     const mapInstance = new MapLibreGl.Map(mapOpts)
+    stylePending.current = true
     mapRef.current = mapInstance
     appliedStyle.current = resolveStyle ? null : mapStyle
 
@@ -147,6 +205,7 @@ export const useMapInstance = ({
 
     mapInstance.on("style.load", () => {
       if (cancelled) return
+      stylePending.current = false
       setMap(mapInstance)
       if (!hasLoaded) {
         hasLoaded = true
@@ -179,11 +238,12 @@ export const useMapInstance = ({
       callbacksRef.current.onMapRemoved?.(mapInstance)
       mapInstance.remove()
       releasePmtilesProtocol()
+      if (resources) MapLibreGl.removeProtocol(resources.protocol)
       mapRef.current = null
       appliedStyle.current = null
       setMap(null)
     }
-  }, [container]) // Re-create map if container changes, but usually container ref is stable.
+  }, [container, resources]) // Re-create map if container changes, but usually container ref is stable.
   // Dependency on mapStyle is tricky: we usually setStyle, not recreate map.
   // We handle setStyle in a separate effect.
 
@@ -195,10 +255,12 @@ export const useMapInstance = ({
     const applyStyle = (next: StyleSpecification) => {
       const previous = appliedStyle.current
       if (previous === next || isEqual(previous, next)) return
-      mapInstance.setStyle(prepareStyle?.(next, previous ?? undefined, mapInstance) ?? next, {
-        diff: true,
-        validate: false,
-      })
+      // A full load finishes asynchronously. Replace an unfinished style instead
+      // of trying to diff against layers MapLibre hasn't installed yet.
+      const diff = !stylePending.current && shouldDiffStyle(previous, next)
+      const prepared = prepareStyle?.(next, previous ?? undefined, mapInstance) ?? next
+      stylePending.current = !diff
+      mapInstance.setStyle(prepared, { diff, validate: false })
       if (
         next.center &&
         (!previous ||
@@ -229,7 +291,7 @@ export const useMapInstance = ({
     }
     void load()
     return () => controller.abort()
-  }, [mapStyle, container, prepareStyle, resolveStyle])
+  }, [mapStyle, container, resources, prepareStyle, resolveStyle])
 
   // Handle Option Updates
   useEffect(() => {

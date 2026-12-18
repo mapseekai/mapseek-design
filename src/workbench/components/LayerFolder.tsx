@@ -1,3 +1,4 @@
+import type { ListPosition } from "./LayerWindow"
 import { folderIcon, FolderIcons } from "./FolderIcons"
 import React from "react"
 import { useDraggable } from "@dnd-kit/react"
@@ -7,7 +8,7 @@ import { Dialog, DialogContent, DialogBody, DialogFooter } from "../ui/component
 import { DropdownMenuSeparator, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../ui/components/dropdown-menu"
 import { cn } from "../lib/utils"
 
-export function FolderName({ name = "", names, onClose }: {
+export function FolderName({ name = "", names, onClose, ...aria }: ListPosition & {
   name?: string
   names: string[]
   onClose: (name?: string) => void
@@ -18,7 +19,7 @@ export function FolderName({ name = "", names, onClose }: {
   const trimmed = value.trim()
   const duplicate = trimmed !== name && names.includes(trimmed)
   return (
-    <li className="mx-2 py-1">
+    <li {...aria} className="mx-2 py-1">
       <form className="flex items-center gap-1" onSubmit={e => {
         e.preventDefault()
         if (trimmed && !duplicate) onClose(trimmed)
@@ -36,7 +37,7 @@ export function FolderName({ name = "", names, onClose }: {
   )
 }
 
-export function LayerFolder({ icon, onIcon, name, count, collapsed, hidden, position, total, onCollapse, onVisibility, onRename, onMove, onUngroup, onDelete }: {
+export function LayerFolder({ icon, onIcon, name, count, collapsed, hidden, position, total, onCollapse, onVisibility, onRename, onMove, onUngroup, onDelete, ...aria }: ListPosition & {
   name: string
   icon?: string
   onIcon(icon?: string): void
@@ -61,7 +62,7 @@ export function LayerFolder({ icon, onIcon, name, count, collapsed, hidden, posi
   const Folder = selected?.[2] ?? (collapsed ? IconFolder : IconFolderOpen)
   const Eye = hidden ? IconEyeOff : IconEye
   return (
-    <li data-group-name={name} data-position={position} className={cn("mx-1.5 border border-transparent bg-muted/50 px-1 text-body-md",
+    <li {...aria} data-group-name={name} data-position={position} className={cn("mx-1.5 border border-transparent bg-muted/50 px-1 text-body-md",
       drag.isDragSource && "opacity-50")}>
       <div className="flex h-8 items-center">
         <button type="button" ref={drag.ref}

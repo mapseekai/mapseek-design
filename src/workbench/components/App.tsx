@@ -1,3 +1,4 @@
+import { validateLayerEdit } from "../lib/validate-layer-edit"
 import { toggleVisibility } from "../lib/layer-visibility"
 import React from "react"
 import {
@@ -29,6 +30,7 @@ import { validateStyleMin } from "@maplibre/maplibre-gl-style-spec"
 import { RevisionStore } from "../../revisions"
 import type { StyleFieldSpec, StyleSpecRoot } from "../../style-spec-types"
 
+import { MapResources, MapResourcesContext } from "../lib/map-resources"
 import MapMaplibreGl from "./MapMaplibreGl"
 import type { OpenLayersCamera } from "./MapOpenLayers"
 import LayerList from "./LayerList"
@@ -225,9 +227,11 @@ export class App extends React.Component<AppProps, AppState> {
   layerWatcher: LayerWatcher
   private sourceInputs?: Pick<StyleSpecification, "sources" | "metadata">
   private sourceEntries = new globalThis.Map<string, SourceEntry>()
+  private resources = new MapResources(url => this.tileJsonRequests.has(url))
   private tileJsonRequests = new globalThis.Map<string, TileJsonRequest>()
   draftSaveTimer: ReturnType<typeof setTimeout> | null = null
   pendingDraft: StyleSpecificationWithId | null = null
+  private validatedDraft?: StyleSpecificationWithId
   private pendingValidation?: "valid" | "invalid"
   urlStateTimer: ReturnType<typeof setTimeout> | null = null
   fontsRequest = 0
@@ -369,6 +373,7 @@ export class App extends React.Component<AppProps, AppState> {
       this.onStyleChanged(snapshot, { save: false })
     ui.setRemoteSaving(true)
     this.saving = true
+    this.validatedDraft = snapshot
     this.setState({ saveStatus: "saving", mapStyle: snapshot })
     if (this.draftSaveTimer !== null) {
       globalThis.clearTimeout(this.draftSaveTimer)
@@ -610,6 +615,7 @@ export class App extends React.Component<AppProps, AppState> {
     for (const request of this.tileJsonRequests.values()) {
       if (request.state.status === "failed") clearTimeout(request.state.retryTimer)
     }
+    this.resources.clear()
     this.tileJsonRequests.clear()
     this.sourceEntries.clear()
     this.sourceInputs = undefined
@@ -677,7 +683,7 @@ export class App extends React.Component<AppProps, AppState> {
       typeof urlTemplate === "string" ? urlTemplate.replace("{key}", accessToken) : urlTemplate
     try {
       const labels = await this.props.host?.fonts(glyphUrl)
-      const fonts = labels ? Object.keys(labels) : await downloadGlyphsMetadata(glyphUrl)
+      const fonts = labels ? Object.keys(labels) : await downloadGlyphsMetadata(glyphUrl, this.resources)
       if (this.isUnmounted || request !== this.fontsRequest) return
       if (labels) useEditorUiStore.setState({ fontNames: labels })
       const uiState = useEditorUiStore.getState()
@@ -737,7 +743,7 @@ export class App extends React.Component<AppProps, AppState> {
       const atlas: SpriteAtlas = { id: entry.id }
       atlas.pending = downloadSpriteMetadata([entry], (previews) => {
         atlas.previews = previews
-      }, this.props.host?.request)
+      }, this.props.host?.request, this.resources)
         .then(
           (icons) => {
             atlas.icons = icons
@@ -792,7 +798,11 @@ export class App extends React.Component<AppProps, AppState> {
 
   onStyleChanged = (
     newStyle: StyleSpecificationWithId,
-    opts: OnStyleChangedOpts & { restoreHistory?: boolean; validatedStyle?: StyleSpecificationWithId } = {},
+    opts: OnStyleChangedOpts & {
+      restoreHistory?: boolean
+      validatedStyle?: StyleSpecificationWithId
+      editedLayerIndex?: number
+    } = {},
   ): void => {
     if (this.state.historyPreview && !opts.restoreHistory && !opts.initialLoad) return
     if (
@@ -814,6 +824,7 @@ export class App extends React.Component<AppProps, AppState> {
       return
     }
     this.draftRevision++
+    const submittedStyle = newStyle
     newStyle = style.ensureStyleValidity(opts.initialLoad ? cloneDeep(newStyle) : newStyle)
     opts = {
       save: true,
@@ -878,7 +889,13 @@ export class App extends React.Component<AppProps, AppState> {
     }
 
     // Normalization (including URL resolution) can change the submitted document.
-    const errors: ValidationError[] = newStyle === opts.validatedStyle ? [] : validateStyleMin(newStyle)
+    const previousValid = this.validatedDraft === this.state.mapStyle
+    const errors: ValidationError[] = newStyle === opts.validatedStyle
+      ? []
+      : previousValid && opts.editedLayerIndex !== undefined && newStyle === submittedStyle
+        ? validateLayerEdit(this.state.mapStyle, newStyle, opts.editedLayerIndex)
+        : validateStyleMin(newStyle)
+    this.validatedDraft = errors.length ? undefined : newStyle
     const mappedErrors: MappedError[] = errors.map((error) => {
       // Special case: Invalid source
       const invalidSourceMatch = error.message.match(/layers\[(\d+)\]: (source "(?:.*)" not found)/)
@@ -922,7 +939,7 @@ export class App extends React.Component<AppProps, AppState> {
     // Keep the last valid preview while preserving every invalid value for correction.
     const dirtyMapStyle = errors.length
       ? (this.state.dirtyMapStyle ??
-        (validateStyleMin(this.state.mapStyle).length ? style.emptyStyle : this.state.mapStyle))
+        (!previousValid && validateStyleMin(this.state.mapStyle).length ? style.emptyStyle : this.state.mapStyle))
       : undefined
 
     if (newStyle["font-faces"] !== this.state.mapStyle["font-faces"]) {
@@ -1144,15 +1161,12 @@ export class App extends React.Component<AppProps, AppState> {
 
   onLayerVisibilityToggle = (index: number) => {
     const layers = this.state.mapStyle.layers
-    const changedLayers = layers.slice(0)
-
-    const layer = { ...changedLayers[index] }
+    const layer = { ...layers[index] }
     const changedLayout = "layout" in layer ? { ...layer.layout } : {}
     changedLayout.visibility = toggleVisibility(changedLayout.visibility)
 
     layer.layout = changedLayout
-    changedLayers[index] = layer
-    this.onLayersChange(changedLayers)
+    this.onLayerChanged(index, layer)
   }
 
   onLayerIdChange = (index: number, _oldId: string, newId: string) => {
@@ -1190,7 +1204,11 @@ export class App extends React.Component<AppProps, AppState> {
     if (previous.id !== layer.id) this.renamedLayers.set(layer, previous)
     changedLayers[index] = layer
 
-    this.onLayersChange(changedLayers, previous.id === layer.id ? undefined : this.updateFolderMember(previous.id, [layer.id]))
+    if (previous.id === layer.id) {
+      this.onStyleChanged({ ...this.state.mapStyle, layers: changedLayers }, { editedLayerIndex: index })
+    } else {
+      this.onLayersChange(changedLayers, this.updateFolderMember(previous.id, [layer.id]))
+    }
   }
 
   setMapState = (newState: MapState) => {
@@ -1323,10 +1341,7 @@ export class App extends React.Component<AppProps, AppState> {
         const resource = this.props.host?.request(url)
         const json: unknown = url.startsWith("pmtiles://")
           ? await new PMTiles(url.substring(10)).getTileJson("")
-          : await fetch(resource?.url ?? url, { mode: "cors", ...resource }).then((response) => {
-              if (!response.ok) throw new Error(`TileJSON HTTP ${response.status}`)
-              return response.json()
-            })
+          : (await this.resources.get(resource?.url ?? url, false, resource)).data
         if (this.isUnmounted || this.tileJsonRequests.get(url) !== request) return
         const rawLayers =
           json && typeof json === "object" && "vector_layers" in json ? json.vector_layers : undefined
@@ -1922,7 +1937,7 @@ export class App extends React.Component<AppProps, AppState> {
             />
           ) : undefined
         }
-        map={this.mapRenderer()}
+        map={<MapResourcesContext value={this.resources}>{this.mapRenderer()}</MapResourcesContext>}
         modals={modals}
       />
     )

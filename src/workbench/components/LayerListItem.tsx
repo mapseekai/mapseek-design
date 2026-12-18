@@ -1,3 +1,4 @@
+import type { ListPosition } from "./LayerWindow"
 import { isLayerHidden } from "../lib/layer-visibility"
 import React from "react"
 import { cn } from "../lib/utils"
@@ -86,7 +87,7 @@ const DraggableLabel: React.FC<DraggableLabelProps> = (props) => {
   )
 }
 
-type LayerListItemProps = LayerMenuOptions & {
+type LayerListItemProps = LayerMenuOptions & ListPosition & {
   indent?: boolean
   position?: number
   id?: string
@@ -129,6 +130,8 @@ const LayerListItem = React.memo(
   return (
     <li
       ref={ref}
+      aria-posinset={props["aria-posinset"]}
+      aria-setsize={props["aria-setsize"]}
       data-position={props.position}
       data-layer-id={props.layerId}
       data-folder={props.folder}

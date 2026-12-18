@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { downloadSpriteMetadata } from "./metadata"
+import { downloadGlyphsMetadata, downloadSpriteMetadata } from "./metadata"
 
 describe("source-regressions", () => {
   afterEach(() => {
@@ -37,4 +37,18 @@ describe("source-regressions", () => {
     ).toEqual(["pin", "extra:pin"])
     expect(fetch.mock.calls[0][0]).toBe("https://example.test/sprite.json?key=x")
   })
+})
+
+
+it("loads a direct font JSON URL and skips unsupported glyph templates", async () => {
+  const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response('["Regular"]'))
+  try {
+    const url = "https://example.test/fonts.json?key=x"
+    expect(await downloadGlyphsMetadata(url)).toEqual(["Regular"])
+    expect(await downloadGlyphsMetadata("https://example.test/{fontstack}/other.pbf")).toEqual([])
+    expect(fetch).toHaveBeenCalledOnce()
+    expect(fetch.mock.calls[0][0]).toBe(url)
+  } finally {
+    fetch.mockRestore()
+  }
 })

@@ -1,25 +1,23 @@
 import type { StyleSpecification } from "maplibre-gl"
+import { MapResources } from "./map-resources"
+
 type ResourceRequest = (url: string) => RequestInit & { url: string }
-async function loadJSON<T>(url: string, defaultValue: T, request?: ResourceRequest): Promise<T> {
+async function loadJSON<T>(
+  url: string, defaultValue: T, resources: MapResources, request?: ResourceRequest,
+): Promise<T> {
   const resource = request?.(url)
   try {
-    const response = await fetch(resource?.url ?? url, {
-      mode: "cors",
-      credentials: "same-origin",
-      ...resource,
-    })
-    if (!response.ok) {
-      throw new Error("Failed to load metadata for " + url)
-    }
-    return await response.json()
+    return (await resources.get(resource?.url ?? url, false, resource)).data as T
   } catch (error) {
-    if (resource?.headers) throw error
+    if (resource?.headers || (error instanceof Error && error.name === "AbortError")) throw error
     console.warn("Can not load metadata for " + url + ", using default value " + defaultValue, error)
     return defaultValue
   }
 }
 
-export async function downloadGlyphsMetadata(urlTemplate: string): Promise<string[]> {
+export async function downloadGlyphsMetadata(
+  urlTemplate: string, resources = new MapResources(() => false),
+): Promise<string[]> {
   if (!urlTemplate) return []
 
   // Special handling because Tileserver GL serves the fontstacks metadata differently
@@ -30,10 +28,11 @@ export async function downloadGlyphsMetadata(urlTemplate: string): Promise<strin
   if (urlObj.pathname === normPathPart) {
     urlObj.pathname = "/fontstacks.json"
   } else {
+    if (!urlObj.pathname.endsWith(normPathPart) && /%7B(fontstack|range)%7D/i.test(urlObj.href)) return []
     urlObj.pathname = urlObj.pathname.replace(normPathPart, ".json")
   }
   const url = urlObj.toString()
-  const fonts = await loadJSON(url, [] as string[])
+  const fonts = await loadJSON(url, [] as string[], resources)
   return [...new Set(fonts)]
 }
 
@@ -43,6 +42,7 @@ export async function downloadSpriteMetadata(
   sprite: StyleSpecification["sprite"],
   onPreviews?: (previews: Record<string, SpritePreview>) => void,
   request?: ResourceRequest,
+  resources = new MapResources(() => false),
 ): Promise<string[]> {
   if (!sprite) {
     onPreviews?.({})
@@ -52,19 +52,26 @@ export async function downloadSpriteMetadata(
   const previews: Record<string, SpritePreview> = {}
   const groups = await Promise.all(
     sprites.map(async ({ id, url: baseUrl }) => {
-      const url = new URL(baseUrl, globalThis.location?.href ?? "http://localhost/")
-      url.pathname += ".json"
-      const icons = await loadJSON(url.toString(), {} as Record<string, unknown>, request)
-      if (onPreviews && Object.keys(icons).length) {
+      const loadAtlas = async (suffix: string) => {
+        const url = new URL(baseUrl, globalThis.location?.href ?? "http://localhost/")
+        url.pathname += suffix + ".json"
+        const icons = await loadJSON(url.toString(), {} as Record<string, unknown>, resources, request)
+        if (!onPreviews || !Object.keys(icons).length) return { icons, blob: undefined }
         url.pathname = url.pathname.replace(/\.json$/, ".png")
         const resource = request?.(url.toString())
-        const response = await fetch(resource?.url ?? url.toString(), {
-          mode: "cors",
-          credentials: "same-origin",
-          ...resource,
-        })
-        if (!response.ok) throw new Error(`Sprite image HTTP ${response.status}`)
-        const blob = await response.blob()
+        const { data } = await resources.get(resource?.url ?? url.toString(), true, resource)
+        return { icons, blob: data as Blob }
+      }
+
+      // Match MapLibre's atlas resolution while preserving previews on 1x-only servers.
+      const retina = onPreviews && globalThis.devicePixelRatio > 1
+        ? await loadAtlas("@2x").catch(error => {
+            if (error?.name === "AbortError") throw error
+            return undefined
+          })
+        : undefined
+      const { icons, blob } = retina?.blob ? retina : await loadAtlas("")
+      if (blob) {
         const image = await new Promise<string>((resolve, reject) => {
           const reader = new FileReader()
           reader.onload = () => resolve(reader.result as string)

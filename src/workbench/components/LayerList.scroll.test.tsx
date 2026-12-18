@@ -153,6 +153,85 @@ describe("LayerList selected item scroll and IntersectionObserver cleanup", () =
     expect(readColor).toHaveBeenCalled()
   })
 
+  it("does not scroll to the bottom when the initial style replaces an empty list", () => {
+    const props = {
+      selectedLayerIndex: 0, onLayerFile: vi.fn(), onLayersChange: vi.fn(), onLayerSelect: vi.fn(),
+      onLayerCopy: vi.fn(), onLayerVisibilityToggle: vi.fn(), onMoveLayer: vi.fn(), sources: {}, errors: [],
+    }
+    const view = render(<LayerList {...props} layers={[]} />)
+    const layers = Array.from({ length: 100 }, (_, i) => ({ id: `row-${i}`, type: "background" as const }))
+    view.rerender(<LayerList {...props} layers={layers} />)
+    expect(observe).not.toHaveBeenCalled()
+    view.rerender(<LayerList {...props} layers={layers} selectedLayerIndex={1} />)
+    expect(observe).toHaveBeenCalledWith(view.getByText("row-1").closest("li"))
+  })
+
+  it("windows long lists while retaining distant selections, focus neighbors and folder edges", () => {
+    const layers = Array.from({ length: 384 }, (_, i) => ({ id: `row-${i}`, type: "background" as const }))
+    const props = {
+      layers, selectedLayerIndex: 99, onLayerFile: vi.fn(), onLayersChange: vi.fn(), onLayerSelect: vi.fn(),
+      onLayerCopy: vi.fn(), onLayerVisibilityToggle: vi.fn(), onMoveLayer: vi.fn(), sources: {}, errors: [],
+      metadata: { "mapseek:layer-folders": [{ name: "Group", ids: layers.slice(50, 350).map(l => l.id), position: 50 }] },
+    }
+    const view = render(<LayerList {...props} />)
+    const nav = view.getByRole("navigation")
+    const count = () => nav.querySelectorAll("li[data-layer-id]").length
+    expect(count()).toBeLessThan(40)
+    expect(observe).toHaveBeenCalledWith(view.getByText("row-99").closest("li"))
+    expect(view.queryByText("row-200")).toBeNull()
+    fireEvent.focus(view.getByText("row-381"))
+    fireEvent.scroll(nav, { target: { scrollTop: 6000 } })
+    expect(count()).toBeLessThan(40)
+    expect(view.getByText("row-380")).toBeTruthy()
+    expect(view.getByText("Group")).toBeTruthy()
+    expect(view.getByText("row-50")).toBeTruthy()
+    fireEvent.click(view.getByText("row-200"))
+    expect(props.onLayerSelect).toHaveBeenCalledWith(200)
+
+    const search = view.getByRole("textbox", { name: "Search layers" })
+    fireEvent.change(search, { target: { value: "row-125" } })
+    expect(count()).toBe(1)
+    expect(view.queryByText("Group")).toBeNull()
+    fireEvent.click(view.getByText("row-125"))
+    expect(props.onLayerSelect).toHaveBeenLastCalledWith(125)
+    fireEvent.change(search, { target: { value: "" } })
+    view.rerender(<LayerList {...props} selectedLayerIndex={120} />)
+    expect(observe).toHaveBeenLastCalledWith(view.getByText("row-120").closest("li"))
+
+    const folders = layers.map(({ id }, position) => ({ name: `folder-${position}`, ids: [id], position }))
+    view.rerender(<LayerList {...props} metadata={{ "mapseek:layer-folders": folders }} />)
+    expect(nav.querySelectorAll("li[data-group-name]").length).toBeLessThan(30)
+    expect(view.getByText("folder-99")).toBeTruthy()
+  })
+
+  it("preserves explicit collapse until another member is selected, then reveals that member", () => {
+    const layers = Array.from({ length: 140 }, (_, i) => ({ id: `item-${i}`, type: "background" as const }))
+    const props = {
+      layers, selectedLayerIndex: 72, onLayerFile: vi.fn(), onLayersChange: vi.fn(), onLayerSelect: vi.fn(),
+      onLayerCopy: vi.fn(), onLayerVisibilityToggle: vi.fn(), onMoveLayer: vi.fn(), sources: {}, errors: [],
+      metadata: { "mapseek:layer-folders": [{ name: "Group", ids: layers.map(l => l.id), position: 0 }] },
+    }
+    const view = render(<LayerList {...props} />)
+    fireEvent.click(view.getByText("Group"))
+    view.rerender(<LayerList {...props} errors={[]} />)
+    expect(view.queryByText("item-72")).toBeNull()
+    view.rerender(<LayerList {...props} selectedLayerIndex={40} />)
+    const selected = view.getByText("item-40").closest("li")
+    expect(selected?.getAttribute("aria-setsize")).toBe("141")
+    expect(selected?.getAttribute("aria-posinset")).toBe("101")
+    expect(observe).toHaveBeenLastCalledWith(selected)
+    lastCallback?.([{ intersectionRatio: 0 } as IntersectionObserverEntry], {} as IntersectionObserver)
+    expect(selected?.scrollIntoView).toHaveBeenCalledWith({ block: "nearest" })
+
+    view.rerender(<LayerList {...props} metadata={{ "mapseek:layer-folders": [] }} />)
+    fireEvent.click(view.getByRole("button", { name: "新建分组" }))
+    const input = view.getByRole("textbox", { name: "分组名称" })
+    expect(document.activeElement).toBe(input)
+    fireEvent.scroll(view.getByRole("navigation"), { target: { scrollTop: 3000 } })
+    expect(input.closest("li")?.getAttribute("aria-posinset")).toBe("1")
+    expect(view.getByText("item-139")).toBeTruthy()
+  })
+
   it("observes the native li element, scrolls when clipped, and disconnects on cleanup", () => {
     const layers: LayerSpecification[] = [
       { id: "layer-a", type: "background" },

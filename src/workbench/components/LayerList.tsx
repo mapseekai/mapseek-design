@@ -1,4 +1,5 @@
-import React, { type JSX } from "react"
+import React from "react"
+import { LayerWindow, type LayerRow, type ListPosition } from "./LayerWindow"
 import { Button } from "../ui/components/button"
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "../ui/components/input-group"
 import { IconFolder, IconGripVertical, IconFolderPlus, IconStackPlus, IconFold, IconArrowsVertical, IconSearch, IconX } from "@tabler/icons-react"
@@ -73,10 +74,11 @@ const LayerListContainerInternal: React.FC<LayerListContainerInternalProps> = ({
     setNames(folders.map(f => f.name))
   }
   const stack = React.useMemo(() => layerStack(layers, folders), [layers, folders])
-  const selectedFolder = folders.find(f => f.ids.includes(layers[selectedLayerIndex]?.id))?.name
-  const [previousFolder, setPreviousFolder] = React.useState(selectedFolder)
-  if (selectedFolder !== previousFolder) {
-    setPreviousFolder(selectedFolder)
+  const selectedId = layers[selectedLayerIndex]?.id
+  const selectedFolder = folders.find(f => f.ids.includes(selectedId))?.name
+  const [previous, setPrevious] = React.useState({ selectedId, selectedFolder })
+  if (selectedFolder !== previous.selectedFolder || selectedId !== previous.selectedId) {
+    setPrevious({ selectedId, selectedFolder })
     if (selectedFolder && collapsedGroups[selectedFolder] === true) {
       setCollapsedGroups({ ...collapsedGroups, [selectedFolder]: false })
     }
@@ -137,7 +139,7 @@ const LayerListContainerInternal: React.FC<LayerListContainerInternalProps> = ({
     }
   }, [selectedLayerIndex])
 
-  const listItems: JSX.Element[] = []
+  const listItems: LayerRow[] = []
   const needle = filter.trim().toLowerCase()
 
   const errorLayerIndices = React.useMemo(() => {
@@ -155,11 +157,12 @@ const LayerListContainerInternal: React.FC<LayerListContainerInternalProps> = ({
     if (name) setCollapsedGroups(prev => ({ ...prev, [name]: false }))
   }, [onLayerFile])
 
-  const renderItem = (currentIdx: number, position: number, folder?: string, grouped = false) => {
+  const renderItem = (aria: ListPosition, currentIdx: number, position: number, folder?: string, grouped = false) => {
     const layer = layers[currentIdx]
     const hasError = errorLayerIndices.has(currentIdx)
     return (
       <LayerListItem
+        {...aria}
         hasError={hasError}
         key={`layer-${layer.id}`}
         id={`layers-list-${currentIdx}`}
@@ -191,7 +194,7 @@ const LayerListContainerInternal: React.FC<LayerListContainerInternalProps> = ({
   const activeType =
     typeFilter && layerTypes.some((layerType) => layerType === typeFilter) ? typeFilter : null
   const filtering = needle.length > 0 || activeType !== null
-  if (editing === "") listItems.push(<FolderName key="create" names={names} onClose={closeName} />)
+  if (editing === "") listItems.push({ id: 0, pinned: true, render: aria => <FolderName {...aria} key="create" names={names} onClose={closeName} /> })
   for (const { name, position, indices } of rows) {
     const entry = stack[position]
     const key = name ?? ""
@@ -199,9 +202,13 @@ const LayerListContainerInternal: React.FC<LayerListContainerInternalProps> = ({
     const toggle = () => setCollapsedGroups(prev => ({ ...prev, [key]: !collapsed }))
     if (!filtering && name) {
       const hidden = !!indices.length && entry.layers.every(l => isLayerHidden(l.layout?.visibility))
-      listItems.push(editing === name
-        ? <FolderName key={`edit-${name}`} name={name} names={names} onClose={closeName} />
-        : <LayerFolder key={`folder-${name}`} name={name} count={indices.length} position={position}
+      listItems.push({
+        id: -position - 1,
+        pinned: editing === name,
+        folder: { last: listItems.length + (collapsed ? 0 : indices.length), empty: !collapsed && !indices.length },
+        render: aria => editing === name
+        ? <FolderName {...aria} key={`edit-${name}`} name={name} names={names} onClose={closeName} />
+        : <LayerFolder {...aria} key={`folder-${name}`} name={name} count={indices.length} position={position}
             total={stack.length} collapsed={collapsed} hidden={hidden} onCollapse={toggle}
             icon={entry.icon}
             onIcon={icon => {
@@ -235,7 +242,8 @@ const LayerListContainerInternal: React.FC<LayerListContainerInternalProps> = ({
               next.splice(position, 1, ...members.map(layer => ({ layers: [layer] })))
               saveStack(next)
             }}
-          />)
+          />,
+      })
     }
     for (const i of indices) {
       const layer = layers[i]
@@ -246,7 +254,11 @@ const LayerListContainerInternal: React.FC<LayerListContainerInternalProps> = ({
         if (![name, layer.id, friendlyLayerName(layer), layer.type, t(layerTypeLabelKey(layer.type)),
           source, sourceLayer, friendlyGroupName(sourceLayer)].some(term => term?.toLowerCase().includes(needle))) continue
       } else if (collapsed) continue
-      listItems.push(renderItem(i, position, name, !!key))
+      listItems.push({
+        id: layer.id,
+        pinned: i === selectedLayerIndex,
+        render: aria => renderItem(aria, i, position, name, !!key),
+      })
     }
   }
 
@@ -362,7 +374,7 @@ const LayerListContainerInternal: React.FC<LayerListContainerInternalProps> = ({
         )}
       </div>
       <nav aria-label={t("Layers list")} ref={scrollContainerRef} className="min-h-0 flex-1 overflow-y-auto">
-        <ul className="m-0 flex flex-col gap-px p-0 pt-2 pb-6">{listItems}</ul>
+        <LayerWindow rows={listItems} />
         {filtering && listItems.length === 0 && (
           <div className="flex flex-col items-center gap-2 p-4 text-center">
             <p>{t("No layers match the current filter")}</p>

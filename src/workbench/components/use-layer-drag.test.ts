@@ -109,3 +109,18 @@ it("switches from nested to root insertion at the same bottom edge", () => {
   expect(commit).toHaveBeenCalledWith(expect.objectContaining({ target: -1, edge: "below" }))
   expect(rows[4].dataset.rootDrop).toBeUndefined()
 })
+
+it("refreshes group boundaries when autoscroll mounts a new folder", async () => {
+  const { rows, pick, frame, end, commit } = setup(-2)
+  frame()
+  const list = rows[0].parentElement
+  if (!list) throw new Error("Missing list")
+  list.insertAdjacentHTML("beforeend", '<li data-group-name="land" data-position="3"></li><li data-layer-id="d" data-folder="land"></li>')
+  pick.mockReturnValue(list.lastElementChild as HTMLLIElement)
+  await Promise.resolve()
+  frame()
+  expect(rows[4].dataset.drop).toBeUndefined()
+  expect(list.querySelector<HTMLElement>('[data-group-name="land"]')?.dataset.drop).toBe("above")
+  end()
+  expect(commit).toHaveBeenCalledWith(expect.objectContaining({ target: -4, edge: "above" }))
+})

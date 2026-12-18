@@ -8,7 +8,7 @@ type Hit = Drop & { node: HTMLElement }
 
 type Bounds = { first: HTMLElement; last: HTMLElement }
 
-// Index folder boundaries once, without reading layout, so dragging over a
+// Index mounted folder boundaries, without reading layout, so dragging over a
 // large expanded folder doesn't walk all of its children on every frame.
 function collectBounds(panel: Element) {
   const groups = new Map<string, Bounds>()
@@ -98,7 +98,14 @@ export function useLayerDrag(commit: (drop: Drop) => void): Partial<DragDropEven
       let point = operation.position.current
       let frame = 0
       let last: Hit | undefined
-      const groups = collectBounds(panel)
+      let groups = collectBounds(panel)
+      // Scrolling the virtual list replaces rows under a stationary pointer.
+      const list = panel.querySelector("ul")
+      const observer = new MutationObserver(() => {
+        groups = collectBounds(panel)
+        schedule()
+      })
+      if (list) observer.observe(list, { childList: true })
       const read = () => hitTest(panel, source.id, source.data.folder, point, groups)
       const clearMarker = () => {
         if (last) {
@@ -125,6 +132,7 @@ export function useLayerDrag(commit: (drop: Drop) => void): Partial<DragDropEven
           schedule()
         },
         finish(next) {
+          observer.disconnect()
           panel.removeEventListener("scroll", schedule, true)
           cancelAnimationFrame(frame)
           clearMarker()
