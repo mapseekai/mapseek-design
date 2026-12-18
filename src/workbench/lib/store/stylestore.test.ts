@@ -9,6 +9,7 @@ beforeEach(() => window.localStorage.clear())
 afterEach(() => {
   window.localStorage.clear()
   vi.restoreAllMocks()
+  window.sessionStorage.clear()
 })
 
 describe("StyleStore", () => {
@@ -48,5 +49,66 @@ describe("StyleStore", () => {
     })
     expect(() => store.save({ id: "new", version: 8, sources: {}, layers: [] })).toThrow(error)
     expect(window.localStorage.getItem("mapseek-design:style:old")).toBe("saved draft")
+  })
+})
+
+describe("local draft credentials", () => {
+  const metadata = { attribution: { keep: true }, other_access_token: "unrelated" }
+  const clean = { id: "a", version: 8 as const, sources: {}, layers: [], metadata }
+  const live = { ...clean, metadata: {
+    ...metadata,
+    "maputnik:openmaptiles_access_token": "fake-1",
+    "maputnik:stadia_access_token": "fake-2",
+    "maputnik:locationiq_access_token": "fake-3",
+    "maputnik:thunderforest_access_token": "fake-4",
+  } }
+
+  it("keeps the last valid credentials for this session and strips invalid recovery text", async () => {
+    const store = new StyleStore()
+    expect(store.save(live, "valid")).toEqual(live)
+    const invalid = { ...live, metadata: { ...live.metadata, "maputnik:stadia_access_token": "fake-5" } }
+    expect(store.save(invalid, "invalid")).toEqual(invalid)
+    expect(live.metadata["maputnik:stadia_access_token"]).toBe("fake-2")
+    expect(JSON.stringify(localStorage)).not.toContain("fake-")
+    const recovery = vi.fn()
+    expect(await new StyleStore(undefined, recovery).getLatestStyle()).toEqual(live)
+    expect(recovery).toHaveBeenCalledWith(JSON.stringify(clean))
+    sessionStorage.clear()
+    expect(await new StyleStore().getLatestStyle()).toEqual(clean)
+  })
+
+  it("migrates inactive drafts and backups while preserving damaged text and unrelated keys", async () => {
+    localStorage.setItem("mapseek-design:style:a", JSON.stringify(live))
+    localStorage.setItem("mapseek-design:invalid:a", JSON.stringify(live))
+    localStorage.setItem("mapseek-design:latest_style", "broken")
+    localStorage.setItem("mapseek-design:style:broken", "{")
+    localStorage.setItem("other", JSON.stringify(live))
+    expect(await new StyleStore().getLatestStyle()).toEqual(live)
+    for (const kind of ["style", "invalid"]) {
+      expect(localStorage.getItem(`mapseek-design:${kind}:a`)).toBe(JSON.stringify(clean))
+    }
+    expect(localStorage.getItem("mapseek-design:style:broken")).toBe("{")
+    expect(localStorage.getItem("other")).toBe(JSON.stringify(live))
+  })
+
+  it("isolates drafts, forgets cleared tokens and purges only draft session keys", async () => {
+    const store = new StyleStore()
+    sessionStorage.setItem("unrelated", "keep")
+    store.save(live)
+    const other = { ...clean, id: "other" }
+    store.save(other)
+    expect(await store.getLatestStyle()).toEqual(other)
+    store.save(clean)
+    expect(await store.getLatestStyle()).toEqual(clean)
+    store.save(live)
+    store.purge()
+    expect(Object.keys(sessionStorage)).toEqual(["unrelated"])
+  })
+
+  it("saves a sanitized draft even when session storage is blocked", async () => {
+    vi.spyOn(window, "sessionStorage", "get").mockImplementation(() => { throw new Error("blocked") })
+    const store = new StyleStore()
+    expect(store.save(live)).toEqual(live)
+    expect(await store.getLatestStyle()).toEqual(clean)
   })
 })

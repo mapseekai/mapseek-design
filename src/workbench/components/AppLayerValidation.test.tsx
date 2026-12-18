@@ -106,3 +106,53 @@ it("reports the missing vector source at the same layer key as full validation",
   expect(errors[0].parsed?.data).toMatchObject({ index: 1, key: "source" })
   expect(errors.map(e => e.message)).toEqual(validateStyleMin(app.state.mapStyle).map(e => e.message))
 })
+
+function aiEdit(app: App) {
+  app.state = { ...app.state, loaded: true, mapTool: "ai" }
+  return {
+    expectedRevision: app.draftRevision,
+    intentSummary: "Adjust opacity",
+    transaction: {
+      operations: [{ op: "setLayerProperties", layerId: "b", paint: background(0.4).paint }],
+    },
+  }
+}
+
+it("reuses the validated AI result and validates undo independently", async () => {
+  const app = editor()
+  const args = aiEdit(app)
+  await app.applyCartography(args)
+  expect(validateStyleMin).toHaveBeenCalledOnce()
+  expect(vi.mocked(validateStyleMin).mock.calls[0][0]).toBe(app.state.mapStyle)
+  expect(app.state.mapStyle.layers[1]).toEqual(background(0.4))
+  app.onUndo()
+  expect(validateStyleMin).toHaveBeenCalledTimes(2)
+  expect(app.state.mapStyle.layers[1].paint).toBeUndefined()
+})
+
+it("validates again when URL resolution changes the AI result", async () => {
+  const app = editor()
+  app.revisionStore.addRevision({
+    ...app.state.mapStyle,
+    metadata: { "maputnik:openmaptiles_access_token": "example" },
+    sources: { roads: { type: "vector", url: "https://api.maptiler.com/roads?key={key}" } },
+  })
+  await app.applyCartography(aiEdit(app))
+  expect(validateStyleMin).toHaveBeenCalledTimes(2)
+  expect(vi.mocked(validateStyleMin).mock.calls[1][0]).toBe(app.state.mapStyle)
+  expect(app.state.mapStyle.sources.roads).toMatchObject({ url: "https://api.maptiler.com/roads?key=example" })
+})
+
+it("rejects aborted and stale AI edits before validation or saving", async () => {
+  const app = editor()
+  const args = aiEdit(app)
+  const controller = new AbortController()
+  const pending = app.applyCartography({ ...args, signal: controller.signal })
+  controller.abort()
+  await expect(pending).rejects.toMatchObject({ name: "AbortError" })
+  const stale = app.applyCartography(args)
+  app.draftRevision++
+  await expect(stale).rejects.toThrow("AI_REVISION_CONFLICT")
+  expect(validateStyleMin).not.toHaveBeenCalled()
+  expect(app.saveStyle).not.toHaveBeenCalled()
+})

@@ -84,3 +84,13 @@ it("isolates failed OpenLayers and export imports from the draft", async () => {
   expect(screen.getAllByText("Retry")).toHaveLength(2)
   expect(screen.getByLabelText<HTMLInputElement>("Draft").value).toBe("My map")
 })
+
+it("keeps a failed settings import inside the side panel and offers a retry", async () => {
+  vi.doMock("./SettingsPanel", () => { throw new Error("Offline") })
+  const app = new App({ confirm: async () => true })
+  app.state = { ...app.state, loaded: true }
+  useEditorUiStore.setState({ activeSideView: "settings" })
+  render(app.render().props.layerList, { onCaughtError: vi.fn() })
+  expect((await screen.findByRole("alert")).textContent).toContain("Could not open panel")
+  expect(screen.getByRole("button", { name: "Retry" })).toBeTruthy()
+})

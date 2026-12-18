@@ -1,4 +1,5 @@
 import * as React from "react"
+import { usePortalTheme } from "./theme-provider"
 import { Tooltip as TooltipPrimitive } from "@base-ui/react/tooltip"
 
 import { cn } from "../lib/utils"
@@ -70,7 +71,7 @@ function TooltipContent({
 }: TooltipPrimitive.Popup.Props &
   Pick<TooltipPrimitive.Positioner.Props, "align" | "alignOffset" | "side" | "sideOffset">) {
   return (
-    <TooltipPrimitive.Portal>
+    <TooltipPrimitive.Portal className={usePortalTheme()}>
       <TooltipPrimitive.Positioner
         align={align}
         alignOffset={alignOffset}

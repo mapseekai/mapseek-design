@@ -1,6 +1,6 @@
 // Adapted from Muse's ai-client. Keep tool calls local to each conversation turn.
 import { z } from "zod"
-import { MAX_IMAGES, type MapImage } from "./ai-map-runtime"
+import { MAX_IMAGES, type MapImage } from "./ai-images"
 
 export type AIMessage = {
   role: "user" | "assistant" | "tool"

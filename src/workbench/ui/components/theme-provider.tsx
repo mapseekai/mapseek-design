@@ -6,6 +6,7 @@ type ResolvedTheme = "dark" | "light"
 type ThemeProviderProps = {
   children: React.ReactNode
   defaultTheme?: Theme
+  scope?: HTMLElement
   storageKey?: string
   disableTransitionOnChange?: boolean
 }
@@ -20,6 +21,16 @@ const THEME_VALUES: Theme[] = ["dark", "light", "system"]
 
 const ThemeProviderContext = React.createContext<ThemeProviderState | undefined>(undefined)
 
+const PortalOwnerContext = React.createContext<string | undefined>(undefined)
+export function usePortalOwner() {
+  return React.useContext(PortalOwnerContext)
+}
+
+const PortalThemeContext = React.createContext<string | undefined>(undefined)
+export function usePortalTheme() {
+  return React.useContext(PortalThemeContext)
+}
+
 function isTheme(value: string | null): value is Theme {
   if (value === null) {
     return false
@@ -29,11 +40,18 @@ function isTheme(value: string | null): value is Theme {
 }
 
 function getSystemTheme(): ResolvedTheme {
-  if (window.matchMedia(COLOR_SCHEME_QUERY).matches) {
+  if (window.matchMedia?.(COLOR_SCHEME_QUERY).matches) {
     return "dark"
   }
 
   return "light"
+}
+
+function subscribeToSystemTheme(notify: () => void) {
+  if (!window.matchMedia) return () => {}
+  const media = window.matchMedia(COLOR_SCHEME_QUERY)
+  media.addEventListener("change", notify)
+  return () => media.removeEventListener("change", notify)
 }
 
 function getLocalStorageSafe(): Storage | null {
@@ -122,7 +140,8 @@ function isEditableTarget(target: EventTarget | null) {
 export function ThemeProvider({
   children,
   defaultTheme = "system",
-  storageKey = "theme",
+  scope,
+  storageKey = "mapseek-design:embedded:theme",
   disableTransitionOnChange = true,
 }: ThemeProviderProps) {
   const [theme, setThemeState] = React.useState<Theme>(() => {
@@ -133,12 +152,9 @@ export function ThemeProvider({
 
     return defaultTheme
   })
-  const themeRef = React.useRef<Theme>(theme)
-
-  React.useEffect(() => {
-    themeRef.current = theme
-  }, [theme])
-
+  const systemTheme = React.useSyncExternalStore(subscribeToSystemTheme, getSystemTheme)
+  const resolvedTheme = theme === "system" ? systemTheme : theme
+  const portalTheme = scope ? `mapseek-theme ${resolvedTheme}` : undefined
   const setTheme = React.useCallback(
     (nextTheme: Theme) => {
       writeStoredTheme(storageKey, nextTheme)
@@ -147,46 +163,28 @@ export function ThemeProvider({
     [storageKey],
   )
 
-  const applyTheme = React.useCallback(
-    (nextTheme: Theme): (() => void) | undefined => {
-      const root = document.documentElement
-      const resolvedTheme = nextTheme === "system" ? getSystemTheme() : nextTheme
-      const cancelRestore = disableTransitionOnChange ? disableTransitionsTemporarily() : undefined
-
-      root.classList.remove("light", "dark")
-      root.classList.add(resolvedTheme)
-
-      return cancelRestore
-    },
-    [disableTransitionOnChange],
-  )
-
-  React.useEffect(() => {
-    let cancelTransitionCleanup = applyTheme(theme)
-
-    if (theme !== "system") {
-      return () => {
-        cancelTransitionCleanup?.()
-      }
-    }
-
-    const mediaQuery = window.matchMedia(COLOR_SCHEME_QUERY)
-    const handleChange = () => {
-      cancelTransitionCleanup?.()
-      cancelTransitionCleanup = applyTheme("system")
-    }
-
-    mediaQuery.addEventListener("change", handleChange)
-
+  React.useLayoutEffect(() => {
+    if (!scope) return
+    const light = scope.classList.contains("light")
+    const dark = scope.classList.contains("dark")
     return () => {
-      cancelTransitionCleanup?.()
-      mediaQuery.removeEventListener("change", handleChange)
+      scope.classList.toggle("light", light)
+      scope.classList.toggle("dark", dark)
     }
-  }, [theme, applyTheme])
+  }, [scope])
+
+  React.useLayoutEffect(() => {
+    const root = scope ?? document.documentElement
+    const cancelRestore = !scope && disableTransitionOnChange ? disableTransitionsTemporarily() : undefined
+    root.classList.toggle("light", resolvedTheme === "light")
+    root.classList.toggle("dark", resolvedTheme === "dark")
+    return cancelRestore
+  }, [scope, resolvedTheme, disableTransitionOnChange])
 
   React.useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.repeat) {
+      if (event.defaultPrevented || event.repeat || event.isComposing ||
+        (scope && (event.target as Element)?.closest?.("[data-workbench-root]") !== scope)) {
         return
       }
 
@@ -202,17 +200,8 @@ export function ThemeProvider({
         return
       }
 
-      const currentTheme = themeRef.current
-      const nextTheme: Theme =
-        currentTheme === "dark"
-          ? "light"
-          : currentTheme === "light"
-            ? "dark"
-            : getSystemTheme() === "dark"
-              ? "light"
-              : "dark"
-
-      setTheme(nextTheme)
+      event.preventDefault()
+      setTheme(resolvedTheme === "dark" ? "light" : "dark")
     }
 
     window.addEventListener("keydown", handleKeyDown)
@@ -220,7 +209,7 @@ export function ThemeProvider({
     return () => {
       window.removeEventListener("keydown", handleKeyDown)
     }
-  }, [setTheme])
+  }, [scope, resolvedTheme, setTheme])
 
   React.useEffect(() => {
     const handleStorageChange = (event: StorageEvent) => {
@@ -256,7 +245,13 @@ export function ThemeProvider({
     [theme, setTheme],
   )
 
-  return <ThemeProviderContext.Provider value={value}>{children}</ThemeProviderContext.Provider>
+  return (
+    <ThemeProviderContext.Provider value={value}>
+      <PortalOwnerContext.Provider value={scope?.dataset.workbenchRoot}>
+        <PortalThemeContext.Provider value={portalTheme}>{children}</PortalThemeContext.Provider>
+      </PortalOwnerContext.Provider>
+    </ThemeProviderContext.Provider>
+  )
 }
 
 export const useTheme = () => {

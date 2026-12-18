@@ -108,6 +108,7 @@ export function MapSearchControl({ map, placeholder, className }: MapSearchContr
   const [loading, setLoading] = React.useState(false)
   const [error, setError] = React.useState(false)
   const [open, setOpen] = React.useState(false)
+  const currentQuery = React.useRef<string | null>(null)
   const activeSearchRef = React.useRef<{ controller: AbortController; timeout: number }>(null)
 
   const cancelSearch = React.useCallback(() => {
@@ -121,12 +122,14 @@ export function MapSearchControl({ map, placeholder, className }: MapSearchContr
   React.useEffect(() => cancelSearch, [cancelSearch])
 
   const requestSearch = (text: string) => {
+    const searchQuery = text.trim()
+    if (currentQuery.current === searchQuery) return
+    currentQuery.current = searchQuery
     cancelSearch()
     setSearched(false)
     setLoading(false)
     setError(false)
 
-    const searchQuery = text.trim()
     setResults([])
     if (searchQuery.length < 2) return
 
@@ -141,6 +144,7 @@ export function MapSearchControl({ map, placeholder, className }: MapSearchContr
         setOpen(true)
       } catch (searchError) {
         if (controller.signal.aborted) return
+        currentQuery.current = null
         console.error(`Failed to search places with error: ${searchError}`)
         setResults([])
         setError(true)

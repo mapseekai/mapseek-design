@@ -16,6 +16,6 @@ if (app) {
     })
     observer.observe(app, { childList: true, subtree: true })
   }
-  const unmount = mountDesignWorkbench(app, sampleStyle)
+  const unmount = mountDesignWorkbench(app, sampleStyle, undefined, { standalone: true })
   import.meta.hot?.dispose(unmount)
 }

@@ -3,7 +3,7 @@ import { z } from "zod"
 import { createStore } from "zustand/vanilla"
 import type { AIConfig, AIMessage } from "../ai-client"
 import type { PickContext } from "../../components/MapDesignTools"
-import type { MapImage } from "../ai-map-runtime"
+import type { MapImage } from "../ai-images"
 
 export type Conversation = {
   chatId?: string

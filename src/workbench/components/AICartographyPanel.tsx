@@ -4,7 +4,7 @@ import { CartographyHistory } from "./CartographyHistory"
 import { saveChat } from "../lib/cartography-history"
 import { ModelSettings, ModelPicker } from "./CartographyModels"
 import { Dialog, DialogContent, DialogTrigger } from "../ui/components/dialog"
-import { useEffect, useLayoutEffect, useRef, useState } from "react"
+import { lazy, memo, Suspense, type ComponentProps, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { useStore } from "zustand"
 import {
   IconCamera,
@@ -19,7 +19,6 @@ import {
   IconX,
 } from "@tabler/icons-react"
 import { Button } from "../ui/components/button"
-import Markdown from "react-markdown"
 import { CartographySuggestions } from "./CartographySuggestions"
 import { Message, MessageContent, MessageHeader } from "../ui/components/message"
 import { Bubble, BubbleContent } from "../ui/components/bubble"
@@ -27,9 +26,16 @@ import { InputGroup, InputGroupAddon } from "../ui/components/input-group"
 import { Attachment, AttachmentAction, AttachmentMedia } from "../ui/components/attachment"
 import { useConfirm } from "../ui/components/confirm-dialog"
 import { runCartography, type AIMessage } from "../lib/ai-client"
-import { cartographyTools, toolLabels, type Cartography } from "../lib/ai-cartography"
-import { MAX_IMAGES, captureMap, readMapImage, type MapImage } from "../lib/ai-map-runtime"
+import { toolLabels } from "../lib/ai-tool-labels"
+import type { Cartography } from "../lib/ai-cartography"
+import { MAX_IMAGES, captureMap, readMapImage, type MapImage } from "../lib/ai-images"
 import { emptyConversation, type CartographySession } from "../lib/store/cartography-session"
+
+function PlainAnswer({ children }: { children?: string | null }) {
+  return <span data-plain-answer="" className="whitespace-pre-wrap">{children}</span>
+}
+
+const Markdown = lazy(() => import("react-markdown").catch(() => ({ default: PlainAnswer })))
 
 function failure(error: unknown) {
   if (error instanceof TypeError || error instanceof SyntaxError)
@@ -45,7 +51,12 @@ type Props = Cartography & {
 }
 export default function AICartographyPanel(props: Props) {
   const { session, ready, onBusyChange } = props
-  const { profiles, chatId, prompt, settings, messages, images, picked } = useStore(session)
+  const profiles = useStore(session, (s) => s.profiles)
+  const chatId = useStore(session, (s) => s.chatId)
+  const settings = useStore(session, (s) => s.settings)
+  const messages = useStore(session, (s) => s.messages)
+  const images = useStore(session, (s) => s.images)
+  const picked = useStore(session, (s) => s.picked)
   const [history, setHistory] = useState(false)
   const follow = useRef(true)
   const [busy, setBusy] = useState(false)
@@ -79,8 +90,21 @@ export default function AICartographyPanel(props: Props) {
     [],
   )
   useEffect(() => {
-    if (thread.current && follow.current)
-      thread.current.scrollTop = messages.length ? thread.current.scrollHeight : 0
+    const log = thread.current
+    if (!log) return
+    const syncScroll = () => {
+      if (follow.current) log.scrollTop = messages.length ? log.scrollHeight : 0
+    }
+    syncScroll()
+    // Markdown can change the height after its lazy module resolves.
+    if (!messages.length || typeof ResizeObserver === "undefined") return
+    const placeholders = log.querySelectorAll("[data-plain-answer]")
+    if (!placeholders.length) return
+    const observer = new ResizeObserver(syncScroll)
+    for (const node of placeholders) {
+      if (node.parentElement) observer.observe(node.parentElement)
+    }
+    return () => observer.disconnect()
   }, [messages, settings, history])
   function append(message: AIMessage) {
     session.setState((s) => ({ messages: [...s.messages, message] }))
@@ -109,7 +133,7 @@ export default function AICartographyPanel(props: Props) {
       setStatus(file ? "正在读取图片…" : "正在截取地图…")
       const revision = props.getSnapshot().revision
       let image: MapImage
-      if (file) image = await readMapImage(file)
+      if (file) image = await readMapImage(file, request.signal)
       else if (props.map) image = await captureMap(props.map, revision, request.signal)
       else throw new Error("地图尚未就绪")
       request.signal.throwIfAborted()
@@ -123,6 +147,7 @@ export default function AICartographyPanel(props: Props) {
       session.setState({ settings: true })
       return
     }
+    const { prompt } = session.getState()
     if (!ready || (!prompt.trim() && !images.length)) return
     void run(async (request) => {
       if (picked && picked.revision !== props.getSnapshot().revision)
@@ -136,7 +161,8 @@ export default function AICartographyPanel(props: Props) {
       }
       setStatus("正在分析地图…")
       const id = session.getState().chatId ?? crypto.randomUUID()
-      const mapId = props.getSnapshot().style.id
+      const { revision, style } = props.getSnapshot()
+      const mapId = style.id
       follow.current = true
       session.setState({ chatId: id })
       append({
@@ -145,23 +171,30 @@ export default function AICartographyPanel(props: Props) {
         content: images.length ? content + "\n（已附 " + images.length + " 张图片）" : content,
       })
       session.setState({ prompt: "", images: [] })
-      const tools = cartographyTools(
-        () => latest.current,
-        picked,
-        request,
-        async (title, detail) =>
-          confirm({
-            title,
-            description: (
-              <code className="block max-h-60 overflow-auto whitespace-pre-wrap break-all text-body-sm">
-                {detail}
-              </code>
-            ),
-            confirmText: "允许",
-            cancelText: "停止",
-          }),
-      )
       try {
+        const [{ cartographyTools }] = await Promise.all([
+          import("../lib/ai-cartography"),
+          import("../lib/ai-compatible"),
+        ])
+        request.signal.throwIfAborted()
+        if (latest.current.getSnapshot().revision !== revision)
+          throw new Error("地图已变化，请基于当前草稿重新发送")
+        const tools = cartographyTools(
+          () => latest.current,
+          picked,
+          request,
+          async (title, detail) =>
+            confirm({
+              title,
+              description: (
+                <code className="block max-h-60 overflow-auto whitespace-pre-wrap break-all text-body-sm">
+                  {detail}
+                </code>
+              ),
+              confirmText: "允许",
+              cancelText: "停止",
+            }),
+        )
         await runCartography({
           config,
           signal: request.signal,
@@ -271,7 +304,7 @@ export default function AICartographyPanel(props: Props) {
         {!messages.length && (
           <CartographySuggestions
             onSelect={(text) => {
-              session.setState({ prompt: [prompt, text].filter(Boolean).join("\n") })
+              session.setState(({ prompt }) => ({ prompt: [prompt, text].filter(Boolean).join("\n") }))
               composer.current?.focus()
             }}
           />
@@ -337,13 +370,12 @@ export default function AICartographyPanel(props: Props) {
                 ))}
               </InputGroupAddon>
             )}
-            <LayerMentionInput
+            <PromptInput
+              session={session}
               composer={composer}
               container={composerBox}
               layers={style.layers}
-              value={prompt}
               disabled={busy}
-              onChange={(prompt) => session.setState({ prompt })}
               onSend={send}
             />
             <InputGroupAddon align="block-end">
@@ -389,15 +421,12 @@ export default function AICartographyPanel(props: Props) {
                   <IconSquare className="fill-current" />
                 </Button>
               ) : (
-                <Button
-                  size="icon-sm"
-                  aria-label={configured ? "发送" : "设置模型"}
-                  title={configured ? "发送 (Enter)" : "设置模型"}
-                  disabled={configured && (!ready || (!prompt.trim() && !images.length))}
-                  onClick={send}
-                >
-                  <IconArrowUp className="size-4" />
-                </Button>
+                <SendButton
+                  session={session}
+                  configured={configured}
+                  ready={ready}
+                  onSend={send}
+                />
               )}
             </InputGroupAddon>
           </InputGroup>
@@ -407,7 +436,35 @@ export default function AICartographyPanel(props: Props) {
   )
 }
 
-function Transcript({ messages }: { messages: AIMessage[] }) {
+function PromptInput({
+  session,
+  ...props
+}: Omit<ComponentProps<typeof LayerMentionInput>, "value" | "onChange"> & { session: CartographySession }) {
+  const prompt = useStore(session, (s) => s.prompt)
+  return <LayerMentionInput {...props} value={prompt} onChange={(prompt) => session.setState({ prompt })} />
+}
+
+function SendButton({ session, configured, ready, onSend }: {
+  session: CartographySession
+  configured: boolean
+  ready: boolean
+  onSend: () => void
+}) {
+  const empty = useStore(session, (s) => !s.prompt.trim() && !s.images.length)
+  return (
+    <Button
+      size="icon-sm"
+      aria-label={configured ? "发送" : "设置模型"}
+      title={configured ? "发送 (Enter)" : "设置模型"}
+      disabled={configured && (!ready || empty)}
+      onClick={onSend}
+    >
+      <IconArrowUp className="size-4" />
+    </Button>
+  )
+}
+
+const Transcript = memo(function Transcript({ messages }: { messages: AIMessage[] }) {
   const turns: AIMessage[][] = []
   for (const m of messages) {
     if (!turns.length || m.role === "user") turns.push([])
@@ -435,9 +492,9 @@ function Transcript({ messages }: { messages: AIMessage[] }) {
       </div>
     )
   })
-}
+})
 
-function CartographyMessage({ message }: { message: AIMessage }) {
+const CartographyMessage = memo(function CartographyMessage({ message }: { message: AIMessage }) {
   if (message.role === "user")
     return (
       <Message align="end">
@@ -456,9 +513,11 @@ function CartographyMessage({ message }: { message: AIMessage }) {
     )
   return (
     <div className="text-body-sm leading-relaxed wrap-anywhere [&_code]:bg-muted [&_code]:px-1 [&_li]:my-1 [&_ol]:list-decimal [&_ol]:ps-5 [&_p]:my-1 [&_pre]:overflow-auto [&_pre]:bg-muted [&_pre]:p-2 [&_ul]:list-disc [&_ul]:ps-5">
-      <Markdown skipHtml disallowedElements={["img", "a"]} unwrapDisallowed>
-        {message.content}
-      </Markdown>
+      <Suspense fallback={<PlainAnswer>{message.content}</PlainAnswer>}>
+        <Markdown skipHtml disallowedElements={["img", "a"]} unwrapDisallowed>
+          {message.content}
+        </Markdown>
+      </Suspense>
     </div>
   )
-}
+})

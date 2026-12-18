@@ -114,6 +114,24 @@ describe("Fonts panel", () => {
     ])
   })
 
+  it("reuses layer fonts during search and refreshes them on style changes", () => {
+    const readFont = vi.fn(() => ["City Sans"])
+    const mapStyle: typeof style.emptyStyle = {
+      ...style.emptyStyle,
+      layers: [{ id: "city", type: "symbol", source: "places", layout: { get "text-font"() { return readFont() } } }],
+    }
+    const view = render(<FontsPanel mapStyle={mapStyle} onStyleChanged={vi.fn()} />)
+    screen.getByText("City Sans")
+    readFont.mockClear()
+    fireEvent.change(screen.getByLabelText("Search fonts"), { target: { value: "sans" } })
+    expect(readFont).not.toHaveBeenCalled()
+    view.rerender(<FontsPanel mapStyle={{ ...mapStyle, layers: [
+      { id: "town", type: "symbol", source: "places", layout: { "text-font": ["Town Sans"] } },
+    ] }} onStyleChanged={vi.fn()} />)
+    screen.getByText("Town Sans")
+    expect(screen.queryByText("City Sans")).toBeNull()
+  })
+
   it("shows catalog display names and their exact IDs", () => {
     useEditorUiStore.setState({
       fontNames: { "noto-sans-bold": "Noto Sans Bold", "roboto-regular": "Roboto Regular" },

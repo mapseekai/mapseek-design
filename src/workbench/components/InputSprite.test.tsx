@@ -30,6 +30,27 @@ describe("spec-alignment", () => {
     cleanup()
     useEditorUiStore.setState(useEditorUiStore.getInitialState(), true)
   })
+  it("windows 2,000 icons and searches beyond the visible rows", async () => {
+    const names = Array.from({ length: 2000 }, (_, index) => "icon-" + index)
+    const preview = { image: "atlas.png", x: 0, y: 0, width: 16, height: 16 }
+    useEditorUiStore.setState({ spritePreviews: Object.fromEntries(names.map(name => [name, preview])) })
+    const onChange = vi.fn()
+    render(<InputSprite names={names} onChange={onChange} />)
+    expect(document.querySelectorAll("canvas")).toHaveLength(0)
+    fireEvent.click(screen.getByRole("button", { name: "Choose sprite icon" }))
+    const first = await screen.findByRole("button", { name: "icon-0" })
+    expect(document.querySelectorAll("canvas").length).toBeLessThan(30)
+    const viewport = first.closest(".overflow-y-auto")
+    if (!viewport) throw new Error("Missing icon viewport")
+    fireEvent.scroll(viewport, { target: { scrollTop: 53064 } })
+    expect(screen.getByRole("button", { name: "icon-1999" })).toBeTruthy()
+    expect(document.querySelectorAll("canvas").length).toBeLessThan(30)
+    fireEvent.change(screen.getByLabelText("Search icons"), { target: { value: " ICON-1357 " } })
+    expect(document.querySelectorAll("canvas")).toHaveLength(1)
+    fireEvent.click(screen.getByRole("button", { name: "icon-1357" }))
+    expect(onChange).toHaveBeenCalledWith("icon-1357")
+  })
+
   it("closes layer details when opening icon management without changing the sprite", async () => {
     const onChange = vi.fn()
     useEditorUiStore.getState().setSelectedLayer(4, "stations")

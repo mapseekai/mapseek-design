@@ -214,20 +214,30 @@ function replaceAccessTokens(mapStyle: StyleSpecification, opts = {}) {
   return changedStyle
 }
 
+const tokenKeys = [
+  "maputnik:openmaptiles_access_token",
+  "maputnik:thunderforest_access_token",
+  "maputnik:stadia_access_token",
+  "maputnik:locationiq_access_token",
+]
+
+export function accessTokenMetadata(metadata: unknown) {
+  const result: Record<string, string> = {}
+  if (isRecord(metadata)) {
+    for (const key of tokenKeys) {
+      const value = metadata[key]
+      if (typeof value === "string") result[key] = value
+    }
+  }
+  return result
+}
+
 function stripAccessTokens(mapStyle: StyleSpecification) {
-  const changedMetadata = {
-    ...(typeof mapStyle.metadata === "object" && mapStyle.metadata !== null
-      ? (mapStyle.metadata as Record<string, unknown>)
-      : undefined),
-  }
-  delete changedMetadata["maputnik:openmaptiles_access_token"]
-  delete changedMetadata["maputnik:thunderforest_access_token"]
-  delete changedMetadata["maputnik:stadia_access_token"]
-  delete changedMetadata["maputnik:locationiq_access_token"]
-  return {
-    ...mapStyle,
-    metadata: changedMetadata,
-  }
+  const metadata = mapStyle.metadata
+  if (!isRecord(metadata) || !tokenKeys.some(key => Object.hasOwn(metadata, key))) return mapStyle
+  const copy = { ...metadata }
+  for (const key of tokenKeys) delete copy[key]
+  return { ...mapStyle, metadata: copy }
 }
 
 export default {

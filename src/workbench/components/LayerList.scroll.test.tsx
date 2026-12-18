@@ -105,6 +105,13 @@ describe("LayerList selected item scroll and IntersectionObserver cleanup", () =
     expect(order()).toEqual(["outline", "shore"])
     fireEvent.click(view.getByText("shore"))
     expect(onLayerSelect).toHaveBeenLastCalledWith(2)
+    const input = view.getByRole("textbox", { name: "Search layers" })
+    for (const value of ["w", "wa", " Water "]) fireEvent.change(input, { target: { value } })
+    expect(order()).toEqual(["water"])
+    expect(view.getByText("1 / 4")).toBeTruthy()
+    fireEvent.click(view.getByRole("button", { name: "Clear search" }))
+    expect(order()).toEqual(["outline", "shore", "water", "base"])
+    expect(view.getByText("4")).toBeTruthy()
   })
 
   it("matches source names and translated source layers without changing layer indices", () => {

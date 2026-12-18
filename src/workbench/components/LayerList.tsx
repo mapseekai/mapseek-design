@@ -19,7 +19,7 @@ const ModalAdd = lazyModal(() => import("./modals/ModalAdd"))
 
 import type { LayerSpecification, SourceSpecification } from "maplibre-gl"
 import { friendlyGroupName, friendlyLayerName, layerTypeLabelKey } from "../lib/layer-names"
-import { type WithTranslation, withTranslation } from "react-i18next"
+import { type WithTranslation, useTranslation, withTranslation } from "react-i18next"
 import { type MappedError, type OnMoveLayerCallback } from "../lib/definitions"
 
 type LayerListContainerProps = {
@@ -38,6 +38,35 @@ type LayerListContainerProps = {
 }
 type LayerListContainerInternalProps = LayerListContainerProps & WithTranslation
 
+function LayerSearch({ onSearch }: { onSearch: (needle: string) => void }) {
+  const { t } = useTranslation()
+  const [filter, setFilter] = React.useState("")
+  const change = (value: string) => {
+    setFilter(value)
+    React.startTransition(() => onSearch(value.trim().toLowerCase()))
+  }
+  return (
+    <InputGroup controlSize="sm">
+      <InputGroupAddon>
+        <IconSearch size={14} stroke={1.75} aria-hidden />
+      </InputGroupAddon>
+      <InputGroupInput
+        value={filter}
+        onChange={(event) => change(event.target.value)}
+        placeholder={t("Search layers")}
+        aria-label={t("Search layers")}
+      />
+      {filter && (
+        <InputGroupAddon align="inline-end">
+          <InputGroupButton size="icon-xs" aria-label={t("Clear search")} onClick={() => change("")}>
+            <IconX />
+          </InputGroupButton>
+        </InputGroupAddon>
+      )}
+    </InputGroup>
+  )
+}
+
 // List of collapsible layer editors
 const LayerListContainerInternal: React.FC<LayerListContainerInternalProps> = ({
   layers,
@@ -55,7 +84,12 @@ const LayerListContainerInternal: React.FC<LayerListContainerInternalProps> = ({
   t,
 }) => {
   const [collapsedGroups, setCollapsedGroups] = React.useState<Record<string, boolean>>({})
-  const [filter, setFilter] = React.useState("")
+  const [needle, setNeedle] = React.useState("")
+  const [searchReset, resetSearch] = React.useReducer(n => n + 1, 0)
+  const clearSearch = () => {
+    setNeedle("")
+    resetSearch()
+  }
   const [typeFilter, setTypeFilter] = React.useState<string | null>(null)
   const [modalOpen, setModalOpen] = React.useState({ add: false })
 
@@ -140,7 +174,6 @@ const LayerListContainerInternal: React.FC<LayerListContainerInternalProps> = ({
   }, [selectedLayerIndex])
 
   const listItems: LayerRow[] = []
-  const needle = filter.trim().toLowerCase()
 
   const errorLayerIndices = React.useMemo(() => {
     const set = new Set<number>()
@@ -194,6 +227,16 @@ const LayerListContainerInternal: React.FC<LayerListContainerInternalProps> = ({
   const activeType =
     typeFilter && layerTypes.some((layerType) => layerType === typeFilter) ? typeFilter : null
   const filtering = needle.length > 0 || activeType !== null
+  const searching = needle.length > 0
+  const terms = React.useMemo(() => {
+    if (!searching) return null
+    return layers.map(layer => {
+      const source = "source" in layer ? layer.source : ""
+      const sourceLayer = "source-layer" in layer ? layer["source-layer"] ?? "" : ""
+      return [layer.id, friendlyLayerName(layer), layer.type, t(layerTypeLabelKey(layer.type)),
+        source, sourceLayer, friendlyGroupName(sourceLayer)].map(term => term?.toLowerCase() ?? "")
+    })
+  }, [layers, searching, t])
   if (editing === "") listItems.push({ id: 0, pinned: true, render: aria => <FolderName {...aria} key="create" names={names} onClose={closeName} /> })
   for (const { name, position, indices } of rows) {
     const entry = stack[position]
@@ -245,14 +288,12 @@ const LayerListContainerInternal: React.FC<LayerListContainerInternalProps> = ({
           />,
       })
     }
+    const folderMatches = searching && name?.toLowerCase().includes(needle)
     for (const i of indices) {
       const layer = layers[i]
       if (filtering) {
         if (activeType && layer.type !== activeType) continue
-        const source = "source" in layer ? layer.source : ""
-        const sourceLayer = "source-layer" in layer ? layer["source-layer"] ?? "" : ""
-        if (![name, layer.id, friendlyLayerName(layer), layer.type, t(layerTypeLabelKey(layer.type)),
-          source, sourceLayer, friendlyGroupName(sourceLayer)].some(term => term?.toLowerCase().includes(needle))) continue
+        if (terms && !folderMatches && !terms[i].some(term => term.includes(needle))) continue
       } else if (collapsed) continue
       listItems.push({
         id: layer.id,
@@ -304,7 +345,7 @@ const LayerListContainerInternal: React.FC<LayerListContainerInternalProps> = ({
           <Button type="button" variant="ghost-primary" size="icon-sm" title="新建分组" aria-label="新建分组"
             onClick={() => {
               setTypeFilter(null)
-              setFilter("")
+              clearSearch()
               setEditing("")
               if (scrollContainerRef.current) scrollContainerRef.current.scrollTop = 0
             }}>
@@ -324,24 +365,7 @@ const LayerListContainerInternal: React.FC<LayerListContainerInternalProps> = ({
         </div>
       </header>
       <div className="shrink-0 border-b border-border bg-card px-3 pb-2">
-        <InputGroup controlSize="sm">
-          <InputGroupAddon>
-            <IconSearch size={14} stroke={1.75} aria-hidden />
-          </InputGroupAddon>
-          <InputGroupInput
-            value={filter}
-            onChange={(event) => setFilter(event.target.value)}
-            placeholder={t("Search layers")}
-            aria-label={t("Search layers")}
-          />
-          {filter && (
-            <InputGroupAddon align="inline-end">
-              <InputGroupButton size="icon-xs" aria-label={t("Clear search")} onClick={() => setFilter("")}>
-                <IconX />
-              </InputGroupButton>
-            </InputGroupAddon>
-          )}
-        </InputGroup>
+        <LayerSearch key={searchReset} onSearch={setNeedle} />
         {layerTypes.length > 1 && (
           <fieldset
             aria-label={t("Filter by layer type")}
@@ -382,7 +406,7 @@ const LayerListContainerInternal: React.FC<LayerListContainerInternalProps> = ({
               size="sm"
               variant="outline"
               onClick={() => {
-                setFilter("")
+                clearSearch()
                 setTypeFilter(null)
               }}
             >

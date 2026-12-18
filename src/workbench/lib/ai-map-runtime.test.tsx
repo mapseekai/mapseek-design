@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest"
-import { captureMap, moveMap, queryMap } from "./ai-map-runtime"
+import { captureMap, moveMap, queryMap, readMapImage } from "./ai-map-runtime"
 
 describe("map-design", () => {
   it("validates camera input before touching the map", () => {
@@ -110,4 +110,22 @@ describe("map-design", () => {
     expect(rendered).toHaveBeenCalledOnce()
     expect(source).toHaveBeenCalledOnce()
   })
+})
+
+it("closes a bitmap canceled during decoding without drawing or encoding", async () => {
+  const controller = new AbortController()
+  const bitmap = { width: 10, height: 10, close: vi.fn() }
+  vi.stubGlobal("createImageBitmap", vi.fn().mockResolvedValue(bitmap))
+  const draw = vi.spyOn(HTMLCanvasElement.prototype, "getContext")
+  try {
+    const file = new File(["png"], "map.png", { type: "image/png" })
+    const pending = readMapImage(file, controller.signal)
+    controller.abort()
+    await expect(pending).rejects.toBe(controller.signal.reason)
+    expect(draw).not.toHaveBeenCalled()
+    expect(bitmap.close).toHaveBeenCalledOnce()
+  } finally {
+    draw.mockRestore()
+    vi.unstubAllGlobals()
+  }
 })

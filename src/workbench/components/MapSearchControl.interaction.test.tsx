@@ -111,3 +111,22 @@ it("clears a scheduled search and retries a failed current query", async () => {
   expect(screen.queryByRole("alert")).toBeNull()
   expect(screen.getByRole("button", { name: "Paris, France" })).toBeTruthy()
 })
+
+it("keeps scheduled, in-flight and completed searches across whitespace edits", async () => {
+  vi.useFakeTimers()
+  let finish!: (response: ReturnType<typeof results>) => void
+  const fetchPlaces = vi.fn(() => new Promise<ReturnType<typeof results>>(resolve => { finish = resolve }))
+  vi.stubGlobal("fetch", fetchPlaces)
+  const { enter } = openSearch()
+  enter("Paris")
+  await act(() => vi.advanceTimersByTimeAsync(200))
+  enter("Paris ")
+  await act(() => vi.advanceTimersByTimeAsync(100))
+  expect(fetchPlaces).toHaveBeenCalledTimes(1)
+  enter(" Paris")
+  await act(async () => finish(results("Paris, France")))
+  enter(" Paris ")
+  expect(screen.getByRole("button", { name: "Paris, France" })).toBeTruthy()
+  await debounce()
+  expect(fetchPlaces).toHaveBeenCalledTimes(1)
+})

@@ -8,7 +8,7 @@ import { LayerMentionInput, layerReference, referencedLayers } from "./LayerMent
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
 const layers = ["road", "rail line", 'a"b', "水体"].map((id) => ({ id, type: "background" as const }))
 afterEach(cleanup)
-function setup() {
+function setup(choices = layers) {
   const onSend = vi.fn()
   function Composer() {
     const container = useRef<HTMLDivElement>(null)
@@ -18,7 +18,7 @@ function setup() {
       <div ref={container}>
         <LayerMentionInput
           value={text}
-          layers={layers}
+          layers={choices}
           disabled={false}
           composer={composer}
           container={container}
@@ -95,4 +95,30 @@ it("keeps spacing visual and preserves the prompt when removing adjacent mention
   fireEvent.keyDown(input, { key: "Backspace" })
   expect(view.state.doc.toString()).toBe("@road ")
   expect(input.querySelectorAll("mark")).toHaveLength(1)
+})
+
+it("windows long menus and keeps the active option mounted across wrapping and manual scrolling", () => {
+  const choices = Array.from({ length: 384 }, (_, i) => ({ id: "图层" + i, type: "background" as const }))
+  const { input, view, fill } = setup(choices)
+  fill("@")
+  const list = screen.getByRole("listbox")
+  const active = () => {
+    const selected = screen.getByRole("option", { selected: true })
+    expect(input.getAttribute("aria-activedescendant")).toBe(selected.id)
+    expect(selected.getAttribute("aria-setsize")).toBe("384")
+    expect(screen.getAllByRole("option").length).toBeLessThan(20)
+    return selected.getAttribute("aria-posinset")
+  }
+  expect(active()).toBe("1")
+  fireEvent.keyDown(input, { key: "ArrowUp" })
+  expect(active()).toBe("384")
+  expect(list.scrollTop).toBeGreaterThan(12000)
+  fireEvent.keyDown(input, { key: "ArrowDown" })
+  expect(active()).toBe("1")
+  expect(list.scrollTop).toBe(0)
+  fireEvent.scroll(list, { target: { scrollTop: 3400 } })
+  expect(active()).toBe("1")
+  fireEvent.click(screen.getByText("图层283"))
+  expect(view.state.doc.toString()).toBe("@图层283 ")
+  expect(input.hasAttribute("aria-activedescendant")).toBe(false)
 })

@@ -43,7 +43,7 @@ it("adds a suggestion to a map note without submitting and keeps it through mode
   ).toBe(session.getState().prompt)
   expect(session.getState().messages).toHaveLength(0)
 })
-it("renders assistant formatting without loading external media and clears messages on new chat", () => {
+it("renders assistant formatting without loading external media and clears messages on new chat", async () => {
   const { session, show } = setup()
   session.setState({
     messages: [
@@ -53,7 +53,7 @@ it("renders assistant formatting without loading external media and clears messa
     ],
   })
   show()
-  expect(screen.getByText("配色").tagName).toBe("STRONG")
+  expect((await screen.findByText("配色")).tagName).toBe("STRONG")
   expect(screen.queryByRole("img")).toBeNull()
   fireEvent.click(screen.getByText("新对话"))
   expect(screen.queryByText("读取地图 · 完成")).toBeNull()
@@ -154,4 +154,22 @@ it("clears feedback from the previous model when switching profiles", async () =
     })
   })
   expect(screen.queryByText(/AI_IMAGE_INVALID/)).toBeNull()
+})
+
+it("keeps earlier answers rendered while typing and appending a new turn", async () => {
+  const { session, show } = setup()
+  const read = vi.fn(() => "**之前**")
+  session.setState({
+    messages: [{ role: "assistant", get content() { return read() } }],
+  })
+  show()
+  await screen.findByText("之前")
+  read.mockClear()
+  for (let i = 0; i < 20; i++)
+    act(() => session.setState(({ prompt }) => ({ prompt: prompt + "字" })))
+  act(() => session.setState(({ messages }) => ({
+    messages: [...messages, { role: "user", content: "继续" }, { role: "assistant", content: "**之后**" }],
+  })))
+  expect((await screen.findByText("之后")).tagName).toBe("STRONG")
+  expect(read).not.toHaveBeenCalled()
 })

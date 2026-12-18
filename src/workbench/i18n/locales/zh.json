@@ -336,6 +336,8 @@
   "Enter URL...": "输入URL...",
   "Gallery Styles": "画廊样式",
   "Open one of the publicly available styles to start from.": "打开一个公开可用的样式开始。",
+  "Loading panel…": "正在加载面板…",
+  "Could not open panel.": "暂时无法打开面板。",
   "Loading map…": "正在加载地图…",
   "Could not load OpenLayers.": "暂时无法加载 OpenLayers。",
   "Could not open dialog.": "暂时无法打开对话框。",

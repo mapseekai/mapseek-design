@@ -126,3 +126,39 @@ it("opens the coordinate editor on the map, leaving only the list in the notes p
   expect(container.querySelector("textarea")).toBeNull()
   expect(view.getByText(/批注 · 0/)).toBeTruthy()
 })
+
+it("keeps 50 note rows cached while typing and saves only the next selected target", async () => {
+  const container = document.createElement("div")
+  const map = {
+    getContainer: () => container, getCanvas: () => document.createElement("canvas"),
+    project: () => ({ x: 80, y: 90 }), easeTo: vi.fn(), on: vi.fn(), off: vi.fn(),
+  } as unknown as MapDesignHost["map"]
+  const style = { id: "many-notes", version: 8 as const, sources: {}, layers: [] }
+  const key = "mapseek-design:notes:many-notes"
+  const notes = Array.from({ length: 50 }, (_, i) => ({
+    id: String(i), text: "note " + i, resolved: false, scope: "location" as const,
+    target: { anchor: [i, 0] as [number, number] },
+  }))
+  localStorage.setItem(key, JSON.stringify(notes))
+  const rows = vi.spyOn(notes, "map")
+  try {
+    const view = render(<MapDesignTools tab="notes" map={map} busy={false} ready
+      noteKey={() => key} readNotes={() => notes}
+      getSnapshot={() => ({ style, revision: 1 })} apply={vi.fn()} onError={vi.fn()}
+      onPickPreview={vi.fn()} history={[]} historyIndex={0} previewIndex={null}
+      onPreview={vi.fn()} replace={vi.fn()} />)
+    fireEvent.click(view.getByText(/^1\. 位置批注/))
+    const field = () => within(container).getByLabelText<HTMLTextAreaElement>("批注内容")
+    rows.mockClear()
+    for (const value of ["d", "dr", "draft"]) fireEvent.change(field(), { target: { value } })
+    expect(rows).not.toHaveBeenCalled()
+    fireEvent.click(view.getByText(/^50\. 位置批注/))
+    expect(field().value).toBe("note 49")
+    fireEvent.change(field(), { target: { value: "edited" } })
+    await act(async () => { fireEvent.click(within(container).getByText("保存批注")) })
+    expect(JSON.parse(localStorage.getItem(key) ?? "null")).toEqual([...notes.slice(0, 49), { ...notes[49], text: "edited" }])
+  } finally {
+    rows.mockRestore()
+    localStorage.removeItem(key)
+  }
+})

@@ -286,3 +286,30 @@ it("ignores an older sprite response after changing the same atlas ID", async ()
   expect(useEditorUiStore.getState().spec.$root.sprite?.values).toEqual(["poi:pin"])
   expect(Object.keys(useEditorUiStore.getState().spritePreviews)).toEqual(["poi:pin"])
 })
+
+it("skips the fallback request when a newer font catalog supersedes a pending lookup", async () => {
+  const fetch = vi.fn()
+  vi.stubGlobal("fetch", fetch)
+  const app = createApp()
+  const stale = app.updateFonts("https://old.test/{fontstack}/{range}.pbf")
+  await app.updateFonts("")
+  await stale
+  expect(fetch).not.toHaveBeenCalled()
+})
+
+it("does not republish unchanged draft errors", () => {
+  const { setDraftErrors } = useEditorUiStore.getState()
+  const listener = vi.fn()
+  const unsubscribe = useEditorUiStore.subscribe(listener)
+  try {
+    setDraftErrors("width", [])
+    setDraftErrors("width", ["Invalid width"])
+    setDraftErrors("width", ["Invalid width"])
+    setDraftErrors("width", ["Invalid expression"])
+    setDraftErrors("width", [])
+    setDraftErrors("width", [])
+    expect(listener).toHaveBeenCalledTimes(3)
+  } finally {
+    unsubscribe()
+  }
+})

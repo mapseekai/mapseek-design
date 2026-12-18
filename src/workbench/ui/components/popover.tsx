@@ -1,4 +1,5 @@
 import * as React from "react"
+import { usePortalTheme } from "./theme-provider"
 import { Popover as PopoverPrimitive } from "@base-ui/react/popover"
 
 import { cn } from "../lib/utils"
@@ -40,7 +41,7 @@ function PopoverContent({
     "align" | "alignOffset" | "side" | "sideOffset" | "collisionAvoidance"
   >) {
   return (
-    <PopoverPrimitive.Portal>
+    <PopoverPrimitive.Portal className={usePortalTheme()}>
       <PopoverPrimitive.Positioner
         align={align}
         alignOffset={alignOffset}

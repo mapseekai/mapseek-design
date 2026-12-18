@@ -1,6 +1,6 @@
 import { IconTypography } from "@tabler/icons-react"
 import { isExpression } from "@maplibre/maplibre-gl-style-spec"
-import { useState } from "react"
+import { useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { useEditorUiStore } from "../lib/store/editor-ui-store"
 import {
@@ -36,22 +36,29 @@ export default function FontsPanel({ mapStyle, onStyleChanged }: SourcesPanelPro
   const [search, setSearch] = useState("")
   const fontNames = useEditorUiStore((state) => state.fontNames)
   const glyphNames = useEditorUiStore((state) => state.spec.$root.glyphs?.values)
-  const catalog = new Map(Object.entries(fontNames))
-  if (Array.isArray(glyphNames)) {
-    for (const name of glyphNames) {
-      if (typeof name === "string" && !catalog.has(name)) catalog.set(name, name)
+  const catalog = useMemo(() => {
+    const catalog = new Map(Object.entries(fontNames))
+    if (Array.isArray(glyphNames)) {
+      for (const name of glyphNames) {
+        if (typeof name === "string" && !catalog.has(name)) catalog.set(name, name)
+      }
     }
-  }
-  const fonts = [...catalog]
-  const hasCatalog = fonts.length > 0
-  if (!hasCatalog) {
-    for (const name of collectLayerFonts(mapStyle.layers)) fonts.push([name, name])
-  }
-  const showingLayerFonts = !hasCatalog && fonts.length > 0
+    return catalog
+  }, [fontNames, glyphNames])
+  const layers = catalog.size ? null : mapStyle.layers
+  const fonts = useMemo(() => {
+    const entries = layers
+      ? [...collectLayerFonts(layers)].map(name => [name, name] as const)
+      : [...catalog]
+    return entries
+      .sort(([, first], [, second]) => first.localeCompare(second))
+      .map(([id, name]) => ({ id, name, lowerId: id.toLowerCase(), lowerName: name.toLowerCase() }))
+  }, [catalog, layers])
+  const showingLayerFonts = !catalog.size && fonts.length > 0
   const query = search.trim().toLowerCase()
-  const matchingFonts = fonts
-    .filter(([id, name]) => name.toLowerCase().includes(query) || id.toLowerCase().includes(query))
-    .sort(([, first], [, second]) => first.localeCompare(second))
+  const matchingFonts = query
+    ? fonts.filter(({ lowerId, lowerName }) => lowerName.includes(query) || lowerId.includes(query))
+    : fonts
 
   return (
     <StyleEditorPanelRoot>
@@ -91,7 +98,7 @@ export default function FontsPanel({ mapStyle, onStyleChanged }: SourcesPanelPro
             />
             {matchingFonts.length > 0 ? (
               <ul className="m-0 flex list-none flex-col gap-2 p-0">
-                {matchingFonts.map(([id, name]) => (
+                {matchingFonts.map(({ id, name }) => (
                   <li key={id}>
                     <StyleEditorPanelCard
                       title={name}

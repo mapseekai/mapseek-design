@@ -100,6 +100,9 @@ export const useEditorUiStore = create<EditorUiState>((set) => ({
   draftErrors: {},
   setDraftErrors: (id, errors) =>
     set((state) => {
+      const previous = state.draftErrors[id]
+      if (!previous && !errors.length) return state
+      if (previous?.length === errors.length && previous.every((message, i) => message === errors[i])) return state
       const draftErrors = { ...state.draftErrors }
       if (errors.length) draftErrors[id] = errors
       else delete draftErrors[id]

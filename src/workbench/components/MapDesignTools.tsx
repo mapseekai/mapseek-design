@@ -1,4 +1,4 @@
-import { useEffectEvent, useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffectEvent, useEffect, useMemo, useRef, useState } from "react"
 import { MapNotePopup } from "./MapNotePopup"
 import { PickedStyleFields } from "./PickedStyleFields"
 import { Marker, type Map as MapLibreMap, type MapMouseEvent } from "maplibre-gl"
@@ -74,6 +74,10 @@ type Props = MapDesignHost & {
   onError(error: string): void
 }
 
+function getNoteKey(mapUid: string, noteKey: Props["noteKey"]) {
+  return noteKey ? noteKey() : (mapNotesStorageKeys(mapUid)?.current ?? null)
+}
+
 function loadNotes(storageKey: string | null, readNotes: Props["readNotes"]) {
   try {
     return { key: storageKey, items: storageKey ? (readNotes?.() ?? readMapNotes({ current: storageKey })) : [] }
@@ -107,9 +111,7 @@ export default function MapDesignTools(props: Props) {
   })
   const snapshot = props.getSnapshot()
   const mapUid = snapshot.style.id
-  const getKey = () =>
-    props.noteKey ? props.noteKey() : (mapNotesStorageKeys(mapUid)?.current ?? null)
-  const storageKey = getKey()
+  const storageKey = getNoteKey(mapUid, props.noteKey)
   const [storedNotes, setStoredNotes] = useState(() => loadNotes(storageKey, props.readNotes))
   const [checked, setChecked] = useState<string[]>([])
   const notes = storedNotes.items
@@ -190,13 +192,13 @@ export default function MapDesignTools(props: Props) {
       )
     }
   }, [storageKey, storedNotes.key])
-  const saveNotes = async (items: Note[]) => {
+  const saveNotes = useCallback(async (items: Note[]) => {
     setSavingNote(true)
     try {
       if (
         !storageKey ||
         storedNotes.key !== storageKey ||
-        getKey() !== storageKey
+        getNoteKey(mapUid, props.noteKey) !== storageKey
       )
         throw new Error("MAP_NOTES_SESSION_CHANGED")
       const valid = await writeMapNotes(storageKey, notes, items, () => {
@@ -214,7 +216,7 @@ export default function MapDesignTools(props: Props) {
     } finally {
       setSavingNote(false)
     }
-  }
+  }, [storageKey, storedNotes.key, notes, props, mapUid, snapshot.style, setStoredNotes, setSavingNote])
   const choose = (candidate: FeatureCandidate, currentAnchor: [number, number]) => {
     setHit(candidate)
     setChanges({})
@@ -307,7 +309,7 @@ export default function MapDesignTools(props: Props) {
       marker.remove()
     }
   }, [map, point, editing, pending, tab])
-  const openNote = (note: Note) => {
+  const openNote = useCallback((note: Note) => {
     if (savingNote) return
     setHit(null)
     setHits([])
@@ -319,7 +321,7 @@ export default function MapDesignTools(props: Props) {
       setProperty(note.match?.property ?? "")
     }
     map?.easeTo({ center: note.target.anchor })
-  }
+  }, [savingNote, map])
   useEffect(() => {
     openNoteRef.current = openNote
   })
@@ -352,13 +354,80 @@ export default function MapDesignTools(props: Props) {
       setApplying(false)
     }
   }
-  const clearNote = () => {
+  const clearNote = useCallback(() => {
     setNoteText("")
     setEditingNote(null)
     setHit(null)
     setLocation(null)
     setHits([])
-  }
+  }, [])
+  const noteRows = useMemo(() => tab !== "notes" ? null :
+    notes.map((note, index) => (
+      <div key={note.id} className="flex flex-col gap-1 border border-border p-2">
+        <div className="flex gap-2">
+          {props.onPrompt && (
+            <Checkbox
+              aria-label={`选择批注 ${index + 1}`}
+              checked={checked.includes(note.id)}
+              onCheckedChange={(checked) =>
+                setChecked((ids) =>
+                  checked ? [...ids, note.id] : ids.filter((id) => id !== note.id),
+                )
+              }
+            />
+          )}
+          <Button
+            variant="link-neutral"
+            size="inline"
+            className="min-w-0"
+            disabled={savingNote}
+            onClick={() => openNote(note)}
+          >
+            <span className="truncate text-left">
+              {index + 1}. {note.scope === "location" ? "位置批注" : note.target.layerId} ·{" "}
+              {note.resolved ? "已处理" : "待处理"}
+            </span>
+          </Button>
+        </div>
+        <p className="whitespace-pre-wrap wrap-anywhere">{note.text}</p>
+        <div className="flex gap-2">
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={disabled || (!!editingNote && editingNote !== note.id)}
+            onClick={() => openNote(note)}
+          >
+            编辑
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={disabled || (!!editingNote && editingNote !== note.id)}
+            onClick={() =>
+              saveNotes(notes.map((n) => (n.id === note.id ? { ...n, resolved: !n.resolved } : n)))
+            }
+          >
+            {note.resolved ? "重新打开" : "标为已处理"}
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={disabled || (!!editingNote && editingNote !== note.id)}
+            onClick={async () => {
+              if (
+                (await saveNotes(notes.filter((n) => n.id !== note.id))) &&
+                editingNote === note.id
+              )
+                clearNote()
+            }}
+          >
+            删除
+          </Button>
+        </div>
+      </div>
+    )),
+    [tab, notes, props.onPrompt, checked, savingNote, openNote, disabled, editingNote, saveNotes, clearNote, setChecked],
+  )
   const selectionFields = (
     <>
       {tab === "pick" && point && (
@@ -631,70 +700,7 @@ export default function MapDesignTools(props: Props) {
                   disabled={disabled || !!editingNote}
                 />
               )}
-              {notes.map((note, index) => (
-                <div key={note.id} className="flex flex-col gap-1 border border-border p-2">
-                  <div className="flex gap-2">
-                    {props.onPrompt && (
-                      <Checkbox
-                        aria-label={`选择批注 ${index + 1}`}
-                        checked={checked.includes(note.id)}
-                        onCheckedChange={(checked) =>
-                          setChecked((ids) =>
-                            checked ? [...ids, note.id] : ids.filter((id) => id !== note.id),
-                          )
-                        }
-                      />
-                    )}
-                    <Button
-                      variant="link-neutral"
-                      size="inline"
-                      className="min-w-0"
-                      disabled={savingNote}
-                      onClick={() => openNote(note)}
-                    >
-                      <span className="truncate text-left">
-                        {index + 1}. {note.scope === "location" ? "位置批注" : note.target.layerId} ·{" "}
-                        {note.resolved ? "已处理" : "待处理"}
-                      </span>
-                    </Button>
-                  </div>
-                  <p className="whitespace-pre-wrap wrap-anywhere">{note.text}</p>
-                  <div className="flex gap-2">
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      disabled={disabled || (!!editingNote && editingNote !== note.id)}
-                      onClick={() => openNote(note)}
-                    >
-                      编辑
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      disabled={disabled || (!!editingNote && editingNote !== note.id)}
-                      onClick={() =>
-                        saveNotes(notes.map((n) => (n.id === note.id ? { ...n, resolved: !n.resolved } : n)))
-                      }
-                    >
-                      {note.resolved ? "重新打开" : "标为已处理"}
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      disabled={disabled || (!!editingNote && editingNote !== note.id)}
-                      onClick={async () => {
-                        if (
-                          (await saveNotes(notes.filter((n) => n.id !== note.id))) &&
-                          editingNote === note.id
-                        )
-                          clearNote()
-                      }}
-                    >
-                      删除
-                    </Button>
-                  </div>
-                </div>
-              ))}
+              {noteRows}
               {props.onPrompt && notes.length > 0 && (
                 <Button
                   size="sm"

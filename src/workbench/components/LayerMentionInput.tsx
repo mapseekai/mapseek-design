@@ -1,4 +1,4 @@
-import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react"
+import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react"
 import { createPortal } from "react-dom"
 import { useTranslation } from "react-i18next"
 import { IconAt } from "@tabler/icons-react"
@@ -49,6 +49,10 @@ export function LayerText({ text, ids }: { text: string; ids: ReadonlySet<string
   return parts
 }
 
+const rowHeight = 34
+const menuHeight = 224
+const overscan = 3
+
 type Props = {
   layers: Layers
   value: string
@@ -79,7 +83,8 @@ export function LayerMentionInput({
   const listId = useId()
   const [token, setToken] = useState<{ start: number; end: number; text: string } | null>(null)
   const [index, setIndex] = useState(0)
-  const selected = useRef<HTMLLIElement>(null)
+  const list = useRef<HTMLDivElement>(null)
+  const [firstVisible, setFirstVisible] = useState(0)
 
   const composing = useRef(false)
   const open = !!token && token.text === value && !disabled
@@ -99,8 +104,23 @@ export function LayerMentionInput({
   }, [layers, query, open])
   const active = Math.max(0, Math.min(index, options.length - 1))
   useLayoutEffect(() => {
-    selected.current?.scrollIntoView?.({ block: "nearest" })
+    const viewport = list.current
+    if (!viewport) return
+    const top = active * rowHeight
+    const bottom = top + rowHeight + 8 // Include the menu's vertical padding.
+    const height = viewport.clientHeight || menuHeight
+    if (top < viewport.scrollTop) viewport.scrollTop = top
+    else if (bottom > viewport.scrollTop + height) viewport.scrollTop = bottom - height
+    setFirstVisible(Math.floor(viewport.scrollTop / rowHeight))
   }, [active, options])
+
+  const start = Math.max(0, firstVisible - overscan)
+  const end = Math.min(options.length, firstVisible + Math.ceil(menuHeight / rowHeight) + overscan + 1)
+  const rows = []
+  for (let i = start; i < end; i++) rows.push(i)
+  // Manual scrolling must keep the editor's aria-activedescendant mounted.
+  if (options.length && active < start) rows.unshift(active)
+  else if (options.length && active >= end) rows.push(active)
 
   function update(view: EditorView) {
     const text = view.state.doc.toString()
@@ -284,30 +304,44 @@ export function LayerMentionInput({
                 {options.length} / {layers.length}
               </span>
             </div>
-            <ul
+            <div
+              ref={list}
               role="listbox"
               aria-label="可引用图层"
               id={listId}
-              className="max-h-56 overflow-y-auto overscroll-contain p-1"
+              className="max-h-(--menu-height) overflow-y-auto overscroll-contain p-1"
+              style={{
+                "--menu-height": menuHeight + "px",
+                "--row-height": rowHeight + "px",
+                "--list-height": options.length * rowHeight + "px",
+              } as CSSProperties}
+              onScroll={(event) => setFirstVisible(Math.floor(event.currentTarget.scrollTop / rowHeight))}
             >
-              {options.map((layer, i) => (
-                <li
-                  key={layer.id}
-                  id={listId + "-" + i}
-                  ref={i === active ? selected : null}
-                  role="option"
-                  aria-selected={i === active}
-                  onClick={() => choose(layer.id)}
-                  className="flex cursor-pointer items-center gap-2 px-2 py-2 hover:bg-muted aria-selected:bg-selection-bg aria-selected:text-primary"
-                >
-                  <IconLayer type={layer.type} />
-                  <span title={layer.id} className="min-w-0 flex-1 truncate">
-                    {layer.id}
-                  </span>
-                  <span className="shrink-0 text-muted-foreground">{t(layerTypeLabelKey(layer.type))}</span>
-                </li>
-              ))}
-            </ul>
+              <ul role="presentation" className="relative h-(--list-height)">
+                {rows.map((i) => {
+                  const layer = options[i]
+                  return (
+                    <li
+                      key={layer.id}
+                      id={listId + "-" + i}
+                      role="option"
+                      aria-posinset={i + 1}
+                      aria-setsize={options.length}
+                      aria-selected={i === active}
+                      onClick={() => choose(layer.id)}
+                      style={{ "--row-top": i * rowHeight + "px" } as CSSProperties}
+                      className="absolute inset-x-0 top-(--row-top) flex h-(--row-height) cursor-pointer items-center gap-2 px-2 hover:bg-muted aria-selected:bg-selection-bg aria-selected:text-primary"
+                    >
+                      <IconLayer type={layer.type} />
+                      <span title={layer.id} className="min-w-0 flex-1 truncate">
+                        {layer.id}
+                      </span>
+                      <span className="shrink-0 text-muted-foreground">{t(layerTypeLabelKey(layer.type))}</span>
+                    </li>
+                  )
+                })}
+              </ul>
+            </div>
             {!options.length && (
               <p role="status" className="px-3 pb-3 text-muted-foreground">
                 {layers.length ? "未找到匹配的图层" : "当前地图没有图层"}

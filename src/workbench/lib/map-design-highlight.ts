@@ -8,6 +8,10 @@ import {
   type PickedFeature,
 } from "./map-design-picking"
 
+function highlightId(key: string) {
+  return `__map-design-highlight:${key}`
+}
+
 export function featureHighlightLayer(
   feature: PickedFeature,
   key: string,
@@ -16,7 +20,7 @@ export function featureHighlightLayer(
 ): LayerSpecification | null {
   if (!featureScopeAvailable(feature, new Set()) || feature.id === undefined) return null
   const common = {
-    id: `__map-design-highlight:${key}`,
+    id: highlightId(key),
     source: feature.source,
     ...(feature.sourceLayer ? { "source-layer": feature.sourceLayer } : {}),
     filter: ["==", ["id"], feature.id] as FilterSpecification,
@@ -60,28 +64,20 @@ export function featureHighlightLayer(
 export function useFeatureHighlight(map: MapLibreMap | null, feature: PickedFeature | null): void {
   const key = useId()
   useEffect(() => {
-    if (!map || !feature) return
-    const color =
-      getComputedStyle(map.getCanvas()).getPropertyValue("--primary").trim() || undefined
-    const layer = featureHighlightLayer(
-      feature,
-      key,
-      color,
-      map.getStyle()?.layers?.find((item) => item.id === feature.layer.id),
-    )
-    if (!layer) return
+    if (!map || !feature || !featureScopeAvailable(feature, new Set())) return
+    const id = highlightId(key)
     const show = () => {
-      if (
-        !map.getStyle() ||
-        !map.isStyleLoaded() ||
-        !map.getSource(feature.source) ||
-        map.getLayer(layer.id) ||
-        !featureScopeAvailable(feature, generatedSourceIds(map.getStyle()), map.getStyle())
+      if (!map.isStyleLoaded() || !map.getSource(feature.source) || map.getLayer(id)) return
+      const style = map.getStyle()
+      if (!style || !featureScopeAvailable(feature, generatedSourceIds(style), style)) return
+      const original = style.layers?.find((item) => item.id === feature.layer.id)
+      const color =
+        getComputedStyle(map.getCanvas()).getPropertyValue("--primary").trim() || undefined
+      const layer = featureHighlightLayer(feature, key, color, original)
+      if (!layer) return
+      const markerLayer = style.layers?.find((candidate) =>
+        candidate.id.startsWith(COMMENT_MARKER_PREFIX),
       )
-        return
-      const markerLayer = map
-        .getStyle()
-        ?.layers?.find((candidate) => candidate.id.startsWith(COMMENT_MARKER_PREFIX))
       map.addLayer(layer, markerLayer?.id)
     }
     map.on("style.load", show)
@@ -90,7 +86,7 @@ export function useFeatureHighlight(map: MapLibreMap | null, feature: PickedFeat
     return () => {
       map.off("style.load", show)
       map.off("idle", show)
-      if (map.getLayer(layer.id)) map.removeLayer(layer.id)
+      if (map.getLayer(id)) map.removeLayer(id)
     }
   }, [feature, key, map])
 }

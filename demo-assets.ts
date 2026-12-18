@@ -31,12 +31,14 @@ export function demoAssets(): Plugin {
         const path = resolve(dir, name)
         const data = await readFile(path)
         if (data.length < 1024) continue
-        const [br, gz] = await Promise.all([
-          compressBr(data, { params: { [constants.BROTLI_PARAM_QUALITY]: 11 } }),
-          compressGzip(data, { level: 9 }),
+        const writeCompressed = async (suffix: string, compressed: Promise<Buffer>) => {
+          const bytes = await compressed
+          if (bytes.length < data.length) await writeFile(path + suffix, bytes)
+        }
+        await Promise.all([
+          writeCompressed(".br", compressBr(data, { params: { [constants.BROTLI_PARAM_QUALITY]: 11 } })),
+          writeCompressed(".gz", compressGzip(data, { level: 9 })),
         ])
-        if (br.length < data.length) await writeFile(path + ".br", br)
-        if (gz.length < data.length) await writeFile(path + ".gz", gz)
       }
     },
     configurePreviewServer(server) {

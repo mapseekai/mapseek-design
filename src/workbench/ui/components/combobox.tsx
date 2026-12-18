@@ -1,4 +1,5 @@
 import * as React from "react"
+import { usePortalTheme } from "./theme-provider"
 import { Combobox as ComboboxPrimitive } from "@base-ui/react/combobox"
 import { IconChevronDown, IconCheck, IconX } from "@tabler/icons-react"
 
@@ -125,7 +126,7 @@ function ComboboxContent({
   ...props
 }: ComboboxContentProps) {
   return (
-    <ComboboxPrimitive.Portal>
+    <ComboboxPrimitive.Portal className={usePortalTheme()}>
       <ComboboxPrimitive.Positioner
         side={side}
         sideOffset={sideOffset}

@@ -17,7 +17,7 @@ import clamp from "lodash.clamp"
 import buffer from "buffer"
 import get from "lodash.get"
 import { arrayMoveMutable } from "array-move"
-import { dropLayer, fileIntoFolder, folderKey, readFolders, type Folder } from "../lib/layer-folders"
+import { createEditorFolderSelector, dropLayer, fileIntoFolder, folderKey, readFolders, type Folder } from "../lib/layer-folders"
 import hash from "string-hash"
 import { PMTiles } from "pmtiles"
 import type {
@@ -43,11 +43,7 @@ import AppIconRail from "./AppIconRail"
 
 import i18n from "../i18n"
 import EditorFeedback from "./EditorFeedback"
-import SettingsPanel from "./SettingsPanel"
 import CodeEditor from "./CodeEditor"
-import SourcesPanel from "./SourcesPanel"
-import FontsPanel from "./FontsPanel"
-import IconsPanel from "./IconsPanel"
 import { lazyModal, lazyPanel } from "./lazy-panel"
 
 const MapOpenLayers = lazyPanel(
@@ -65,10 +61,15 @@ const MapDesignTools = lazyPanel(
   "Loading map design tools…",
   "Could not open map design tools.",
 )
+const SettingsPanel = lazyPanel(() => import("./SettingsPanel"), "Loading panel…", "Could not open panel.")
 const resourcePanels = {
-  sources: SourcesPanel,
-  fonts: FontsPanel,
-  icons: IconsPanel,
+  sources: lazyPanel(() => import("./SourcesPanel"), "Loading panel…", "Could not open panel."),
+  fonts: lazyPanel(() => import("./FontsPanel"), "Loading panel…", "Could not open panel."),
+  icons: lazyPanel(() => import("./IconsPanel"), "Loading panel…", "Could not open panel."),
+}
+function preloadSidePanel(view: AppSideView) {
+  if (view === "settings") SettingsPanel.preload()
+  else if (view !== "layers" && view !== "codeEditor") resourcePanels[view].preload()
 }
 const ModalExport = lazyModal(() => import("./modals/ModalExport"))
 const ModalSources = lazyModal(() => import("./modals/ModalSources"))
@@ -223,6 +224,7 @@ export type WorkbenchHost = {
 }
 
 type AppProps = {
+  shortcutRoot?: HTMLElement
   host?: WorkbenchHost
   initialStyle?: StyleSpecification
   confirm(options: ConfirmOptions): Promise<boolean>
@@ -498,7 +500,7 @@ export class App extends React.Component<AppProps, AppState> {
       {
         key: "m",
         handler: () => {
-          const canvas = document.querySelector(".maplibregl-canvas") as HTMLCanvasElement | null
+          const canvas = this.getMapLibreMap()?.getCanvas()
           canvas?.focus()
         },
       },
@@ -513,22 +515,34 @@ export class App extends React.Component<AppProps, AppState> {
     return shortcuts
   }
 
+  private ownsShortcut(e: KeyboardEvent) {
+    if (e.defaultPrevented || e.isComposing) return false
+    const root = this.props.shortcutRoot
+    if (!root) return true
+    const owner = e.composedPath().find((node): node is HTMLElement =>
+      node instanceof HTMLElement && node.matches("[data-workbench-root], [data-workbench-dialog]"),
+    )
+    return owner === root || (e.type === "keyup" && !!root.dataset.workbenchRoot &&
+      owner?.dataset.workbenchDialog === root.dataset.workbenchRoot)
+  }
+
   handleShortcutKeyUp = (e: KeyboardEvent) => {
+    if (!this.ownsShortcut(e)) return
     if (e.key === "Escape") {
       // A popup may already have closed and restored focus since keydown.
       if (this.state.mapTool) return
-      if (e.defaultPrevented || !(e.target instanceof HTMLElement) ||
+      if (!(e.target instanceof HTMLElement) ||
           e.target.closest('[role="dialog"], [aria-haspopup], [data-slot="popover-content"]')) return
-      e.target.blur()
+      if (this.props.shortcutRoot) this.props.shortcutRoot.focus({ preventScroll: true })
+      else e.target.blur()
       return
     }
 
     if (
-      e.defaultPrevented ||
-      e.isComposing ||
       e.metaKey ||
       e.ctrlKey ||
       e.altKey ||
+      (e.shiftKey && e.key.toLowerCase() === "d") || // Shift+D belongs to ThemeProvider.
       (e.target as HTMLElement)?.closest?.(
         "input, textarea, select, [contenteditable]:not([contenteditable=false]), [role=textbox]",
       )
@@ -538,6 +552,7 @@ export class App extends React.Component<AppProps, AppState> {
     if (
       useEditorUiStore.getState().isOpen.shortcuts ||
       document.activeElement === document.body ||
+      document.activeElement === this.props.shortcutRoot ||
       document.activeElement === this.getMapLibreMap()?.getCanvas()
     ) {
       const shortcut = this.getKeyboardShortcuts().find((shortcut) => {
@@ -545,40 +560,34 @@ export class App extends React.Component<AppProps, AppState> {
       })
 
       if (shortcut) {
-        this.setModal("shortcuts", false)
+        if (shortcut.key !== "?") this.setModal("shortcuts", false)
         shortcut.handler()
       }
     }
   }
 
   handleKeyPress = (e: KeyboardEvent) => {
-    // Listen in the window bubble phase so Base UI can consume Escape first.
-    if (e.key === "Escape" && this.state.mapTool) {
-      if (e.repeat || e.isComposing || e.defaultPrevented) return
-      const overlay = '[role="dialog"], [role="listbox"], [role="menu"], [data-slot="select-content"], [data-slot="popover-content"]'
-      if (e.composedPath().some(node => node instanceof Element && node.matches(overlay))) return
-      if (document.querySelector('[aria-haspopup][aria-expanded="true"], [role="dialog"][data-open]')) return
+    // Keep window bubble ordering so overlays get the first chance to consume Escape.
+    if (!this.ownsShortcut(e)) return
+    const escape = e.key === "Escape" && this.state.mapTool
+    const key = e.key?.toLowerCase() || (e.keyCode === 90 ? "z" : e.keyCode === 89 ? "y" : "")
+    if (!escape && (e.altKey || !(e.ctrlKey || e.metaKey) || (key !== "z" && key !== "y"))) return
+    const overlay = '[role="dialog"], [role="listbox"], [role="menu"], [data-slot="select-content"], [data-slot="popover-content"]'
+    if (e.composedPath().some(node => node instanceof Element && node.matches(overlay))) return
+    const root = this.props.shortcutRoot ?? document
+    if (root.querySelector('[aria-haspopup][aria-expanded="true"], [role="dialog"][data-open]')) return
+    if (escape) {
+      if (e.repeat) return
+      e.preventDefault()
       this.setMapTool(null)
       return
     }
-    if ((e.target as HTMLElement)?.closest?.("input, textarea, [contenteditable=true]")) return
-    if (navigator.platform.toUpperCase().indexOf("MAC") >= 0) {
-      if (e.metaKey && e.shiftKey && e.keyCode === 90) {
-        e.preventDefault()
-        this.onRedo()
-      } else if (e.metaKey && e.keyCode === 90) {
-        e.preventDefault()
-        this.onUndo()
-      }
-    } else {
-      if (e.ctrlKey && e.keyCode === 90) {
-        e.preventDefault()
-        this.onUndo()
-      } else if (e.ctrlKey && e.keyCode === 89) {
-        e.preventDefault()
-        this.onRedo()
-      }
-    }
+    if ((e.target as HTMLElement)?.closest?.(
+      "input, textarea, select, [contenteditable]:not([contenteditable=false]), [role=textbox]",
+    )) return
+    e.preventDefault()
+    if (key === "y" || e.shiftKey) this.onRedo()
+    else this.onUndo()
   }
 
   componentDidMount() {
@@ -616,10 +625,10 @@ export class App extends React.Component<AppProps, AppState> {
         next.fileHandle !== prev.fileHandle ||
         next.remoteSaving !== prev.remoteSaving ||
         next.loadFailed !== prev.loadFailed ||
-        next.draftErrors !== prev.draftErrors ||
+        (next.draftErrors !== prev.draftErrors &&
+          Boolean(Object.keys(next.draftErrors).length) !== Boolean(Object.keys(prev.draftErrors).length)) ||
         next.maplibreGlDebugOptions !== prev.maplibreGlDebugOptions ||
         next.openlayersDebugOptions !== prev.openlayersDebugOptions ||
-        next.infos !== prev.infos ||
         (next.isOpen.debug && next.mapView !== prev.mapView)
       if (shouldRender && !this.isUnmounted) this.forceUpdate()
     })
@@ -710,6 +719,7 @@ export class App extends React.Component<AppProps, AppState> {
       typeof urlTemplate === "string" ? urlTemplate.replace("{key}", accessToken) : urlTemplate
     try {
       const labels = await this.props.host?.fonts(glyphUrl)
+      if (this.isUnmounted || request !== this.fontsRequest) return
       const fonts = labels ? Object.keys(labels) : await downloadGlyphsMetadata(glyphUrl, this.resources)
       if (this.isUnmounted || request !== this.fontsRequest) return
       if (labels) useEditorUiStore.setState({ fontNames: labels })
@@ -1062,7 +1072,7 @@ export class App extends React.Component<AppProps, AppState> {
     if (args.signal instanceof AbortSignal) args.signal.throwIfAborted()
     const current = this.getDesignSnapshot().style
     const result = applyAIStyle(current, args.transaction)
-    if (result.changed) this.onStyleChanged(result.style)
+    if (result.changed) this.onStyleChanged(result.style, { validatedStyle: result.style })
     return {
       draftRevision: this.draftRevision,
       changedLayers: result.changedLayers,
@@ -1215,6 +1225,8 @@ export class App extends React.Component<AppProps, AppState> {
     const index = layer ? this.state.mapStyle.layers.findIndex(item => item.id === layer.id) : -1
     this.previewLayer(index, layer)
   }
+
+  private editorFolders = createEditorFolderSelector()
 
   private previewLayer(index: number, layer?: LayerSpecification) {
     const { mapStyle } = this.state
@@ -1682,7 +1694,7 @@ export class App extends React.Component<AppProps, AppState> {
     // after the user closed the LayerEditor with the X button, which was
     // misleading — the editor is gone but the list says something is open.
     const currentTool = mapTools.find(([key]) => key === this.state.mapTool)
-    const editorFolders = selectedLayerIndex === null ? [] : readFolders(mapStyle.metadata, mapStyle.layers)
+    const editorFolders = selectedLayerIndex === null ? undefined : this.editorFolders(mapStyle.metadata, mapStyle.layers)
     const resolvedSelectedLayerIndex = selectedLayerIndex ?? -1
     const maplibreDebugFlags = {
       showTileBoundaries: maplibreGlDebugOptions.showTileBoundaries,
@@ -1724,13 +1736,11 @@ export class App extends React.Component<AppProps, AppState> {
         default: {
           const ResourcePanel = resourcePanels[activeSideView]
           const panel = (
-            <React.Suspense fallback={null}>
-              <ResourcePanel
-                mapStyle={mapStyle}
-                onStyleChanged={this.onStyleChanged}
-                onRetryMetadata={this.retrySourceMetadata}
-              />
-            </React.Suspense>
+            <ResourcePanel
+              mapStyle={mapStyle}
+              onStyleChanged={this.onStyleChanged}
+              onRetryMetadata={this.retrySourceMetadata}
+            />
           )
           return host ? host.resources(this, panel) : panel
         }
@@ -1958,7 +1968,7 @@ export class App extends React.Component<AppProps, AppState> {
             )}
           </section>
         ) : undefined}
-        iconRail={<AppIconRail onViewChange={(view) => this.setSideView(view)} />}
+        iconRail={<AppIconRail onViewChange={this.setSideView} onPreload={preloadSidePanel} />}
         layerList={sidePanelContent || <div></div>}
         listWidth={activeSideView !== "layers" && activeSideView !== "codeEditor" ? "wide" : "default"}
         codeEditor={
@@ -1969,12 +1979,12 @@ export class App extends React.Component<AppProps, AppState> {
         layerEditor={
           selectedLayerIndex !== null &&
           selectedLayerIndex >= 0 &&
-          selectedLayerIndex < mapStyle.layers.length ? (
+          selectedLayerIndex < mapStyle.layers.length && editorFolders ? (
             <LayerEditor
               layer={mapStyle.layers[selectedLayerIndex]}
               layerIndex={selectedLayerIndex}
-              folders={editorFolders.map(f => f.name)}
-              folder={editorFolders.find(f => f.ids.includes(mapStyle.layers[selectedLayerIndex].id))?.name}
+              folders={editorFolders.names}
+              folder={editorFolders.byId.get(mapStyle.layers[selectedLayerIndex].id)}
               onFile={this.onLayerFile}
               onLayerPreview={this.onLayerPreview}
               onLayerChanged={this.onLayerChanged}

@@ -1,6 +1,6 @@
 import { validateStyleMin } from "@maplibre/maplibre-gl-style-spec"
 import type { StyleSpecification } from "maplibre-gl"
-import style, { parseImportedStyle } from "../style"
+import style, { accessTokenMetadata, parseImportedStyle } from "../style"
 import { loadStyleUrl } from "../url"
 import publicSources from "../../config/styles.json"
 import type { StyleStorage, StyleSpecificationWithId } from "../definitions"
@@ -76,6 +76,59 @@ function invalidKey(id: string) {
   return `${storagePrefix}:invalid:${id}`
 }
 
+const sessionPrefix = storagePrefix + ":draft-tokens:"
+
+function rememberTokens(id: string, document: StyleSpecification) {
+  const key = sessionPrefix + id
+  const tokens = accessTokenMetadata(document.metadata)
+  try {
+    // Remove stale values even if the new credentials exceed the session quota.
+    window.sessionStorage.removeItem(key)
+    if (Object.keys(tokens).length) window.sessionStorage.setItem(key, JSON.stringify(tokens))
+  } catch {
+    // The live document still has the credentials when session storage is disabled.
+  }
+}
+
+function readDraft(id: string, raw: string) {
+  const draft = parseImportedStyle(JSON.parse(raw))
+  const metadata = draft.metadata
+  if (draft.id !== id || !metadata || typeof metadata !== "object" || Array.isArray(metadata)) return draft
+  if (style.stripAccessTokens(draft) !== draft) return draft
+  try {
+    const saved = window.sessionStorage.getItem(sessionPrefix + id)
+    if (saved) {
+      const tokens = accessTokenMetadata(JSON.parse(saved))
+      if (Object.keys(tokens).length) return { ...draft, metadata: { ...metadata, ...tokens } }
+    }
+  } catch {
+    // Missing or damaged session data must not make a draft unreadable.
+  }
+  return draft
+}
+
+// Include inactive drafts and invalid backups. Never normalize unrelated fields
+// through parseImportedStyle during migration, or overwrite unparseable input.
+function migrateDrafts() {
+  const validPrefix = storagePrefix + ":style:"
+  for (const key of Object.keys(window.localStorage)) {
+    const valid = key.startsWith(validPrefix)
+    if (!valid && !key.startsWith(storagePrefix + ":invalid:")) continue
+    try {
+      const raw = window.localStorage.getItem(key)
+      if (!raw?.includes("_access_token")) continue
+      const draft = JSON.parse(raw)
+      if (!draft?.metadata) continue
+      const clean = style.stripAccessTokens(draft)
+      if (clean === draft || window.localStorage.getItem(key) !== raw) continue
+      window.localStorage.setItem(key, JSON.stringify(clean))
+      if (valid) rememberTokens(key.slice(validPrefix.length), draft)
+    } catch {
+      // Leave damaged or unwritable entries available for recovery.
+    }
+  }
+}
+
 // Manages many possible styles that are stored in the local storage
 export class StyleStore implements StyleStorage {
   private unreadableId: string | null = null
@@ -83,7 +136,13 @@ export class StyleStore implements StyleStorage {
   constructor(
     private readonly initialStyle?: StyleSpecification,
     private readonly onRecovery?: (raw?: string) => void,
-  ) {}
+  ) {
+    try {
+      migrateDrafts()
+    } catch {
+      // getLatestStyle handles inaccessible local storage.
+    }
+  }
 
   get mapStyles() {
     return loadStoredStyles()
@@ -91,6 +150,13 @@ export class StyleStore implements StyleStorage {
 
   // Delete entire style history
   purge() {
+    try {
+      for (const key of Object.keys(window.sessionStorage)) {
+        if (key.startsWith(sessionPrefix)) window.sessionStorage.removeItem(key)
+      }
+    } catch {
+      // Still purge local drafts when session storage is unavailable.
+    }
     for (let i = window.localStorage.length - 1; i >= 0; i--) {
       const key = window.localStorage.key(i) as string
       if (key.startsWith(storagePrefix)) {
@@ -113,7 +179,7 @@ export class StyleStore implements StyleStorage {
       if (id) {
         raw = window.localStorage.getItem(styleKey(id))
         if (raw === null) throw new Error("Draft not found")
-        return parseImportedStyle(JSON.parse(raw))
+        return readDraft(id, raw)
       }
     } catch {
       this.unreadableId = id
@@ -136,7 +202,7 @@ export class StyleStore implements StyleStorage {
         const raw = window.localStorage.getItem(styleKey(id))
         if (!raw) continue
         try {
-          const draft = parseImportedStyle(JSON.parse(raw))
+          const draft = readDraft(id, raw)
           return { ...draft, id }
         } catch {
           continue
@@ -158,9 +224,10 @@ export class StyleStore implements StyleStorage {
   // Save current style replacing previous version
   save(mapStyle: StyleSpecificationWithId, validation?: "valid" | "invalid") {
     mapStyle = parseImportedStyle(mapStyle)
+    const serialized = JSON.stringify(style.stripAccessTokens(mapStyle))
     if (validation === "invalid" || (!validation && validateStyleMin(mapStyle).length)) {
       // Keep the previous valid style as the reload target. Offer the invalid JSON for recovery.
-      window.localStorage.setItem(invalidKey(mapStyle.id), JSON.stringify(mapStyle))
+      window.localStorage.setItem(invalidKey(mapStyle.id), serialized)
       window.localStorage.setItem(storageKeys.invalid, mapStyle.id)
       return mapStyle
     }
@@ -168,7 +235,8 @@ export class StyleStore implements StyleStorage {
 
     // A quota failure must reach the caller's recovery UI, never erase other drafts.
     const previous = window.localStorage.getItem(storageKeys.latest)
-    window.localStorage.setItem(key, JSON.stringify(mapStyle))
+    window.localStorage.setItem(key, serialized)
+    rememberTokens(mapStyle.id, mapStyle)
     if (previous !== mapStyle.id) {
       if (previous && previous !== this.unreadableId) {
         window.localStorage.setItem(storageKeys.previous, previous)

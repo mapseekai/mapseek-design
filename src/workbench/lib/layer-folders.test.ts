@@ -1,5 +1,5 @@
 import { assert, expect, it } from "vitest"
-import { dropBesideFolder, dropLayer, fileIntoFolder, readFolders, sourceRows, layerStack, moveInto, serializeStack, toggleFolder } from "./layer-folders"
+import { createEditorFolderSelector, dropBesideFolder, dropLayer, fileIntoFolder, readFolders, sourceRows, layerStack, moveInto, serializeStack, toggleFolder } from "./layer-folders"
 
 const layers = ["base", "roads", "labels"].map(id => ({ id, type: "background" as const }))
 const folders = [{ name: "交通", ids: ["roads", "labels"], position: 1 }]
@@ -126,4 +126,46 @@ it.each([true, false])("unfiles a layer on the indicated folder edge (above=%s)"
   const result = dropBesideFolder(layers, folders, 1, 1, above)
   expect(result?.folders[0].ids).toEqual(["labels"])
   expect(result?.layers.map(l => l.id)).toEqual(above ? ["base", "labels", "roads"] : ["base", "roads", "labels"])
+})
+
+it("keeps alternating groups unique alongside literal suffixes", () => {
+  const grouped = ["A", "A (2)", "A", "B", "A", "B", "A (2)"].map((group, i) => ({
+    type: "background" as const, id: String(i), metadata: { group },
+  }))
+  expect(readFolders({}, grouped).map(f => f.name)).toEqual([
+    "A", "A (2)", "A (3)", "B", "A (4)", "B (2)", "A (2) (2)",
+  ])
+})
+
+it("disambiguates source groups that collide with a qualified source label", () => {
+  const grouped = ["x", "y", "z", "z"].map((source, i) => ({
+    type: "line" as const, source, id: String(i), "source-layer": ["a", "a", "x / a (2)", "x / a"][i],
+  }))
+  expect(readFolders({}, grouped).map(f => f.name)).toEqual(["x / a", "y / a", "x / a (2)", "x / a (3)"])
+})
+
+it("reuses editor folders across previews and updates on edits and undo", () => {
+  const select = createEditorFolderSelector()
+  const metadata = {}
+  const grouped = layers.map(layer => ({ ...layer, metadata: { group: "A" } }))
+  const first = select(metadata, grouped)
+  expect(select(metadata, grouped)).toBe(first)
+  expect(select(metadata, layers).names).toEqual([])
+  expect(select(metadata, grouped).byId.get("base")).toBe("A")
+  expect(select({ "mapseek:layer-folders": folders }, grouped).byId.get("roads")).toBe("交通")
+  expect(select(metadata, grouped).names).toEqual(["A"])
+})
+
+it("preserves restore order when moving between hidden folders and reopening", () => {
+  const inputs = ["a", "b", "c", "d"].map(id => ({ id, type: "background" as const }))
+  const stack = [
+    toggleFolder({ name: "A", layers: inputs.slice(0, 3) }),
+    toggleFolder({ name: "B", layers: inputs.slice(3) }),
+  ]
+  stack[0].layers.reverse()
+  moveInto(stack, stack[0].layers[1], stack[1], 0)
+  const saved = serializeStack(stack)
+  expect(saved.folders.map(f => f.restore)).toEqual([["a", "c"], ["d", "b"]])
+  const reopened = layerStack(saved.layers, saved.folders)
+  expect(reopened.map(toggleFolder).flatMap(e => e.layers.map(l => l.layout?.visibility))).toEqual(Array(4).fill("visible"))
 })

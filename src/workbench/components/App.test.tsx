@@ -510,8 +510,14 @@ describe("layer editing and persistence", () => {
     const layer = (opacity: number) => ({
       id: "b", type: "background" as const, paint: { "background-opacity": opacity },
     })
-    app.onLayerPreview(1, layer(0.2))
-    app.onLayerPreview(1, layer(0.8))
+    const committedProps = app.render().props.layerEditor.props
+    for (const opacity of [0.2, 0.8]) {
+      app.onLayerPreview(1, layer(opacity))
+      const previewProps = app.render().props.layerEditor.props
+      for (const key of Object.keys(committedProps)) {
+        expect(previewProps[key], key).toBe(committedProps[key])
+      }
+    }
     expect(app.mapRenderer().props.children[0].props.mapStyle.layers[1]).toEqual(layer(0.8))
     expect(app.state.mapStyle).toBe(before)
     expect(app.draftRevision).toBe(revision)

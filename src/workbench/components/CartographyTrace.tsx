@@ -10,7 +10,7 @@ import {
   TraceDescription,
 } from "../ui/components/trace"
 import type { AIMessage } from "../lib/ai-client"
-import { toolLabels } from "../lib/ai-cartography"
+import { toolLabels } from "../lib/ai-tool-labels"
 
 type Step = NonNullable<AIMessage["step"]>
 

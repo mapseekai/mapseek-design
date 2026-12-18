@@ -9,7 +9,7 @@ import {
   PopoverTitle,
   PopoverTrigger,
 } from "../ui/components/popover"
-import { useMemo, useRef, useState } from "react"
+import { type CSSProperties, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { useEditorUiStore } from "../lib/store/editor-ui-store"
 import SpriteThumbnail from "./SpriteThumbnail"
@@ -29,16 +29,16 @@ export default function InputSprite({
   const searchInput = useRef<HTMLInputElement>(null)
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState("")
-  const previews = useEditorUiStore((state) => state.spritePreviews)
+  const preview = useEditorUiStore((state) => value ? state.spritePreviews[value] : undefined)
   const [sourceId, setSourceId] = useState<string | null>(null)
   const sources = useEditorUiStore((state) => state.spriteSources)
   const selected = sources.find(source => source.id === sourceId)
   const icons = selected?.icons ?? names
   const query = search.trim().toLowerCase()
-  const filtered = useMemo(() => query ? icons.filter(name => name.toLowerCase().includes(query)) : icons, [icons, query])
+  const filtered = open && query ? icons.filter(name => name.toLowerCase().includes(query)) : icons
   return (
     <div className="flex min-w-0 items-center gap-2">
-      {value && previews[value] && <SpriteThumbnail compact preview={previews[value]} />}
+      {preview && <SpriteThumbnail compact preview={preview} />}
       <div className="min-w-0 flex-1">
         <InputString aria-label={label} value={value} onChange={onChange} />
       </div>
@@ -65,26 +65,18 @@ export default function InputSprite({
             onChange={(event) => setSearch(event.target.value)}
           />
           <SpriteSourceSelect sources={sources} selected={selected?.id ?? null} onSelect={setSourceId} />
-          <div className="grid empty:hidden max-h-72 grid-cols-3 gap-2 overflow-y-auto">
-            {filtered.map((name) => (
-              <Button
-                key={name}
-                variant="outline"
-                aria-label={name}
-                aria-pressed={value === name}
-                title={name}
-                size="tile"
-                className="min-h-16 min-w-0"
-                onClick={() => {
-                  onChange(name)
-                  setOpen(false)
-                }}
-              >
-                <SpriteThumbnail preview={previews[name]} />
-                <span className="w-full truncate text-body-sm">{selected && selected.id !== "default" ? name.slice(selected.id.length + 1) : name}</span>
-              </Button>
-            ))}
-          </div>
+          {open && filtered.length > 0 && (
+            <SpriteGrid
+              key={JSON.stringify([selected?.id, query])}
+              icons={filtered}
+              source={selected?.id}
+              value={value}
+              onSelect={name => {
+                onChange(name)
+                setOpen(false)
+              }}
+            />
+          )}
           {!filtered.length && (
             <p className="text-body-sm text-muted-foreground">
               {t(!sources.length && !names.length ? "Add a sprite source to choose icons." :
@@ -106,6 +98,64 @@ export default function InputSprite({
           )}
         </PopoverContent>
       </Popover>
+    </div>
+  )
+}
+
+const columns = 3
+const rowHeight = 80
+const overscan = 2
+
+function SpriteGrid({ icons, source, value, onSelect }: {
+  icons: string[]
+  source?: string
+  value?: string
+  onSelect(name: string): void
+}) {
+  const previews = useEditorUiStore(state => state.spritePreviews)
+  const [first, setFirst] = useState(0)
+  const [focused, setFocused] = useState<number | null>(null)
+  const count = Math.ceil(icons.length / columns)
+  const start = Math.max(0, Math.min(first, count - 1) - overscan)
+  // A partial row can be visible at both edges of the 288px viewport.
+  const end = Math.min(count, first + 5 + overscan)
+  const rows = Array.from({ length: end - start }, (_, offset) => start + offset)
+  // Keep keyboard focus attached even when scrolling with the mouse.
+  if (focused !== null && focused < count && !rows.includes(focused)) {
+    if (focused < start) rows.unshift(focused)
+    else rows.push(focused)
+  }
+
+  return (
+    <div className="max-h-72 overflow-y-auto"
+      onScroll={event => setFirst(Math.max(0, Math.floor(event.currentTarget.scrollTop / rowHeight)))}>
+      <div className="relative h-(--grid-height)" style={{
+        "--grid-height": count * rowHeight - 8 + "px",
+        "--tile-height": rowHeight - 8 + "px",
+      } as CSSProperties}>
+        {rows.map(row => (
+          <div key={row} className="absolute inset-x-0 top-(--row-top) grid grid-cols-3 gap-2"
+            style={{ "--row-top": row * rowHeight + "px" } as CSSProperties}
+            onFocus={() => setFocused(row)}
+            onBlur={() => setFocused(null)}>
+            {icons.slice(row * columns, (row + 1) * columns).map(name => (
+              <Button
+                key={name}
+                variant="outline"
+                aria-label={name}
+                aria-pressed={value === name}
+                title={name}
+                size="tile"
+                className="h-(--tile-height) min-w-0"
+                onClick={() => onSelect(name)}
+              >
+                <SpriteThumbnail preview={previews[name]} />
+                <span className="w-full truncate text-body-sm">{source && source !== "default" ? name.slice(source.length + 1) : name}</span>
+              </Button>
+            ))}
+          </div>
+        ))}
+      </div>
     </div>
   )
 }

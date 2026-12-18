@@ -5,12 +5,29 @@ export const folderKey = "mapseek:layer-folders"
 export type Folder = { name: string; ids: string[]; position: number; icon?: string; restore?: string[] }
 export type Entry = { name?: string; layers: Layer[]; icon?: string; restore?: string[] }
 
+// Every allocated name can itself be a base, including literal names like "Road (2)".
+function folderNamer() {
+  const nextSuffix = new Map<string, number>()
+  return (base: string) => {
+    let suffix = nextSuffix.get(base)
+    let name = base
+    if (suffix !== undefined) {
+      do {
+        name = base + " (" + suffix++ + ")"
+      } while (nextSuffix.has(name))
+      nextSuffix.set(base, suffix)
+    }
+    nextSuffix.set(name, 2)
+    return name
+  }
+}
+
 // Resolve imported group IDs without moving layers across the paint stack.
 // Non-contiguous runs need distinct names because folder actions use names as keys.
 function importedFolders(metadata: unknown, layers: Layer[]): Folder[] {
   const root = metadata as Record<string, unknown> | undefined
   const folders: Folder[] = []
-  const used = new Set<string>()
+  const uniqueName = folderNamer()
   let previous: string | undefined
   for (const [position, layer] of layers.entries()) {
     const meta = layer.metadata as Record<string, unknown> | undefined
@@ -30,9 +47,7 @@ function importedFolders(metadata: unknown, layers: Layer[]): Folder[] {
     const group = groups?.[id]
     const label = typeof group === "string" ? group : (group as { name?: unknown } | undefined)?.name
     const base = typeof label === "string" && label.trim() ? label.trim() : id
-    let name = base
-    for (let n = 2; used.has(name); n++) name = base + " (" + n + ")"
-    used.add(name)
+    const name = uniqueName(base)
     folders.push({ name, position, ids: [layer.id] })
     previous = identity
   }
@@ -44,12 +59,10 @@ export function readFolders(metadata: unknown, layers: Layer[] = []): Folder[] {
   if (!Array.isArray(value)) {
     const imported = importedFolders(metadata, layers)
     if (imported.length) return imported
-    const used = new Set<string>()
+    const uniqueName = folderNamer()
     return sourceRows(layers).reverse().flatMap(({ sourceGroup, indices }, position) => {
       if (!sourceGroup) return []
-      let name = sourceGroup
-      for (let n = 2; used.has(name); n++) name = sourceGroup + " (" + n + ")"
-      used.add(name)
+      const name = uniqueName(sourceGroup)
       return [{ name, position, ids: indices.reverse().map(i => layers[i].id) }]
     })
   }
@@ -61,6 +74,20 @@ export function readFolders(metadata: unknown, layers: Layer[] = []): Folder[] {
     names.add(f.name)
     return true
   })
+}
+
+export function createEditorFolderSelector() {
+  let cache: { layers: Layer[]; metadata: unknown; names: string[]; byId: Map<string, string> } | undefined
+  return (metadata: unknown, layers: Layer[]) => {
+    if (cache && cache.layers === layers && cache.metadata === metadata) return cache
+    const folders = readFolders(metadata, layers)
+    const byId = new Map<string, string>()
+    for (const folder of folders) {
+      for (const id of folder.ids) if (!byId.has(id)) byId.set(id, folder.name)
+    }
+    cache = { layers, metadata, names: folders.map(folder => folder.name), byId }
+    return cache
+  }
 }
 
 // Anchor each folder at its topmost member, even when other layers are interleaved.
@@ -100,7 +127,8 @@ export function serializeStack(stack: Entry[], original?: Layer[], moved?: Entry
   stack.forEach(({ name, layers, icon, restore }, position) => {
     if (!name) return
     const ids = layers.map(l => l.id)
-    const saved = restore?.filter(id => ids.includes(id))
+    const members = restore?.length ? new Set(ids) : undefined
+    const saved = members && restore?.filter(id => members.has(id))
     folders.push({ name, ids, position, ...(typeof icon === "string" && icon ? { icon } : {}), ...(saved?.length ? { restore: saved } : {}) })
   })
   const layers = stack.flatMap(entry => entry.layers)

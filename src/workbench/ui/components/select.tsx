@@ -4,6 +4,7 @@ import { IconCheck, IconChevronDown } from "@tabler/icons-react"
 import { cn } from "../lib/utils"
 import { cva, type VariantProps } from "class-variance-authority"
 import * as React from "react"
+import { usePortalTheme } from "./theme-provider"
 
 const selectTriggerVariants = cva(
   "inline-flex w-full cursor-pointer items-center justify-between rounded-md border border-input bg-input-surface text-body-sm text-foreground transition-colors outline-none hover:border-border-strong hover:bg-accent/50 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/20 disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 data-[popup-open]:bg-accent/50 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40",
@@ -133,7 +134,7 @@ function SelectRoot({
           <IconChevronDown size={10} stroke={1.5} />
         </SelectPrimitive.Icon>
       </SelectPrimitive.Trigger>
-      <SelectPrimitive.Portal>
+      <SelectPrimitive.Portal className={usePortalTheme()}>
         <SelectPrimitive.Positioner sideOffset={4} className="isolate z-50 outline-none">
           <SelectPrimitive.Popup
             data-slot="select-content"

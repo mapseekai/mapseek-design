@@ -13,12 +13,17 @@ import { type AppSideView, useEditorUiStore } from "../lib/store/editor-ui-store
 import { Button } from "../ui/components/button"
 
 type IconRailProps = {
+  onPreload?: (view: AppSideView) => void
   onViewChange: (view: AppSideView) => void
 }
 
-const AppIconRail: FC<IconRailProps> = ({ onViewChange }) => {
+const AppIconRail: FC<IconRailProps> = ({ onViewChange, onPreload }) => {
   const { t } = useTranslation()
   const activeView = useEditorUiStore((state) => state.activeSideView)
+  function preload(view: AppSideView) {
+    if (view === "codeEditor") preloadJsonEditor()
+    else onPreload?.(view)
+  }
   const items: [AppSideView, typeof IconStack2, string][] = [
     ["layers", IconStack2, t("Layers")],
     ["sources", IconDatabase, t("Data Sources")],
@@ -35,8 +40,8 @@ const AppIconRail: FC<IconRailProps> = ({ onViewChange }) => {
       {items.map(([view, Icon, label]) => (
         <Button
           key={view}
-          onPointerEnter={view === "codeEditor" ? preloadJsonEditor : undefined}
-          onFocus={view === "codeEditor" ? preloadJsonEditor : undefined}
+          onPointerEnter={() => preload(view)}
+          onFocus={() => preload(view)}
           type="button"
           variant="navigation"
           aria-pressed={activeView === view}

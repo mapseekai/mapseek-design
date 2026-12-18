@@ -4,7 +4,7 @@
 @import "@fontsource-variable/geist";
 @import "@fontsource-variable/geist-mono";
 
-@custom-variant dark (&:is(.dark *));
+@custom-variant dark (&:is(.dark *):not(:where([data-workbench-root].light *, .mapseek-theme.light *)));
 @source "../../**/*.{ts,tsx}";
 
 @theme static {
@@ -165,7 +165,7 @@
 }
 
 /* Mapseek UI registry/theme: semantic colors and typography. */
-:root {
+:root, [data-workbench-root].light, .mapseek-theme.light {
   --json-string: #0063a6;
   --json-number: #994e00;
   --zoom-marker-color: var(--color-orange-600);

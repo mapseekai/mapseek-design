@@ -41,6 +41,10 @@ const unmount = mountDesignWorkbench(document.getElementById("editor")!)
 
 第二个参数可传入初始样式。第三个参数接受 [WorkbenchHost](src/workbench/components/App.tsx)，用于接入项目存储、资源请求、地图视图和工具面板。省略宿主时，编辑器使用自己的样式存储和操作界面。工作台入口分发 TSX 和样式源文件，宿主构建需能处理这些资源。原有样式操作和小组件入口仍使用编译产物。
 
+第四个参数可传入 `{ themeStorageKey: "my-app:map-theme" }` 隔离主题偏好。嵌入模式默认使用 `mapseek-design:embedded:theme`，编辑器快捷键限定在工作台内。只有独占整个页面时才应使用 `{ standalone: true }`。
+
+内置草稿存储会从有效草稿和无效备份中移除 OpenMapTiles、Thunderforest、Stadia 和 LocationIQ 的 `maputnik:*_access_token` 元数据。有效草稿的这些令牌按草稿 ID 暂存在当前标签页的 sessionStorage 中，关闭标签页或禁用会话存储后可能需要重新填写。启动时会尝试迁移旧草稿。无法解析或无法写入的旧记录会保留原文。此处理不覆盖 URL 中的凭据和宿主自定义存储。
+
 ## 检查与构建
 
 ```sh
