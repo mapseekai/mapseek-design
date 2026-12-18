@@ -27,6 +27,7 @@ import type { StyleFieldSpec, StyleSpecRoot } from "../../style-spec-types"
 export type SettingsPanelProps = {
   mapStyle: StyleSpecificationWithId
   onStyleChanged: OnStyleChangedCallback
+  onAISettings?(): void
   onUseCurrentView?(): void
   onChangeMetadataProperty(property: string, value: unknown): void
 }
@@ -35,6 +36,7 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
   mapStyle,
   onStyleChanged,
   onUseCurrentView,
+  onAISettings,
   onChangeMetadataProperty,
 }) => {
   const { t } = useTranslation()
@@ -64,6 +66,11 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
     <StyleEditorPanelRoot>
       <StyleEditorPanelHeader className="px-3" title={t("Style Settings")} />
       <StyleEditorPanelContent className="gap-2 p-3">
+        {onAISettings && (
+          <Button size="sm" variant="outline" onClick={onAISettings}>
+            <IconKey /> AI 模型设置
+          </Button>
+        )}
         <FieldString
           label={t("Name")}
           fieldSpec={latest.$root.name}

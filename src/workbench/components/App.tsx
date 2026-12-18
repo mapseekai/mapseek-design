@@ -4,12 +4,13 @@ import React from "react"
 import {
   IconArrowBackUp,
   IconArrowForwardUp,
-  IconPointer, IconMessage, IconHistory, IconX,
+  IconPointer, IconMessage, IconHistory, IconX, IconSparkles,
   IconListDetails,
 } from "@tabler/icons-react"
 import { Button } from "../ui/components/button"
 import { ToggleGroup, ToggleGroupItem } from "../ui/components/toggle-group"
-import type { MapTool } from "./MapDesignTools"
+import { createCartographySession, emptyConversation } from "../lib/store/cartography-session"
+import type { MapTool, PickContext } from "./MapDesignTools"
 import { useConfirm, type ConfirmOptions } from "../ui/components/confirm-dialog"
 import cloneDeep from "lodash.clonedeep"
 import clamp from "lodash.clamp"
@@ -53,6 +54,11 @@ const MapOpenLayers = lazyPanel(
   () => import("./MapOpenLayers"),
   "Loading map…",
   "Could not load OpenLayers.",
+)
+const AICartographyPanel = lazyPanel(
+  () => import("./AICartographyPanel"),
+  "正在加载 AI 配图…",
+  "无法加载 AI 配图，请重试。",
 )
 const MapDesignTools = lazyPanel(
   () => import("./MapDesignTools"),
@@ -181,15 +187,17 @@ function getCachedStyleHash(mapStyle: StyleSpecification): number {
 }
 
 const mapTools = [
+  ["ai", "AI 配图", IconSparkles],
   ["pick", "点选要素改样式", IconPointer],
   ["notes", "地图批注", IconMessage],
   ["history", "历史", IconHistory],
 ] as const
 
 type AppState = {
-  mapTool: MapTool | null
+  mapTool: MapTool | "ai" | null
   assistantBusy?: boolean
   toolsOpen?: boolean
+  editingMode?: "manual" | "tools"
   historyPreview?: StyleSpecificationWithId
   layerPreview?: StyleSpecificationWithId
   loaded: boolean
@@ -201,6 +209,7 @@ type AppState = {
 
 export type WorkbenchHost = {
   toolsLabel: string
+  onPrompt?(text: string, picked?: PickContext): void
   createStore: typeof createStyleStore
   save(style: StyleSpecificationWithId, map: Map | null): Promise<void>
   saved(): void
@@ -221,6 +230,7 @@ type AppProps = {
 
 export class App extends React.Component<AppProps, AppState> {
   private readonly renamedLayers = new WeakMap<LayerSpecification, LayerSpecification>()
+  private readonly ai = createCartographySession()
   draftRevision = 0
   revisionStore: RevisionStore<StyleSpecificationWithId>
   styleStore: StyleStorage | null = null
@@ -411,9 +421,26 @@ export class App extends React.Component<AppProps, AppState> {
     }
   }
 
-  setMapTool = (mapTool: MapTool | null) => {
+  private openAI = (text = "", picked?: PickContext, settings = false) => {
+    if (this.props.host) {
+      this.props.host.onPrompt?.(text, picked)
+      this.setState({ toolsOpen: true, editingMode: "tools", mapTool: null, layerPreview: undefined, historyPreview: undefined })
+      return
+    }
+    this.ai.setState(({ prompt }) => ({
+      prompt: [prompt, text].filter(Boolean).join("\n"),
+      picked,
+      settings,
+    }))
+    this.setMapTool("ai")
+  }
+
+  private setAssistantBusy = (assistantBusy: boolean) => this.setState({ assistantBusy })
+
+  setMapTool = (mapTool: MapTool | "ai" | null) => {
     if (mapTool) this.setMapState("map")
-    this.setState({ mapTool, historyPreview: undefined, layerPreview: undefined })
+    this.setState({ mapTool, historyPreview: undefined, layerPreview: undefined,
+      toolsOpen: false, editingMode: "manual", assistantBusy: false })
   }
 
   toggleInspect = () => {
@@ -823,6 +850,10 @@ export class App extends React.Component<AppProps, AppState> {
       useEditorUiStore.getState().setInfos([i18n.t("Names must be non-empty and unique.")])
       return
     }
+    if (opts.initialLoad || newStyle.id !== this.state.mapStyle.id) {
+      this.ai.setState({ ...emptyConversation, settings: false })
+      if (this.state.mapTool === "ai") this.setMapTool(null)
+    }
     this.draftRevision++
     const submittedStyle = newStyle
     newStyle = style.ensureStyleValidity(opts.initialLoad ? cloneDeep(newStyle) : newStyle)
@@ -1028,6 +1059,7 @@ export class App extends React.Component<AppProps, AppState> {
       throw new Error(i18n.t("Could not load the style editor. Please retry."), { cause })
     })
     this.assertCartographyRevision(args.expectedRevision)
+    if (args.signal instanceof AbortSignal) args.signal.throwIfAborted()
     const current = this.getDesignSnapshot().style
     const result = applyAIStyle(current, args.transaction)
     if (result.changed) this.onStyleChanged(result.style)
@@ -1243,6 +1275,8 @@ export class App extends React.Component<AppProps, AppState> {
       ui.setInfos([i18n.t("Failed to open style. {{message}}", { message: String(error) })])
       return
     }
+    this.ai.setState({ ...emptyConversation, settings: false })
+    if (this.state.mapTool === "ai") this.setMapTool(null)
     if (this.pendingDraft) void this.flushPendingDraft()
     ui.setFileHandle(fileHandle ?? null)
     ui.clearSelectedLayer()
@@ -1661,6 +1695,7 @@ export class App extends React.Component<AppProps, AppState> {
         case "settings":
           return (
             <SettingsPanel
+              onAISettings={host ? undefined : () => this.openAI("", undefined, true)}
               mapStyle={mapStyle}
               onUseCurrentView={this.getActiveMap() ? this.applyCurrentView : undefined}
               onStyleChanged={this.onStyleChanged}
@@ -1802,7 +1837,8 @@ export class App extends React.Component<AppProps, AppState> {
                 onValueChange={([next]) => this.setMapTool(mapTools.find(([key]) => key === next)?.[0] ?? null)}
               >
                 {mapTools.map(([key, label, Icon]) => {
-                  const unsupported = key !== "history" && this._getRenderer() !== "mlgljs"
+                  if (key === "ai" && host) return null
+                  const unsupported = key !== "ai" && key !== "history" && this._getRenderer() !== "mlgljs"
                   return (
                     <ToggleGroupItem key={key} value={key} aria-label={label}
                       title={unsupported ? "此工具需要 MapLibre 渲染器" : label}
@@ -1815,7 +1851,10 @@ export class App extends React.Component<AppProps, AppState> {
               </ToggleGroup>
               {host && (
                 <Button variant="subtle" size="sm" aria-pressed={!!this.state.toolsOpen}
-                  onClick={() => this.setState(({ toolsOpen }) => ({ toolsOpen: !toolsOpen }))}>
+                  onClick={() => this.setState(({ toolsOpen }) => ({
+                    toolsOpen: !toolsOpen, editingMode: toolsOpen ? "manual" : "tools",
+                    mapTool: null, historyPreview: undefined, layerPreview: undefined,
+                  }))}>
                   {host.toolsLabel}
                 </Button>
               )}
@@ -1875,7 +1914,19 @@ export class App extends React.Component<AppProps, AppState> {
               <Button size="icon-xs" variant="ghost" aria-label="关闭地图工具" title="关闭地图工具 (Esc)"
                 onClick={() => this.setMapTool(null)}><IconX /></Button>
             </header>
-            <MapDesignTools
+            {currentTool[0] === "ai" ? (
+              <AICartographyPanel
+                session={this.ai}
+                ready={this.state.loaded && !uiState.remoteSaving && !uiState.loadFailed &&
+                  !errors.length && !Object.keys(uiState.draftErrors).length}
+                getSnapshot={this.getDesignSnapshot}
+                map={this.getMapLibreMap()}
+                apply={this.applyCartography}
+                onBusyChange={this.setAssistantBusy}
+              />
+            ) : (
+              <MapDesignTools
+                onPrompt={!host || host.onPrompt ? this.openAI : undefined}
                 tab={currentTool[0]}
                 busy={uiState.remoteSaving}
                 ready={
@@ -1900,7 +1951,8 @@ export class App extends React.Component<AppProps, AppState> {
                 onPickPreview={this.onPickPreview}
                 apply={this.applyCartography}
                 onError={(error) => uiState.setInfos([error])}
-            />
+              />
+            )}
           </section>
         ) : undefined}
         iconRail={<AppIconRail onViewChange={(view) => this.setSideView(view)} />}

@@ -66,7 +66,7 @@ export type PickContext = {
 type Props = MapDesignHost & {
   noteKey?(): string | null
   readNotes?(): Note[]
-  onPrompt?(text: string): void
+  onPrompt?(text: string, picked?: PickContext): void
   onSelection?(context: PickContext | null): void
   actions?: React.ReactNode
   busy: boolean
@@ -505,14 +505,16 @@ export default function MapDesignTools(props: Props) {
                   <Button className="flex-1" size="sm" disabled={disabled || !patch || applying} onClick={apply}>
                     应用配置
                   </Button>
-                  {props.onPrompt && (
+                  {props.onPrompt && target && (
                     <Button
                       size="sm"
                       variant="outline"
-                      disabled={disabled}
+                      disabled={disabled || pending || applying}
+                      title={pending ? "请先应用或取消当前修改" : "将点选范围加入对话"}
                       onClick={() =>
                         props.onPrompt?.(
                           `请按以下拾取范围修改地图：\n${JSON.stringify({ target, scope, match })}\n要求：`,
+                          { target, scope, match, revision },
                         )
                       }
                     >
