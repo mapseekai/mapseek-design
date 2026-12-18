@@ -11,6 +11,8 @@ bun install --frozen-lockfile
 bun run dev
 ```
 
+运行 `bun run lint` 可一次完成 Oxlint 和 `@shadcn/lint` 检查。CI 使用同一命令，违反已启用的 shadcn 规则会导致检查失败。
+
 打开命令显示的本地地址。左侧是图层、数据源、代码和样式设置，选择图层后会显示原来的属性编辑面板。
 
 - 图层列表支持搜索、按类型筛选、排序、显隐、复制和新增。图层面板包含属性、筛选条件和 JSON 编辑。

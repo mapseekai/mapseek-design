@@ -35,11 +35,11 @@
     "typescript/no-empty-object-type": "error",
     "typescript/no-extra-non-null-assertion": "error",
     "typescript/no-non-null-asserted-optional-chain": "error",
-    "shadcn/no-restyle": ["warn", { "allow": ["layout"] }],
-    "shadcn/no-raw-colors": "warn",
-    "shadcn/no-arbitrary-values": "warn",
-    "shadcn/no-inline-styles": "warn",
-    "shadcn/no-unknown-classes": ["warn", { "allow": ["mapseek-workbench", "maputnik-code-editor"] }],
+    "shadcn/no-restyle": ["error", { "allow": ["layout"] }],
+    "shadcn/no-raw-colors": "error",
+    "shadcn/no-arbitrary-values": "error",
+    "shadcn/no-inline-styles": "error",
+    "shadcn/no-unknown-classes": ["error", { "allow": ["mapseek-workbench", "maputnik-code-editor"] }],
     "shadcn/require-static-classes": "error"
   },
   "overrides": [
