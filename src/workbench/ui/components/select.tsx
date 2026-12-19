@@ -27,6 +27,7 @@ type SelectRootProps = VariantProps<typeof selectTriggerVariants> & {
   value?: string
   defaultValue?: string
   onValueChange?: (value: string) => void
+  popupClassName?: string
   placeholder?: React.ReactNode
   disabled?: boolean
   // className + HTML pass-through props forwarded to the <button> trigger.
@@ -91,6 +92,7 @@ function SelectRoot({
   value,
   defaultValue,
   onValueChange,
+  popupClassName,
   placeholder,
   disabled,
   className,
@@ -141,6 +143,7 @@ function SelectRoot({
             className={cn(
               "min-w-(--anchor-width) max-h-55 overflow-y-auto border border-border bg-popover p-1 text-popover-foreground shadow-md outline-none",
               "transition-opacity duration-100 data-[ending-style]:opacity-0 data-[starting-style]:opacity-0",
+              popupClassName,
             )}
           >
             {children}

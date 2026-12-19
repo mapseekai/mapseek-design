@@ -227,6 +227,7 @@
   &[data-folder][data-root-drop][data-drop="below"]::after { inset-inline-start: -1.125rem; }
 }
 
+.mapseek-workbench [data-wd-key="map-pick-popup"],
 .mapseek-workbench [data-wd-key="map-note-popup"] {
   width: min(21rem, calc(100% - 16px));
   max-height: calc(100% - 16px);

@@ -1,28 +1,29 @@
 import { useLayoutEffect, useRef, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 import type { Map as MapLibreMap } from "maplibre-gl"
-import { IconMessage, IconX } from "@tabler/icons-react"
+import { IconLayersIntersect, IconMessage, IconX } from "@tabler/icons-react"
 import { Button } from "../ui/components/button"
 
 type Props = {
   map: MapLibreMap
   anchor: [number, number]
-  editing: boolean
-  saving: boolean
+  candidateCount?: number
+  editing?: boolean
+  saving?: boolean
   onClose: () => void
   children: ReactNode
 }
 
-export function MapNotePopup({ map, anchor, editing, saving, onClose, children }: Props) {
+export function MapToolPopup({ map, anchor, editing, saving, candidateCount, onClose, children }: Props) {
+  const picking = candidateCount !== undefined
   const popup = useRef<HTMLDivElement>(null)
   const container = map.getContainer()
-  const [lng, lat] = anchor
   useLayoutEffect(() => {
     const node = popup.current
     if (!node) return
     // Keep the anchor visible beside the form, even when the sidebar is resized.
     const position = () => {
-      const { x, y } = map.project([lng, lat])
+      const { x, y } = map.project(anchor)
       const w = node.offsetWidth,
         h = node.offsetHeight
       const width = container.clientWidth,
@@ -39,25 +40,26 @@ export function MapNotePopup({ map, anchor, editing, saving, onClose, children }
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(position)
     observer?.observe(container)
     observer?.observe(node)
-    const focus = node.querySelector<HTMLElement>('textarea, [role="combobox"]')
+    const focus = node.querySelector<HTMLElement>('textarea, [role="combobox"], [data-candidate]')
+    if (focus?.parentElement && picking) focus.parentElement.scrollTop = 0
     focus?.focus({ preventScroll: true })
     return () => {
       map.off("move", position)
       observer?.disconnect()
     }
-  }, [map, container, lng, lat, editing])
+  }, [map, container, editing, picking, anchor])
   const close = () => {
     if (saving) return
     onClose()
     map.getCanvas().focus({ preventScroll: true })
   }
-  const title = editing ? "编辑批注" : "添加批注"
+  const title = picking ? "选择叠加对象" : editing ? "编辑批注" : "添加批注"
   return createPortal(
     <div
       ref={popup}
       role="dialog"
       aria-label={title}
-      data-wd-key="map-note-popup"
+      data-wd-key={picking ? "map-pick-popup" : "map-note-popup"}
       className="absolute top-0 left-0 z-20 flex flex-col overflow-hidden rounded-md border border-border bg-popover font-sans text-body-sm text-popover-foreground"
       onKeyDown={(e) => {
         if (
@@ -74,20 +76,26 @@ export function MapNotePopup({ map, anchor, editing, saving, onClose, children }
       }}
     >
       <div className="flex shrink-0 items-center gap-2 border-b border-border px-3 py-2">
-        <IconMessage className="size-4 text-primary" />
+        {picking ? <IconLayersIntersect className="size-4 text-primary" /> : <IconMessage className="size-4 text-primary" />}
         <span className="text-body-md-strong">{title}</span>
+        {picking && <span className="text-muted-foreground">{candidateCount}</span>}
         <Button
           className="ms-auto"
           size="icon-xs"
           variant="ghost"
-          aria-label="关闭批注"
+          aria-label={picking ? "关闭叠加对象选择" : "关闭批注"}
           disabled={saving}
           onClick={close}
         >
           <IconX />
         </Button>
       </div>
-      <div className="flex min-h-0 flex-col gap-3 overflow-auto p-3 [&>*]:shrink-0">{children}</div>
+      <div className={picking
+        ? "flex max-h-64 min-h-0 flex-col overflow-auto p-1"
+        : "flex min-h-0 flex-col gap-3 overflow-auto p-3 [&>*]:shrink-0"}
+      >
+        {children}
+      </div>
     </div>,
     container,
   )

@@ -14,20 +14,24 @@ vi.mock("maplibre-gl", () => ({
 }))
 afterEach(cleanup)
 
-function setup() {
+function setup(overlap = false) {
+  const container = document.createElement("div")
   const canvas = document.createElement("canvas")
   let click: () => void
   let id = "river"
   const map = {
     getCanvas: () => canvas,
-    on: (_: string, handler: (e: unknown) => void) => {
+    getContainer: () => container,
+    project: () => ({ x: 10, y: 20 }),
+    on: (name: string, handler: (e: unknown) => void) => {
+      if (name !== "click") return
       click = () => handler({ point: { x: 0, y: 0 }, lngLat: { lng: 0, lat: 0 } })
     },
     off: vi.fn(),
-    queryRenderedFeatures: () => id ? [{
+    queryRenderedFeatures: () => id ? id.split(",").map(id => ({
       source: "data", layer: { id }, properties: {},
       geometry: { type: "Polygon", coordinates: [[[0,0],[1,0],[1,1],[0,0]]] },
-    }] : [],
+    })) : [],
   } as unknown as MapDesignHost["map"]
   const style = {
     id: "test", version: 8 as const, sources: {},
@@ -50,7 +54,16 @@ function setup() {
   pick("river")
   expect(screen.queryByRole("dialog")).toBeNull()
   expect(opacity().value).toBe("0.4")
-  pick("park")
+  if (overlap) {
+    pick("river,park")
+    expect(screen.queryByRole("dialog")).toBeNull()
+    expect(opacity().value).toBe("0.4")
+    fireEvent.click(within(container).getByText("river"))
+    expect(container.querySelector('[role="dialog"]')).toBeNull()
+    expect(opacity().value).toBe("0.4")
+    pick("river,park")
+    fireEvent.click(within(container).getByText("park"))
+  } else pick("park")
   return { apply, onError, opacity, dialog: within(screen.getByRole("dialog")) }
 }
 
@@ -61,6 +74,14 @@ it.each(["取消", "放弃并切换", "应用并切换"])("guards pending edits 
   expect(apply).toHaveBeenCalledTimes(action === "应用并切换" ? 1 : 0)
   expect(screen.getByText(action === "取消" ? "river" : "park")).toBeTruthy()
   expect(opacity().value).toBe(action === "取消" ? "0.4" : "1")
+})
+
+it("keeps the draft until an overlapping replacement is selected and confirmed", () => {
+  const { dialog, apply, opacity } = setup(true)
+  fireEvent.click(dialog.getByText("取消"))
+  expect(apply).not.toHaveBeenCalled()
+  expect(opacity().value).toBe("0.4")
+  expect(screen.getByText("river")).toBeTruthy()
 })
 
 it("retains the original selection and draft when applying fails", async () => {
@@ -161,4 +182,79 @@ it("keeps 50 note rows cached while typing and saves only the next selected targ
     rows.mockRestore()
     localStorage.removeItem(key)
   }
+})
+
+it("shows compact layer names and selects by the original candidate key", async () => {
+  const ids = [
+    "road_fill_surface_all_,get,class,motorway_!,coalesce,get,ramp,0,1",
+    "road_fill_surface_all_,get,class,motorway_,coalesce,get,ramp,0,1",
+    "road_casing_surface_any_all,!in,get,class,literal,motorway,trunk",
+    "park_outline",
+  ]
+  const canvas = document.createElement("canvas")
+  const container = document.createElement("div")
+  container.append(canvas)
+  canvas.tabIndex = 0
+  document.body.append(container)
+  let click: () => void
+  let move: () => void
+  const project = vi.fn(() => ({ x: 120, y: 80 }))
+  Object.defineProperties(container, { clientWidth: { value: 640 }, clientHeight: { value: 400 } })
+  const map = {
+    getCanvas: () => canvas, getContainer: () => container, project,
+    on: (name: string, handler: (event: unknown) => void) => {
+      if (name === "move") move = () => handler({})
+      if (name === "click") click = () => handler({ point: { x: 0, y: 0 }, lngLat: { lng: 0, lat: 0 } })
+    },
+    off: vi.fn(),
+    queryRenderedFeatures: () => ids.map(id => ({
+      source: "data", layer: { id }, properties: { name: "Main Street" },
+      geometry: { type: "Point", coordinates: [0, 0] },
+    })),
+  } as unknown as MapDesignHost["map"]
+  const style = { id: "test", version: 8 as const, sources: {},
+    layers: ids.map(id => ({ id, type: "line" as const, source: "data" })) }
+  const view = render(<MapDesignTools tab="pick" onPickPreview={vi.fn()} map={map} busy={false} ready
+    getSnapshot={() => ({ style, revision: 1 })} apply={vi.fn()} onError={vi.fn()}
+    history={[]} historyIndex={0} previewIndex={null} onPreview={vi.fn()} replace={vi.fn()} />)
+  act(() => click())
+  const popup = within(container).getByRole("dialog", { name: "选择叠加对象" })
+  expect(view.container.querySelector('[aria-label="拾取对象"]')).toBeNull()
+  expect(popup.style.transform).toBe("translate(142px, 80px)")
+  project.mockReturnValue({ x: 620, y: 100 })
+  act(() => move())
+  expect(popup.style.transform).toBe("translate(598px, 100px)")
+  const buttons = within(popup).getAllByRole("button").slice(1)
+  expect(document.activeElement).toBe(buttons[0])
+  fireEvent.keyDown(buttons[0], { key: "ArrowDown" })
+  expect(document.activeElement).toBe(buttons[1])
+  fireEvent.keyDown(buttons[1], { key: "Escape" })
+  expect(container.contains(popup)).toBe(false)
+  expect(document.activeElement).toBe(canvas)
+  act(() => click())
+  const loader = vi.fn()
+  const observer = new MutationObserver(records => {
+    for (const record of records) for (const node of record.addedNodes) {
+      if (node instanceof HTMLElement && node.querySelector("[data-mapseek-loading]")) loader()
+    }
+  })
+  observer.observe(view.container, { childList: true, subtree: true })
+  fireEvent.click(within(container).getByText("park_outline"))
+  await Promise.resolve()
+  observer.disconnect()
+  expect(loader).toHaveBeenCalled()
+  expect(view.container.querySelector("[data-mapseek-loading]")).toBeNull()
+  expect(container.querySelector('[role="dialog"]')).toBeNull()
+  expect(within(view.container).getByLabelText("配置作用范围")).toBeTruthy()
+  container.remove()
+  const trigger = screen.getByRole("combobox", { name: "拾取对象" })
+  fireEvent.click(trigger)
+  const list = await screen.findByRole("listbox")
+  expect(list.textContent).not.toMatch(/coalesce|Main Street|get,class/)
+  expect(within(list).getByText("park_outline")).toBeTruthy()
+  expect(within(list).getByText("road_casing_surface")).toBeTruthy()
+  const second = within(list).getByText("road_fill_surface · motorway (2)")
+  expect(second.title).toBe(ids[1])
+  fireEvent.keyDown(within(list).getByRole("option", { name: second.textContent ?? "" }), { key: "Enter" })
+  expect(screen.getByRole("combobox", { name: "拾取对象" }).title).toBe(ids[1])
 })

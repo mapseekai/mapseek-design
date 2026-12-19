@@ -36,6 +36,7 @@ import MapMaplibreGl from "./MapMaplibreGl"
 import type { OpenLayersCamera } from "./MapOpenLayers"
 import LayerList from "./LayerList"
 import LayerEditor from "./LayerEditor"
+import { MapToolLoading } from "./MapToolLoading"
 import { type MapState, type ModalTypes, type SaveStatus } from "./AppToolbar"
 import AppToolbar from "./AppToolbar"
 import AppLayout from "./AppLayout"
@@ -58,8 +59,9 @@ const AICartographyPanel = lazyPanel(
 )
 const MapDesignTools = lazyPanel(
   () => import("./MapDesignTools"),
-  "Loading map design tools…",
+  null,
   "Could not open map design tools.",
+  MapToolLoading,
 )
 const SettingsPanel = lazyPanel(() => import("./SettingsPanel"), "Loading panel…", "Could not open panel.")
 const resourcePanels = {

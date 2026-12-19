@@ -1,5 +1,6 @@
-import { useCallback, useEffectEvent, useEffect, useMemo, useRef, useState } from "react"
-import { MapNotePopup } from "./MapNotePopup"
+import { useCallback, useDeferredValue, useEffectEvent, useEffect, useMemo, useRef, useState } from "react"
+import { MapToolLoading } from "./MapToolLoading"
+import { MapToolPopup } from "./MapToolPopup"
 import { PickedStyleFields } from "./PickedStyleFields"
 import { Marker, type Map as MapLibreMap, type MapMouseEvent } from "maplibre-gl"
 import {
@@ -27,6 +28,7 @@ import {
 } from "../lib/map-design-notes"
 import {
   buildCommentTarget,
+  candidateLabel,
   deduplicateFeatureCandidates,
   featureScopeAvailable,
   featureScopeStatus,
@@ -93,10 +95,13 @@ export default function MapDesignTools(props: Props) {
   useEffect(() => {
     if (panel.current) panel.current.scrollTop = 0
   }, [tab])
+  const [chooser, setChooser] = useState<PickDestination | null>(null)
   const [destination, setDestination] = useState<PickDestination | null>(null)
   const [applying, setApplying] = useState(false)
   const [hits, setHits] = useState<FeatureCandidate[]>([])
   const [hit, setHit] = useState<FeatureCandidate | null>(null)
+  const formHit = useDeferredValue(hit)
+  const loadingFields = tab === "pick" && hit !== null && formHit !== hit
   const [anchor, setAnchor] = useState<[number, number]>([0, 0])
   const [scope, setScope] = useState<MapStyleEditScope>("layer")
   const [property, setProperty] = useState("")
@@ -173,6 +178,7 @@ export default function MapDesignTools(props: Props) {
   const [previous, setPrevious] = useState({ storageKey, revision: snapshot.revision })
   if (previous.storageKey !== storageKey || previous.revision !== snapshot.revision) {
     setPrevious({ storageKey, revision: snapshot.revision })
+    setChooser(null)
     setDestination(null)
     if (previous.storageKey !== storageKey) {
       setStoredNotes(loadNotes(storageKey, props.readNotes))
@@ -242,6 +248,12 @@ export default function MapDesignTools(props: Props) {
   }
   const requestSelection = (next: PickDestination) => {
     if (applying || destination || savingNote) return
+    // Keep the current preview until a specific replacement is chosen.
+    if (tab === "pick" && !next.selected && next.candidates.length > 1) {
+      setChooser(next)
+      return
+    }
+    setChooser(null)
     if (pending) {
       if (!next.candidates.length || next.selected?.key === hit?.key) return
       setDestination(next)
@@ -442,6 +454,9 @@ export default function MapDesignTools(props: Props) {
       {hits.length > 1 && (
         <Select
           aria-label="拾取对象"
+          className="min-w-0"
+          popupClassName="w-(--anchor-width) overflow-x-hidden"
+          title={hit?.feature.layer.id}
           value={hit?.key ?? ""}
           onValueChange={(value) => {
             const next = hits.find((h) => h.key === value)
@@ -450,17 +465,19 @@ export default function MapDesignTools(props: Props) {
         >
           <Select.Item value="">选择叠加对象（{hits.length}）</Select.Item>
           {hits.map((h) => (
-            <Select.Item key={h.key} value={h.key}>
-              {h.label}
+            <Select.Item key={h.key} value={h.key} className="*:min-w-0">
+              <span className="block truncate" title={h.feature.layer.id}>{h.label}</span>
             </Select.Item>
           ))}
         </Select>
       )}
       {noteTarget && (
         <>
-          <p className="break-all">
-            {noteTarget.layerId} {noteTarget.featureId !== undefined && `#${noteTarget.featureId}`}
-          </p>
+          {hits.length <= 1 && (
+            <p className="min-w-0 truncate" title={noteTarget.layerId}>
+              {candidateLabel(noteTarget.layerId)}
+            </p>
+          )}
           <Select
             aria-label="配置作用范围"
             value={scope}
@@ -518,8 +535,41 @@ export default function MapDesignTools(props: Props) {
       className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto p-3 text-body-sm [&>*]:shrink-0"
     >
       {props.actions}
+      {tab === "pick" && map && chooser && !disabled && !applying && (
+        <MapToolPopup
+          map={map}
+          anchor={chooser.anchor}
+          candidateCount={chooser.candidates.length}
+          onClose={() => setChooser(null)}
+        >
+          {chooser.candidates.map((candidate, index) => (
+            <Button
+              key={candidate.key}
+              data-candidate=""
+              variant="ghost"
+              size="sm"
+              className="min-w-0 justify-start"
+              title={candidate.feature.layer.id}
+              onKeyDown={(event) => {
+                const count = chooser.candidates.length
+                const next = { ArrowDown: (index + 1) % count, ArrowUp: (index + count - 1) % count,
+                  Home: 0, End: count - 1 }[event.key]
+                if (next === undefined) return
+                event.preventDefault()
+                event.currentTarget.parentElement?.querySelectorAll<HTMLElement>("[data-candidate]")[next]?.focus()
+              }}
+              onClick={() => {
+                map.getCanvas().focus({ preventScroll: true })
+                requestSelection({ ...chooser, selected: candidate })
+              }}
+            >
+              <span className="truncate">{candidate.label}</span>
+            </Button>
+          ))}
+        </MapToolPopup>
+      )}
       {tab === "notes" && map && popupAnchor && (
-        <MapNotePopup
+        <MapToolPopup
           map={map}
           anchor={popupAnchor}
           editing={!!editing}
@@ -572,7 +622,7 @@ export default function MapDesignTools(props: Props) {
               </div>
             </>
           )}
-        </MapNotePopup>
+        </MapToolPopup>
       )}
 
       {tab === "pick" && destination && (
@@ -627,10 +677,10 @@ export default function MapDesignTools(props: Props) {
                   </span>
                 </span>
               </output>
-              {selectionFields}
+              {loadingFields ? <MapToolLoading /> : selectionFields}
             </>
           )}
-          {tab === "pick" && layer && hit && (
+          {tab === "pick" && !loadingFields && layer && hit && (
             <>
               <PickedStyleFields
                 key={hit.key}

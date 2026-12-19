@@ -61,6 +61,7 @@ export function deduplicateFeatureCandidates(
 ): FeatureCandidate[] {
   const candidates: FeatureCandidate[] = []
   const seen = new Set<string>()
+  const labels = new Map<string, number>()
   for (const feature of features) {
     if (
       !feature.source ||
@@ -73,12 +74,10 @@ export function deduplicateFeatureCandidates(
     const key = identityKey(feature)
     if (seen.has(key)) continue
     seen.add(key)
-    const properties = persistedProperties(feature.properties)
-    candidates.push({
-      key,
-      feature,
-      label: candidateLabel(feature.layer.id, properties),
-    })
+    const label = candidateLabel(feature.layer.id)
+    const count = (labels.get(label) ?? 0) + 1
+    labels.set(label, count)
+    candidates.push({ key, feature, label: count === 1 ? label : `${label} (${count})` })
   }
   return candidates
 }
@@ -232,11 +231,13 @@ function stableStringify(value: unknown): string {
   return JSON.stringify(value)
 }
 
-function candidateLabel(layerId: string, properties: Record<string, PersistedProperty>): string {
-  const name = ["name", "title", "label", "ref"]
-    .map((key) => properties[key])
-    .find((value) => typeof value === "string" && value.trim())
-  return name ? `${String(name)} · ${layerId}` : layerId
+export function candidateLabel(layerId: string): string {
+  // Americana appends serialized filters to layer IDs. Keep ordinary IDs intact.
+  const filter = /_(?:(?:all|any)[_,])*(?:!,?|,!?|_)?(?:in,)?get,class,/.exec(layerId)
+  if (!filter?.index) return layerId
+  const name = layerId.slice(0, filter.index)
+  const kind = layerId.slice(filter.index + filter[0].length).split(/[, _]/, 1)[0]
+  return kind && kind !== "literal" ? `${name} · ${kind}` : name
 }
 
 function isPersistedProperty(value: unknown): value is PersistedProperty {
