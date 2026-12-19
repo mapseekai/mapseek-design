@@ -165,7 +165,7 @@ function expressionExamples() {
 
 const examples = expressionExamples()
 it("covers the supported layer properties and modern expressions", () => {
-  expect(examples.total).toBe(158)
+  expect(examples.total).toBe(159)
   expect(examples.types.size).toBeGreaterThanOrEqual(9)
   expect(examples.groups.reduce((sum, group) => sum + group.entries.length, 0)).toBeGreaterThan(90)
 })

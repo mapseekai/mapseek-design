@@ -69,21 +69,18 @@ it("keeps the draft untouched when a tool transaction cannot load", async () => 
   expect(app.getDesignSnapshot()).toEqual(before)
 })
 
-it("isolates failed OpenLayers and export imports from the draft", async () => {
-  vi.doMock("./MapOpenLayers", () => { throw new Error("Offline") })
+it("isolates failed export imports from the draft", async () => {
   vi.doMock("./modals/ModalExport", () => { throw new Error("Offline") })
   const app = new App({ confirm: async () => true })
   app.state = {
     ...app.state,
     loaded: true,
-    mapStyle: { ...app.state.mapStyle, metadata: { "maputnik:renderer": "ol" } },
   }
   app.handleExport()
   const dialog = app.render().props.modals.find((item: { key?: string } | null) => item?.key === "modal-export")
   render(<><input aria-label="Draft" defaultValue="My map" />{app.mapRenderer()}{dialog}</>, { onCaughtError: vi.fn() })
-  expect(await screen.findByText("Could not load OpenLayers.")).toBeTruthy()
   expect(await screen.findByRole("dialog", { name: "Could not open dialog." })).toBeTruthy()
-  expect(screen.getAllByText("Retry")).toHaveLength(2)
+  expect(screen.getByText("Retry")).toBeTruthy()
   expect(screen.getByLabelText<HTMLInputElement>("Draft").value).toBe("My map")
 })
 

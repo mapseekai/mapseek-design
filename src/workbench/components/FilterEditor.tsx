@@ -59,7 +59,6 @@ function createStyleFromFilter(
     id: "tmp",
     version: 8,
     name: "Empty Style",
-    metadata: { "maputnik:renderer": "mlgljs" },
     sources: {
       tmp: {
         type: "geojson",

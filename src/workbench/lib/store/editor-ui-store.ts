@@ -29,10 +29,6 @@ type DebugOptions = Partial<MapOptions> & {
   showOverdrawInspector: boolean
 }
 
-type OpenLayersDebugOptions = {
-  debugToolbox: boolean
-}
-
 const defaultModalState: Record<ModalTypes, boolean> = {
   settings: false,
   sources: false,
@@ -70,7 +66,6 @@ export type EditorUiState = {
   mapView: MapView
   mapState: MapState
   maplibreGlDebugOptions: DebugOptions
-  openlayersDebugOptions: OpenLayersDebugOptions
   isOpen: Record<ModalTypes, boolean>
   fileHandle: FileSystemFileHandle | null
   panelsVisible: boolean
@@ -91,7 +86,6 @@ export type EditorUiState = {
   setSpec: (spec: StyleSpecRoot) => void
   setFileHandle: (fileHandle: FileSystemFileHandle | null) => void
   setMaplibreGlDebugOption: (key: keyof DebugOptions, checked: boolean) => void
-  setOpenlayersDebugOption: (key: keyof OpenLayersDebugOptions, checked: boolean) => void
 }
 
 const noLayerSelected = { selectedLayerIndex: null, selectedLayerOriginalId: undefined }
@@ -139,9 +133,6 @@ export const useEditorUiStore = create<EditorUiState>((set) => ({
     showTileBoundaries: false,
     showCollisionBoxes: false,
     showOverdrawInspector: false,
-  },
-  openlayersDebugOptions: {
-    debugToolbox: false,
   },
   isOpen: { ...defaultModalState },
   fileHandle: null,
@@ -194,13 +185,6 @@ export const useEditorUiStore = create<EditorUiState>((set) => ({
     set((state) => ({
       maplibreGlDebugOptions: {
         ...state.maplibreGlDebugOptions,
-        [key]: checked,
-      },
-    })),
-  setOpenlayersDebugOption: (key, checked) =>
-    set((state) => ({
-      openlayersDebugOptions: {
-        ...state.openlayersDebugOptions,
         [key]: checked,
       },
     })),

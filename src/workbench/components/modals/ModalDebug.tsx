@@ -7,12 +7,9 @@ import Modal from "./Modal"
 
 export type ModalDebugProps = {
   isOpen: boolean
-  renderer: string
   onChangeMaplibreGlDebug(key: string, checked: boolean): void
-  onChangeOpenlayersDebug(key: string, checked: boolean): void
   onOpenToggle(): void
   maplibreGlDebugOptions?: Record<string, boolean>
-  openlayersDebugOptions?: Record<string, boolean>
   mapView: {
     zoom: number
     center: {
@@ -26,12 +23,9 @@ const EMPTY_DEBUG_OPTIONS: Record<string, boolean> = {}
 
 const ModalDebug: React.FC<ModalDebugProps> = ({
   isOpen,
-  renderer,
   onChangeMaplibreGlDebug,
-  onChangeOpenlayersDebug,
   onOpenToggle,
   maplibreGlDebugOptions = EMPTY_DEBUG_OPTIONS,
-  openlayersDebugOptions = EMPTY_DEBUG_OPTIONS,
   mapView,
 }) => {
   const { t } = useTranslation()
@@ -46,36 +40,19 @@ const ModalDebug: React.FC<ModalDebugProps> = ({
   return (
     <Modal data-wd-key="modal:debug" isOpen={isOpen} onOpenToggle={onOpenToggle} title={t("Debug")}>
       <StyleEditorModalSection title={t("Options")}>
-        {renderer === "mlgljs" && (
-          <ul className="flex flex-col gap-2">
-            {Object.entries(maplibreGlDebugOptions).map(([key, val]) => (
-              <li key={key}>
-                <label className="flex cursor-pointer items-center gap-2 p-1 transition-colors hover:bg-accent/50">
-                  <Checkbox
-                    checked={val}
-                    onCheckedChange={(checked) => onChangeMaplibreGlDebug(key, checked === true)}
-                  />
-                  <span className="text-body-md-medium">{key}</span>
-                </label>
-              </li>
-            ))}
-          </ul>
-        )}
-        {renderer === "ol" && (
-          <ul className="flex flex-col gap-2">
-            {Object.entries(openlayersDebugOptions).map(([key, val]) => (
-              <li key={key}>
-                <label className="flex cursor-pointer items-center gap-2 p-1 transition-colors hover:bg-accent/50">
-                  <Checkbox
-                    checked={val}
-                    onCheckedChange={(checked) => onChangeOpenlayersDebug(key, checked === true)}
-                  />
-                  <span className="text-body-md-medium">{key}</span>
-                </label>
-              </li>
-            ))}
-          </ul>
-        )}
+        <ul className="flex flex-col gap-2">
+          {Object.entries(maplibreGlDebugOptions).map(([key, val]) => (
+            <li key={key}>
+              <label className="flex cursor-pointer items-center gap-2 p-1 transition-colors hover:bg-accent/50">
+                <Checkbox
+                  checked={val}
+                  onCheckedChange={(checked) => onChangeMaplibreGlDebug(key, checked === true)}
+                />
+                <span className="text-body-md-medium">{key}</span>
+              </label>
+            </li>
+          ))}
+        </ul>
       </StyleEditorModalSection>
       <StyleEditorModalSection title={t("Links")}>
         <p className="text-body-md text-muted-foreground">

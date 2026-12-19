@@ -39,7 +39,6 @@ type FeatureLayerPopupProps = {
 
 class FeatureLayerPopup extends React.Component<FeatureLayerPopupProps> {
   _getFeatureColor(feature: InspectFeature, _zoom?: number) {
-    // Guard because openlayers won't have this
     if (!feature.layer.paint) {
       return
     }

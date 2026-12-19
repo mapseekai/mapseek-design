@@ -154,7 +154,7 @@ export const useMapInstance = ({
     const releasePmtilesProtocol = acquirePmtilesProtocol()
 
     if (resources) MapLibreGl.addProtocol(resources.protocol, resources.load)
-    const transformRequest = async (url: string, type?: ResourceType): Promise<RequestParameters> => {
+    const transformRequest = async (url: string, type: ResourceType = "Unknown"): Promise<RequestParameters> => {
       const request = (await callbacksRef.current.transformRequest?.(url, type)) ?? { url }
       return resources?.transform(url, type, request) ?? request
     }

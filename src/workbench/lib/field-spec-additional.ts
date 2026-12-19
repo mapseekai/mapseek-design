@@ -26,10 +26,6 @@ const spec = (t: TFunction) => ({
       docUrl: "https://docs.locationiq.com/docs/maps",
       docUrlLinkText: t("Learn More"),
     },
-    style_renderer: {
-      label: t("Style Renderer"),
-      doc: t("Choose the default Maputnik renderer for this style."),
-    },
   },
 })
 

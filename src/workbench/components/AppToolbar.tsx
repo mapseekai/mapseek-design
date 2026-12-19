@@ -58,7 +58,6 @@ type AppToolbarInternalProps = {
   setMapState?(mapState: MapState): unknown
   onSetMapState?(mapState: MapState): unknown
   mapState?: MapState
-  renderer?: string
   onSave?(): Promise<void>
   onExport?(): void
 } & WithTranslation
@@ -74,7 +73,6 @@ export const AppToolbarInternal: FC<AppToolbarInternalProps> = ({
   saveTime = "",
   inspectModeEnabled = false,
   setMapState,
-  renderer,
   onSave,
   onExport,
   onToggleModal,
@@ -161,7 +159,7 @@ export const AppToolbarInternal: FC<AppToolbarInternalProps> = ({
             <span className="hidden xl:inline">{previewLabel}</span>
           </Button>
           <div className="mx-1 hidden h-4 w-px bg-border sm:block" />
-          {renderer === "mlgljs" && setMapState && (
+          {setMapState && (
             <Tooltip>
               <TooltipTrigger
                 render={

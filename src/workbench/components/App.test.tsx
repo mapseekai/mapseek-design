@@ -13,10 +13,6 @@ vi.mock("./MapMaplibreGl", () => ({
 
 vi.mock("maplibre-gl", () => ({}))
 
-vi.mock("./MapOpenLayers", () => ({
-  default: () => null,
-}))
-
 vi.mock("./CodeEditor", () => ({
   default: () => null,
 }))
@@ -219,7 +215,6 @@ describe("App toolbar wiring", () => {
       app.state = { ...app.state, ...patch }
     }) as typeof app.setState
     vi.spyOn(app, "setStateInUrl").mockImplementation(() => {})
-    vi.spyOn(app, "_getRenderer").mockReturnValue("mlgljs")
     const controls = () => app.render().props.toolbar.props.children.props.children
     const inspect = () =>
       controls().find(

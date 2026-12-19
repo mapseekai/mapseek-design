@@ -24,8 +24,8 @@ const allLayerProperties = Object.entries(latest).flatMap(([group, values]) =>
 )
 
 describe("style-property-mode", () => {
-  it("covers all 158 MapLibre layer properties across every supported dynamic mode without spec errors", () => {
-    expect(allLayerProperties).toHaveLength(158)
+  it("covers all 159 MapLibre layer properties across every supported dynamic mode without spec errors", () => {
+    expect(allLayerProperties).toHaveLength(159)
 
     for (const { key, fieldType, spec } of allLayerProperties) {
       const supported = getSupportedStyleModes(spec, key)

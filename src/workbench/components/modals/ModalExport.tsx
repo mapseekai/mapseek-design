@@ -15,7 +15,6 @@ type ExportOptions = {
   mapStyle: StyleSpecificationWithId
   onOpenToggle(): void
   getMap?: () => MapLibreMap | null
-  pngSupported?: boolean
 }
 
 function safeFileName(name: string | undefined) {
@@ -56,7 +55,6 @@ function ModalExportBody({
   mapStyle,
   onOpenToggle,
   getMap,
-  pngSupported = true,
 }: ExportOptions) {
   const { t } = useTranslation()
   const [format, setFormat] = useState<ExportFormat>("json")
@@ -66,11 +64,11 @@ function ModalExportBody({
   const errors = useMemo(() => validateStyleMin(mapStyle), [mapStyle])
   const hasDraftErrors = useEditorUiStore((state) => Object.keys(state.draftErrors).length > 0)
   const invalid = errors.length > 0 || hasDraftErrors
-  const canCapture = pngSupported && !!getMap?.()
+  const canCapture = !!getMap?.()
   const baseName = safeFileName(mapStyle.name)
 
   const downloadPng = async () => {
-    const map = pngSupported ? getMap?.() : null
+    const map = getMap?.()
     if (!map) return
     setCapturing(true)
     setMessage("")
@@ -103,7 +101,6 @@ function ModalExportBody({
           {t("Map image (PNG)")}
         </ToggleGroupItem>
       </ToggleGroup>
-      {!pngSupported && <p>{t("PNG export is unavailable in OpenLayers.")}</p>}
       {invalid && <p role="alert">{t("Fix validation errors before exporting.")}</p>}
       {format === "json" ? (
         <Textarea aria-label={t("Style JSON")} readOnly value={json} className="max-h-80" />
@@ -153,7 +150,6 @@ export default function ModalExport({
   isOpen,
   onOpenToggle,
   getMap,
-  pngSupported,
 }: ExportOptions & { isOpen: boolean }) {
   const { t } = useTranslation()
 
@@ -169,7 +165,6 @@ export default function ModalExport({
           mapStyle={mapStyle}
           onOpenToggle={onOpenToggle}
           getMap={getMap}
-          pngSupported={pngSupported}
         />
       ) : null}
     </Modal>

@@ -132,10 +132,6 @@
   .maplibregl-ctrl-attrib-button,
   .maplibregl-popup-content,
   .maplibregl-popup-close-button,
-  .ol-box,
-  .ol-control,
-  .ol-control button,
-  .ol-scale-line,
   .cm-tooltip
 ) {
   border-radius: var(--radius);

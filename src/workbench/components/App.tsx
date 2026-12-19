@@ -15,7 +15,6 @@ import { useConfirm, type ConfirmOptions } from "../ui/components/confirm-dialog
 import cloneDeep from "lodash.clonedeep"
 import clamp from "lodash.clamp"
 import buffer from "buffer"
-import get from "lodash.get"
 import { arrayMoveMutable } from "array-move"
 import { createEditorFolderSelector, dropLayer, fileIntoFolder, folderKey, readFolders, type Folder } from "../lib/layer-folders"
 import hash from "string-hash"
@@ -33,7 +32,6 @@ import type { StyleFieldSpec, StyleSpecRoot } from "../../style-spec-types"
 
 import { MapResources, MapResourcesContext } from "../lib/map-resources"
 import MapMaplibreGl from "./MapMaplibreGl"
-import type { OpenLayersCamera } from "./MapOpenLayers"
 import LayerList from "./LayerList"
 import LayerEditor from "./LayerEditor"
 import { MapToolLoading } from "./MapToolLoading"
@@ -47,11 +45,6 @@ import EditorFeedback from "./EditorFeedback"
 import CodeEditor from "./CodeEditor"
 import { lazyModal, lazyPanel } from "./lazy-panel"
 
-const MapOpenLayers = lazyPanel(
-  () => import("./MapOpenLayers"),
-  "Loading map…",
-  "Could not load OpenLayers.",
-)
 const AICartographyPanel = lazyPanel(
   () => import("./AICartographyPanel"),
   "正在加载 AI 配图…",
@@ -252,7 +245,7 @@ export class App extends React.Component<AppProps, AppState> {
   private spriteAtlases = new globalThis.Map<string, SpriteAtlas>()
   isUnmounted = false
   uiUnsubscribe?: () => void
-  mapInstance: Map | OpenLayersCamera | null = null
+  mapInstance: Map | null = null
   saving = false
   private writeSequence = 0
   private saveWarning?: string[]
@@ -326,21 +319,12 @@ export class App extends React.Component<AppProps, AppState> {
     })
   }
 
-  private getActiveMap() {
-    const map = this.mapInstance
-    if (!map || ("getCamera" in map) !== (this._getRenderer() === "ol")) return null
-    return map
-  }
 
-  getMapLibreMap = () => {
-    const map = this.getActiveMap()
-    return map && !("getCamera" in map) ? map : null
-  }
+  getMapLibreMap = () => this.mapInstance
 
   getCurrentCamera() {
-    const map = this.getActiveMap()
+    const map = this.getMapLibreMap()
     if (!map) return
-    if ("getCamera" in map) return map.getCamera()
     const { lng, lat } = map.getCenter()
     return {
       center: [lng, lat] as [number, number],
@@ -496,7 +480,7 @@ export class App extends React.Component<AppProps, AppState> {
       {
         key: "i",
         handler: () => {
-          if (this._getRenderer() === "mlgljs") this.toggleInspect()
+          this.toggleInspect()
         },
       },
       {
@@ -630,7 +614,6 @@ export class App extends React.Component<AppProps, AppState> {
         (next.draftErrors !== prev.draftErrors &&
           Boolean(Object.keys(next.draftErrors).length) !== Boolean(Object.keys(prev.draftErrors).length)) ||
         next.maplibreGlDebugOptions !== prev.maplibreGlDebugOptions ||
-        next.openlayersDebugOptions !== prev.openlayersDebugOptions ||
         (next.isOpen.debug && next.mapView !== prev.mapView)
       if (shouldRender && !this.isUnmounted) this.forceUpdate()
     })
@@ -806,14 +789,6 @@ export class App extends React.Component<AppProps, AppState> {
   }
 
   onChangeMetadataProperty = (property: string, value: unknown) => {
-    // If we're changing renderer reset the map state.
-    if (
-      property === "maputnik:renderer" &&
-      value !== get(this.state.mapStyle, ["metadata", "maputnik:renderer"], "mlgljs")
-    ) {
-      useEditorUiStore.getState().setMapState("map")
-    }
-
     const existingMetadata =
       this.state.mapStyle.metadata && typeof this.state.mapStyle.metadata === "object"
         ? (this.state.mapStyle.metadata as Record<string, unknown>)
@@ -877,7 +852,6 @@ export class App extends React.Component<AppProps, AppState> {
     }
 
     // For the style object, find the urls that has "{key}" and insert the correct API keys
-    // Without this, going from e.g. MapTiler to OpenLayers and back will lose the maptlier key.
     const nextGlyphs =
       newStyle.glyphs && typeof newStyle.glyphs === "string"
         ? setFetchAccessToken(newStyle.glyphs, newStyle)
@@ -1262,25 +1236,6 @@ export class App extends React.Component<AppProps, AppState> {
     this.setStateInUrl()
   }
 
-  setDefaultValues = (styleObj: StyleSpecificationWithId) => {
-    const metadata =
-      styleObj.metadata && typeof styleObj.metadata === "object"
-        ? (styleObj.metadata as Record<string, unknown>)
-        : {}
-    if (metadata["maputnik:renderer"] === undefined) {
-      const changedStyle = {
-        ...styleObj,
-        metadata: {
-          ...metadata,
-          "maputnik:renderer": "mlgljs",
-        },
-      }
-      return changedStyle
-    } else {
-      return styleObj
-    }
-  }
-
   openStyle = (styleObj: StyleSpecificationWithId, fileHandle?: FileSystemFileHandle) => {
     const ui = useEditorUiStore.getState()
     try {
@@ -1294,7 +1249,7 @@ export class App extends React.Component<AppProps, AppState> {
     if (this.pendingDraft) void this.flushPendingDraft()
     ui.setFileHandle(fileHandle ?? null)
     ui.clearSelectedLayer()
-    this.onStyleChanged(this.setDefaultValues(styleObj))
+    this.onStyleChanged(styleObj)
   }
 
   private syncSources(): boolean {
@@ -1448,16 +1403,6 @@ export class App extends React.Component<AppProps, AppState> {
     void this.fetchSources()
   }
 
-  _getRenderer() {
-    const metadata =
-      this.state.mapStyle.metadata && typeof this.state.mapStyle.metadata === "object"
-        ? (this.state.mapStyle.metadata as Record<string, unknown>)
-        : {}
-    return typeof metadata["maputnik:renderer"] === "string" && metadata["maputnik:renderer"]
-      ? metadata["maputnik:renderer"]
-      : "mlgljs"
-  }
-
   onMapChange = (mapView: {
     zoom: number
     center: {
@@ -1488,13 +1433,13 @@ export class App extends React.Component<AppProps, AppState> {
     this.layerWatcher.analyzeMap(e.map)
   }
 
-  handleMapLoaded = (map: Map | OpenLayersCamera) => {
-    if (this.isUnmounted || ("getCamera" in map) !== (this._getRenderer() === "ol")) return
+  handleMapLoaded = (map: Map) => {
+    if (this.isUnmounted) return
     this.mapInstance = map
     this.forceUpdate()
   }
 
-  handleMapRemoved = (map: Map | OpenLayersCamera) => {
+  handleMapRemoved = (map: Map) => {
     if (this.mapInstance !== map) return
     this.layerWatcher.dispose()
     this.mapInstance = null
@@ -1513,40 +1458,25 @@ export class App extends React.Component<AppProps, AppState> {
       onMapRemoved: this.handleMapRemoved,
     }
 
-    const renderer = this._getRenderer()
     const MapView = this.props.host?.MapView ?? MapMaplibreGl
 
-    let mapElement
-
-    // Check if OL code has been loaded?
-    if (renderer === "ol") {
-      mapElement = (
-        <MapOpenLayers
-          {...mapProps}
-          onChange={this.onMapChange}
-          debugToolbox={uiState.openlayersDebugOptions.debugToolbox}
-          onLayerSelect={(layerId) => this.onLayerSelect(+layerId)}
-        />
-      )
-    } else {
-      mapElement = (
-        <MapView
-          {...mapProps}
-          onDataChange={this.handleMapDataChange}
-          onChange={this.onMapChange}
-          options={uiState.maplibreGlDebugOptions}
-          inspectModeEnabled={uiState.mapState === "inspect"}
-          designMode={!!this.state.mapTool}
-          onLayerSelect={this.onLayerSelect}
-          projectionType={
-            typeof displayedMapStyle.projection?.type === "string"
-              ? displayedMapStyle.projection.type
-              : undefined
-          }
-          onProjectionChange={this.onProjectionChange}
-        />
-      )
-    }
+    const mapElement = (
+      <MapView
+        {...mapProps}
+        onDataChange={this.handleMapDataChange}
+        onChange={this.onMapChange}
+        options={uiState.maplibreGlDebugOptions}
+        inspectModeEnabled={uiState.mapState === "inspect"}
+        designMode={!!this.state.mapTool}
+        onLayerSelect={this.onLayerSelect}
+        projectionType={
+          typeof displayedMapStyle.projection?.type === "string"
+            ? displayedMapStyle.projection.type
+            : undefined
+        }
+        onProjectionChange={this.onProjectionChange}
+      />
+    )
 
     const filterName = uiState.mapState.startsWith("filter-")
       ? uiState.mapState.slice("filter-".length)
@@ -1667,11 +1597,6 @@ export class App extends React.Component<AppProps, AppState> {
     uiState.setMaplibreGlDebugOption(key as keyof typeof uiState.maplibreGlDebugOptions, checked)
   }
 
-  onChangeOpenlayersDebug = (key: string, checked: boolean) => {
-    const uiState = useEditorUiStore.getState()
-    uiState.setOpenlayersDebugOption(key as keyof typeof uiState.openlayersDebugOptions, checked)
-  }
-
   render() {
     const { mapStyle } = this.state
     const uiState = useEditorUiStore.getState()
@@ -1685,7 +1610,6 @@ export class App extends React.Component<AppProps, AppState> {
       activeSideView,
       mapView,
       maplibreGlDebugOptions,
-      openlayersDebugOptions,
       spec,
       mapState,
       fileHandle,
@@ -1711,7 +1635,7 @@ export class App extends React.Component<AppProps, AppState> {
             <SettingsPanel
               onAISettings={host ? undefined : () => this.openAI("", undefined, true)}
               mapStyle={mapStyle}
-              onUseCurrentView={this.getActiveMap() ? this.applyCurrentView : undefined}
+              onUseCurrentView={this.getMapLibreMap() ? this.applyCurrentView : undefined}
               onStyleChanged={this.onStyleChanged}
               onChangeMetadataProperty={this.onChangeMetadataProperty}
             />
@@ -1757,7 +1681,6 @@ export class App extends React.Component<AppProps, AppState> {
           onOpenToggle={() => this.toggleModal("export")}
           mapStyle={mapStyle}
           getMap={this.getMapLibreMap}
-          pngSupported={this._getRenderer() !== "ol"}
         />
       ) : null,
       <EditorFeedback
@@ -1794,14 +1717,11 @@ export class App extends React.Component<AppProps, AppState> {
       isOpen.debug ? (
         <ModalDebug
           key="modal-debug"
-          renderer={this._getRenderer()}
           mapView={mapView}
           isOpen={isOpen.debug}
           onOpenToggle={() => this.toggleModal("debug")}
           maplibreGlDebugOptions={maplibreDebugFlags}
-          openlayersDebugOptions={openlayersDebugOptions}
           onChangeMaplibreGlDebug={this.onChangeMaplibreGlDebug}
-          onChangeOpenlayersDebug={this.onChangeOpenlayersDebug}
         />
       ) : null,
     ]
@@ -1837,7 +1757,6 @@ export class App extends React.Component<AppProps, AppState> {
             onStyleChanged={this.onStyleChanged}
             onToggleModal={this.toggleModal}
             mapState={mapState}
-            renderer={this._getRenderer()}
           >
             <div className="flex shrink-0 items-center gap-0 sm:mx-1 sm:gap-1 lg:mx-3">
               <ToggleGroup
@@ -1850,11 +1769,10 @@ export class App extends React.Component<AppProps, AppState> {
               >
                 {mapTools.map(([key, label, Icon]) => {
                   if (key === "ai" && host) return null
-                  const unsupported = key !== "ai" && key !== "history" && this._getRenderer() !== "mlgljs"
                   return (
                     <ToggleGroupItem key={key} value={key} aria-label={label}
-                      title={unsupported ? "此工具需要 MapLibre 渲染器" : label}
-                      disabled={unsupported || (key !== this.state.mapTool && !!Object.keys(uiState.draftErrors).length)}>
+                      title={label}
+                      disabled={key !== this.state.mapTool && !!Object.keys(uiState.draftErrors).length}>
                       <Icon size={14} stroke={1.75} />
                       <span className="hidden sm:inline">{label}</span>
                     </ToggleGroupItem>
@@ -1870,19 +1788,17 @@ export class App extends React.Component<AppProps, AppState> {
                   {host.toolsLabel}
                 </Button>
               )}
-              {this._getRenderer() === "mlgljs" && (
-                <Button
-                  variant="subtle"
-                  size="sm-compact"
-                  aria-label={i18n.t("Inspect properties")}
-                  aria-pressed={mapState === "inspect"}
-                  title={`${i18n.t("Inspect properties")} (I)`}
-                  onClick={this.toggleInspect}
-                >
-                  <IconListDetails data-icon="inline-start" stroke={1.75} />
-                  <span className="hidden lg:inline">{i18n.t("Inspect properties")}</span>
-                </Button>
-              )}
+              <Button
+                variant="subtle"
+                size="sm-compact"
+                aria-label={i18n.t("Inspect properties")}
+                aria-pressed={mapState === "inspect"}
+                title={`${i18n.t("Inspect properties")} (I)`}
+                onClick={this.toggleInspect}
+              >
+                <IconListDetails data-icon="inline-start" stroke={1.75} />
+                <span className="hidden lg:inline">{i18n.t("Inspect properties")}</span>
+              </Button>
               <div className="mx-1 hidden h-4 w-px bg-border sm:block" />
               <Button
                 variant="ghost"

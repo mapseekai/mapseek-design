@@ -61,7 +61,6 @@ it("toggles attribute inspection through the existing map state without changing
   const view = render(
     <AppToolbarInternal
       {...props}
-      renderer="mlgljs"
       setMapState={setMapState}
       onStyleChanged={onStyleChanged}
     />,
@@ -73,7 +72,6 @@ it("toggles attribute inspection through the existing map state without changing
   view.rerender(
     <AppToolbarInternal
       {...props}
-      renderer="mlgljs"
       setMapState={setMapState}
       inspectModeEnabled
       onStyleChanged={onStyleChanged}
@@ -87,9 +85,7 @@ it("toggles attribute inspection through the existing map state without changing
   expect(onStyleChanged).not.toHaveBeenCalled()
 })
 
-it("offers inspection only when the active renderer provides that capability", () => {
-  const view = render(<AppToolbarInternal {...props} renderer="ol" setMapState={vi.fn()} />)
-  expect(screen.queryByRole("button", { name: "Inspect features" })).toBeNull()
-  view.rerender(<AppToolbarInternal {...props} renderer="mlgljs" />)
+it("hides inspection without a map state handler", () => {
+  render(<AppToolbarInternal {...props} />)
   expect(screen.queryByRole("button", { name: "Inspect features" })).toBeNull()
 })

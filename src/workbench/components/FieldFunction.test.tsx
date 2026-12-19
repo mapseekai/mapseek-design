@@ -83,7 +83,7 @@ describe("spec-alignment", () => {
   ]
 
   it("covers every available layer property", () => {
-    expect(layerProperties).toHaveLength(158)
+    expect(layerProperties).toHaveLength(159)
   })
 
   it.each(
