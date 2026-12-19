@@ -4,7 +4,8 @@ import { afterEach, expect, it, vi } from "vitest"
 import MapDesignTools, { type MapDesignHost } from "./MapDesignTools"
 import { PickedStyleFields } from "./PickedStyleFields"
 
-vi.mock("../lib/map-design-highlight", () => ({ useFeatureHighlight: () => {} }))
+const highlight = vi.hoisted(() => vi.fn())
+vi.mock("../lib/map-design-highlight", () => ({ useFeatureHighlight: highlight }))
 vi.mock("maplibre-gl", () => ({
   Marker: class {
     setLngLat() { return this }
@@ -58,6 +59,12 @@ function setup(overlap = false) {
     pick("river,park")
     expect(screen.queryByRole("dialog")).toBeNull()
     expect(opacity().value).toBe("0.4")
+    const park = within(container).getByText("park")
+    fireEvent.mouseEnter(park)
+    expect(highlight).toHaveBeenLastCalledWith(map, expect.objectContaining({ layer: { id: "park" } }), true)
+    expect(opacity().value).toBe("0.4")
+    fireEvent.mouseLeave(park)
+    expect(highlight).toHaveBeenLastCalledWith(map, null, false)
     fireEvent.click(within(container).getByText("river"))
     expect(container.querySelector('[role="dialog"]')).toBeNull()
     expect(opacity().value).toBe("0.4")
@@ -226,10 +233,16 @@ it("shows compact layer names and selects by the original candidate key", async 
   expect(popup.style.transform).toBe("translate(598px, 100px)")
   const buttons = within(popup).getAllByRole("button").slice(1)
   expect(document.activeElement).toBe(buttons[0])
+  fireEvent.mouseEnter(buttons[0])
+  expect(highlight).toHaveBeenLastCalledWith(map, expect.objectContaining({ layer: { id: ids[0] } }), true)
+  fireEvent.mouseLeave(buttons[0])
+  expect(highlight).toHaveBeenLastCalledWith(map, null, false)
   fireEvent.keyDown(buttons[0], { key: "ArrowDown" })
+  expect(highlight).toHaveBeenLastCalledWith(map, expect.objectContaining({ layer: { id: ids[1] } }), true)
   expect(document.activeElement).toBe(buttons[1])
   fireEvent.keyDown(buttons[1], { key: "Escape" })
   expect(container.contains(popup)).toBe(false)
+  expect(highlight).toHaveBeenLastCalledWith(map, null, false)
   expect(document.activeElement).toBe(canvas)
   act(() => click())
   const loader = vi.fn()
@@ -246,6 +259,12 @@ it("shows compact layer names and selects by the original candidate key", async 
   expect(view.container.querySelector("[data-mapseek-loading]")).toBeNull()
   expect(container.querySelector('[role="dialog"]')).toBeNull()
   expect(within(view.container).getByLabelText("配置作用范围")).toBeTruthy()
+  act(() => click())
+  const road = within(container).getByText("road_fill_surface · motorway")
+  fireEvent.mouseEnter(road)
+  fireEvent.mouseLeave(road)
+  expect(highlight).toHaveBeenLastCalledWith(map, expect.objectContaining({ layer: { id: "park_outline" } }), false)
+  fireEvent.click(within(container).getByLabelText("关闭叠加对象选择"))
   container.remove()
   const trigger = screen.getByRole("combobox", { name: "拾取对象" })
   fireEvent.click(trigger)

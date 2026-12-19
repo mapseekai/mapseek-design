@@ -95,7 +95,7 @@ export default function MapDesignTools(props: Props) {
   useEffect(() => {
     if (panel.current) panel.current.scrollTop = 0
   }, [tab])
-  const [chooser, setChooser] = useState<PickDestination | null>(null)
+  const [chooser, setChooser] = useState<(PickDestination & { hovered?: FeatureCandidate }) | null>(null)
   const [destination, setDestination] = useState<PickDestination | null>(null)
   const [applying, setApplying] = useState(false)
   const [hits, setHits] = useState<FeatureCandidate[]>([])
@@ -170,10 +170,15 @@ export default function MapDesignTools(props: Props) {
     return () => cancelAnimationFrame(frame)
   }, [tab, patch, layer, disabled, revision, onPickPreview])
 
-  useFeatureHighlight(
-    map,
-    !patch && !previewing && (tab === "pick" || tab === "notes") ? (hit?.feature ?? null) : null,
-  )
+  const openChooser = tab === "pick" && map && !disabled && !applying && !previewing ? chooser : null
+  const hovered = openChooser?.hovered?.feature
+  const selected = !patch && !previewing && (tab === "pick" || tab === "notes") ? hit?.feature : null
+  useFeatureHighlight(map, hovered ?? selected ?? null, !!hovered)
+  const previewCandidate = (candidate?: FeatureCandidate) => {
+    setChooser(current => current && current.hovered !== candidate
+      ? { ...current, hovered: candidate }
+      : current)
+  }
   if (tab !== "pick" && Object.keys(changes).length) setChanges({})
   const [previous, setPrevious] = useState({ storageKey, revision: snapshot.revision })
   if (previous.storageKey !== storageKey || previous.revision !== snapshot.revision) {
@@ -535,14 +540,14 @@ export default function MapDesignTools(props: Props) {
       className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto p-3 text-body-sm [&>*]:shrink-0"
     >
       {props.actions}
-      {tab === "pick" && map && chooser && !disabled && !applying && (
+      {map && openChooser && (
         <MapToolPopup
           map={map}
-          anchor={chooser.anchor}
-          candidateCount={chooser.candidates.length}
+          anchor={openChooser.anchor}
+          candidateCount={openChooser.candidates.length}
           onClose={() => setChooser(null)}
         >
-          {chooser.candidates.map((candidate, index) => (
+          {openChooser.candidates.map((candidate, index) => (
             <Button
               key={candidate.key}
               data-candidate=""
@@ -550,17 +555,21 @@ export default function MapDesignTools(props: Props) {
               size="sm"
               className="min-w-0 justify-start"
               title={candidate.feature.layer.id}
+              onMouseEnter={() => previewCandidate(candidate)}
+              onMouseLeave={() => previewCandidate()}
+              onBlur={() => previewCandidate()}
               onKeyDown={(event) => {
-                const count = chooser.candidates.length
+                const count = openChooser.candidates.length
                 const next = { ArrowDown: (index + 1) % count, ArrowUp: (index + count - 1) % count,
                   Home: 0, End: count - 1 }[event.key]
                 if (next === undefined) return
                 event.preventDefault()
                 event.currentTarget.parentElement?.querySelectorAll<HTMLElement>("[data-candidate]")[next]?.focus()
+                previewCandidate(openChooser.candidates[next])
               }}
               onClick={() => {
                 map.getCanvas().focus({ preventScroll: true })
-                requestSelection({ ...chooser, selected: candidate })
+                requestSelection({ candidates: openChooser.candidates, anchor: openChooser.anchor, selected: candidate })
               }}
             >
               <span className="truncate">{candidate.label}</span>

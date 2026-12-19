@@ -38,6 +38,14 @@ export function featureHighlightLayer(
       },
       paint: { ...original.paint, "text-color": color, "text-halo-width": 2, "icon-opacity": 0 },
     } as LayerSpecification
+  return geometryHighlight(feature, common, color)
+}
+
+function geometryHighlight(
+  feature: PickedFeature,
+  common: { id: string; source: string; filter?: FilterSpecification },
+  color = "#a9583e",
+): LayerSpecification | null {
   // Let MapLibre render all tiles for this identity. A polygon outline would
   // expose artificial tile clipping edges rather than the feature's boundary.
   if (["Polygon", "MultiPolygon"].includes(feature.geometry.type))
@@ -61,20 +69,35 @@ export function featureHighlightLayer(
   return null
 }
 
-export function useFeatureHighlight(map: MapLibreMap | null, feature: PickedFeature | null): void {
+export function useFeatureHighlight(map: MapLibreMap | null, feature: PickedFeature | null, allowGeometry = false): void {
   const key = useId()
   useEffect(() => {
-    if (!map || !feature || !featureScopeAvailable(feature, new Set())) return
+    if (!map || !feature || (!allowGeometry && !featureScopeAvailable(feature, new Set()))) return
     const id = highlightId(key)
+    const sourceId = id + ":geometry"
+    let temporarySource = false
     const show = () => {
       if (!map.isStyleLoaded() || !map.getSource(feature.source) || map.getLayer(id)) return
       const style = map.getStyle()
-      if (!style || !featureScopeAvailable(feature, generatedSourceIds(style), style)) return
+      if (!style) return
+      const byId = featureScopeAvailable(feature, generatedSourceIds(style), style)
+      if (!byId && !allowGeometry) return
       const original = style.layers?.find((item) => item.id === feature.layer.id)
       const color =
         getComputedStyle(map.getCanvas()).getPropertyValue("--primary").trim() || undefined
-      const layer = featureHighlightLayer(feature, key, color, original)
+      // An unstable or absent ID cannot safely identify a candidate across tiles.
+      // Draw only the picked geometry, without touching the editable style.
+      const layer = byId
+        ? featureHighlightLayer(feature, key, color, original)
+        : geometryHighlight(feature, { id, source: sourceId }, color)
       if (!layer) return
+      if (!byId && !map.getSource(sourceId)) {
+        map.addSource(sourceId, {
+          type: "geojson",
+          data: { type: "Feature", properties: {}, geometry: feature.geometry },
+        })
+        temporarySource = true
+      }
       const markerLayer = style.layers?.find((candidate) =>
         candidate.id.startsWith(COMMENT_MARKER_PREFIX),
       )
@@ -87,8 +110,9 @@ export function useFeatureHighlight(map: MapLibreMap | null, feature: PickedFeat
       map.off("style.load", show)
       map.off("idle", show)
       if (map.getLayer(id)) map.removeLayer(id)
+      if (temporarySource && map.getSource(sourceId)) map.removeSource(sourceId)
     }
-  }, [feature, key, map])
+  }, [feature, key, map, allowGeometry])
 }
 
 // Keep camera expressions at the top level, as required by MapLibre text-size.

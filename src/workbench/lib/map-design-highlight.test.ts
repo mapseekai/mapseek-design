@@ -65,3 +65,42 @@ it("reads one fresh style per highlight and skips idle reads while highlighted",
   expect(listeners.size).toBe(0)
   expect(map.removeLayer).toHaveBeenCalledWith(overlay)
 })
+
+it("uses temporary geometry only during hover and restores the selected feature by ID", () => {
+  const sources = new Set(["base"])
+  const layers = new Set<string>()
+  const map = {
+    on: vi.fn(), off: vi.fn(),
+    getCanvas: () => document.createElement("canvas"),
+    isStyleLoaded: () => true,
+    getSource: (id: string) => sources.has(id),
+    getLayer: (id: string) => layers.has(id),
+    getStyle: () => ({ sources: { base: { type: "vector" } }, layers: [] }),
+    addSource: vi.fn((id: string, _source: unknown) => sources.add(id)),
+    removeSource: vi.fn((id: string) => sources.delete(id)),
+    addLayer: vi.fn(({ id }: { id: string }) => layers.add(id)),
+    removeLayer: vi.fn((id: string) => layers.delete(id)),
+  }
+  const anonymous = { ...feature, id: undefined }
+  const { rerender, unmount } = renderHook(
+    ({ picked, hover }: { picked: PickedFeature; hover: boolean }) =>
+      useFeatureHighlight(map as unknown as MapLibreMap, picked, hover),
+    { initialProps: { picked: feature, hover: false } },
+  )
+  rerender({ picked: anonymous, hover: true })
+  expect(map.addSource).toHaveBeenCalledWith(expect.any(String), {
+    type: "geojson", data: { type: "Feature", properties: {}, geometry: feature.geometry },
+  })
+  expect(map.addLayer).toHaveBeenLastCalledWith(expect.objectContaining({
+    type: "circle", source: map.addSource.mock.calls[0][0],
+  }), undefined)
+  rerender({ picked: feature, hover: false })
+  expect(sources).toEqual(new Set(["base"]))
+  expect(map.addLayer).toHaveBeenLastCalledWith(expect.objectContaining({
+    source: "base", filter: ["==", ["id"], 1],
+  }), undefined)
+  rerender({ picked: anonymous, hover: true })
+  unmount()
+  expect(layers.size).toBe(0)
+  expect(sources).toEqual(new Set(["base"]))
+})
