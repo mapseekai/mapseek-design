@@ -617,6 +617,23 @@ describe("layer editing and persistence", () => {
     expect(app.state.mapStyle.layers.map(layer => layer.id)).toEqual(["a", "bc"])
   })
 
+  it("clamps moves to either end without mutating previous layer order or recording no-ops", () => {
+    const app = editor()
+    const original = app.state.mapStyle.layers
+    const ids = () => app.state.mapStyle.layers.map(layer => layer.id)
+    app.onMoveLayer({ oldIndex: -1, newIndex: 9 })
+    expect(ids()).toEqual(["b", "c", "a"])
+    expect(original.map(layer => layer.id)).toEqual(["a", "b", "c"])
+    app.onMoveLayer({ oldIndex: 9, newIndex: -1 })
+    expect(ids()).toEqual(["a", "b", "c"])
+    const revision = app.draftRevision
+    app.onMoveLayer({ oldIndex: 2, newIndex: 9 })
+    app.onMoveLayer({ oldIndex: Number.NaN, newIndex: 1 })
+    expect(app.draftRevision).toBe(revision)
+    app.onUndo()
+    expect(ids()).toEqual(["b", "c", "a"])
+  })
+
   it("preserves unrelated paint order when moving from the menu and undoing", () => {
     const app = editor()
     const initial = ["a", "x", "b", "c", "d"]

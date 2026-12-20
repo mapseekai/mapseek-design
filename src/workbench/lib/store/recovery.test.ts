@@ -1,18 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from "vitest"
-import { ApiStyleStore } from "./apistore"
 import { StyleStore } from "./stylestore"
 import { createStyleStore } from "./style-store-factory"
 import { useEditorUiStore } from "./editor-ui-store"
-
-const sockets = vi.hoisted(() => [] as { onmessage: ((event: { data: string }) => void) | null, close: () => void }[])
-vi.mock("reconnecting-websocket", () => ({
-  default: class {
-    onmessage = null
-    close = vi.fn()
-    constructor() { sockets.push(this) }
-  },
-}))
 
 const sample = { id: "sample", version: 8 as const, sources: {}, layers: [] }
 afterEach(() => {
@@ -20,7 +10,6 @@ afterEach(() => {
   vi.unstubAllGlobals()
   useEditorUiStore.setState(useEditorUiStore.getInitialState(), true)
   localStorage.clear()
-  sockets.length = 0
 })
 
 it.each(["{", JSON.stringify({ ...sample, layers: [{ type: "background" }] })])(
@@ -83,37 +72,14 @@ it("can still open the initial map if storage is inaccessible", async () => {
   expect(useEditorUiStore.getState().infos.length).toBeGreaterThan(0)
 })
 
-it("discards malformed frames, accepts a valid frame and closes the socket", () => {
-  const onLocalStyleChange = vi.fn()
-  const onError = vi.fn()
-  const api = new ApiStyleStore({ onLocalStyleChange, onError })
-  api.notifyLocalChanges()
-  const socket = sockets[0]
-  socket.onmessage?.({ data: "{" })
-  socket.onmessage?.({ data: JSON.stringify({ ...sample, layers: [{}] }) })
-  expect(onLocalStyleChange).not.toHaveBeenCalled()
-  expect(onError).toHaveBeenCalledTimes(2)
-  socket.onmessage?.({ data: JSON.stringify(sample) })
-  expect(onLocalStyleChange).toHaveBeenCalledWith(sample)
-  api.dispose()
-  expect(socket.close).toHaveBeenCalledOnce()
-  expect(socket.onmessage).toBeNull()
-})
-
-it("waits for desktop write acknowledgement and preserves order through failures", async () => {
-  let finish!: (result: Response) => void
+it("opens the initial style and saves edits locally without contacting a service", async () => {
   const fetch = vi.fn()
-    .mockReturnValueOnce(new Promise<Response>((resolve) => { finish = resolve }))
-    .mockResolvedValueOnce(new Response(null, { status: 204 }))
-    .mockRejectedValueOnce(new Error("offline"))
   vi.stubGlobal("fetch", fetch)
-  const api = new ApiStyleStore({})
-  const first = api.save(sample)
-  const next = api.save({ ...sample, name: "second" })
-  await Promise.resolve()
-  expect(fetch).toHaveBeenCalledTimes(1)
-  finish(new Response(null, { status: 500 }))
-  await expect(first).rejects.toThrow(/500/)
-  await expect(next).resolves.toMatchObject({ name: "second" })
-  await expect(api.save(sample)).rejects.toThrow("offline")
+  const change = vi.fn()
+  const store = await createStyleStore(change, async () => true, sample)
+  expect(change).toHaveBeenCalledExactlyOnceWith(sample, { initialLoad: true, save: false })
+  expect(localStorage.getItem("mapseek-design:latest_style")).toBeNull()
+  await store.save({ ...sample, name: "Edited" })
+  expect(await new StyleStore().getLatestStyle()).toMatchObject({ id: sample.id, name: "Edited" })
+  expect(fetch).not.toHaveBeenCalled()
 })

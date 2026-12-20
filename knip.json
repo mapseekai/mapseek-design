@@ -1,0 +1,20 @@
+{
+  "entry": [
+    "src/workbench/index.tsx",
+    "src/workbench/lib/ai-map-runtime.ts",
+    "demo/workbench.ts",
+    "src/**/*.test.{ts,tsx}"
+  ],
+  "project": ["src/**/*.{ts,tsx,css}", "demo/**/*.ts", "*.ts"],
+  "includeSubpathExports": true,
+  "exclude": ["subpaths"],
+  "ignoreExportsUsedInFile": true,
+  "ignoreIssues": {
+    "src/workbench/ui/components/*.tsx": ["exports", "types"],
+    "src/workbench/ui/blocks/*/index.ts": ["exports", "types"],
+    "src/workbench/ui/blocks/form-inputs/{InputCheckbox,InputFont}.tsx": ["exports"],
+    "src/workbench/ui/blocks/layout/Collapser.tsx": ["exports"],
+    "src/workbench/ui/blocks/style-editor-modal/StyleEditorModal.tsx": ["exports"]
+  },
+  "ignoreDependencies": ["@types/randomcolor"]
+}

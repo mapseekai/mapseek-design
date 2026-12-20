@@ -11,7 +11,9 @@ bun install --frozen-lockfile
 bun run dev
 ```
 
-本地和 CI 都用 `bun run lint` 运行 Oxlint，包含 `@shadcn/lint` 和 React 规则。Hooks 调用及依赖、列表 key、无返回值的 useMemo、在 Effect 中派生状态、不稳定的默认属性和 Context 值、组件内定义组件等问题会使检查失败。
+本地和 CI 都用 `bun run lint` 依次运行 Oxlint 和 Knip。Oxlint 包含 `@shadcn/lint` 和 React 规则。Hooks 调用及依赖、列表 key、无返回值的 useMemo、在 Effect 中派生状态、不稳定的默认属性和 Context 值、组件内定义组件等问题会使检查失败。
+
+Knip 检查未使用的依赖、文件、导出和无法解析的引用。Vite 配置提供组件包入口，`knip.json` 补充工作台、Muse 的 AI 地图接口、示例与测试入口。保留 `./workbench/*` 供宿主按路径引入，同时让 Knip 检查这些路径下的独立文件。共享 UI 组件及部分再导出的类型和控件允许宿主单独使用。`@types/randomcolor` 由 MapLibre Inspect 的 TypeScript 源码间接引用。删除工作台子路径前需核对宿主引用。
 
 React 规则覆盖 Vercel React Best Practices 中可静态判断的部分。请求是否可以并行、资源加载时机和实际渲染开销仍需结合代码审查和性能分析。
 

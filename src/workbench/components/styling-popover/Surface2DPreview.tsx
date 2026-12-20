@@ -5,14 +5,6 @@ import { cn } from "../../lib/utils"
 import type { StyleFieldSpec } from "../../../style-spec-types"
 import InputSpec from "../InputSpec"
 
-export type Surface2DNode = {
-  zIdx: number
-  pIdx: number
-  zoom: number
-  propLabel: string
-  value: unknown
-}
-
 type Surface2DPreviewProps = {
   fieldName: string
   fieldSpec: StyleFieldSpec | undefined

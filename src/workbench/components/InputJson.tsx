@@ -1,4 +1,4 @@
-import type { JsonEditorProps } from "../ui/blocks/json-editor/JsonEditor"
+import type { JsonEditorProps } from "../ui/blocks/json-editor"
 import type { StyleFieldSpec } from "../../style-spec-types"
 import { useTranslation } from "react-i18next"
 import { type FC, useCallback, useId, useEffect } from "react"
@@ -9,7 +9,7 @@ import { lazyPanel } from "./lazy-panel"
 import { cn } from "../lib/utils"
 
 const LazyJsonEditor = lazyPanel<JsonEditorProps>(
-  () => import("../ui/blocks/json-editor/JsonEditor").then((m) => ({ default: m.JsonEditor })),
+  () => import("../ui/blocks/json-editor").then((m) => ({ default: m.JsonEditor })),
   "JSON editor",
   "Could not open JSON editor.",
   function JsonPreview({ value, withScroll, editorClassName, ariaLabel }) {

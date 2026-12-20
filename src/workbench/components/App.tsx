@@ -13,9 +13,6 @@ import { createCartographySession, emptyConversation } from "../lib/store/cartog
 import type { MapTool, PickContext } from "./MapDesignTools"
 import { useConfirm, type ConfirmOptions } from "../ui/components/confirm-dialog"
 import cloneDeep from "lodash.clonedeep"
-import clamp from "lodash.clamp"
-import buffer from "buffer"
-import { arrayMoveMutable } from "array-move"
 import { createEditorFolderSelector, dropLayer, fileIntoFolder, folderKey, readFolders, type Folder } from "../lib/layer-folders"
 import hash from "string-hash"
 import { PMTiles } from "pmtiles"
@@ -96,9 +93,6 @@ import {
   type OnStyleChangedOpts,
   type StyleSpecificationWithId,
 } from "../lib/definitions"
-
-// Buffer must be defined globally for @maplibre/maplibre-gl-style-spec validate() function to succeed.
-globalThis.Buffer = buffer.Buffer
 
 function setFetchAccessToken(url: string, mapStyle: StyleSpecification) {
   const matchesTilehosting = url.match(/\.tilehosting\.com/)
@@ -1111,21 +1105,21 @@ export class App extends React.Component<AppProps, AppState> {
   }
 
   onMoveLayer = (move: { oldIndex: number; newIndex: number }) => {
-    let { oldIndex, newIndex } = move
-    let layers = this.state.mapStyle.layers
-    oldIndex = clamp(oldIndex, 0, layers.length - 1)
-    newIndex = clamp(newIndex, 0, layers.length - 1)
-    if (oldIndex === newIndex) return
+    const { layers, metadata } = this.state.mapStyle
+    const oldIndex = Math.max(0, Math.min(move.oldIndex, layers.length - 1))
+    const newIndex = Math.max(0, Math.min(move.newIndex, layers.length - 1))
+    if (oldIndex === newIndex || !Number.isInteger(oldIndex) || !Number.isInteger(newIndex)) return
 
-    const folders = readFolders(this.state.mapStyle.metadata, this.state.mapStyle.layers)
+    const folders = readFolders(metadata, layers)
     if (folders.length) {
       const next = dropLayer(layers, folders, oldIndex, newIndex, newIndex > oldIndex)
       if (next) this.onLayersChange(next.layers, next.folders)
       return
     }
-    layers = layers.slice(0)
-    arrayMoveMutable(layers, oldIndex, newIndex)
-    this.onLayersChange(layers)
+    const reordered = layers.slice()
+    const [layer] = reordered.splice(oldIndex, 1)
+    reordered.splice(newIndex, 0, layer)
+    this.onLayersChange(reordered)
   }
 
   onLayersChange = (changedLayers: LayerSpecification[], folders?: Folder[]) => {

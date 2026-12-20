@@ -4,7 +4,6 @@ import i18n from "../../i18n"
 import { type StyleStorage, type OnStyleChangedCallback, type StyleSpecificationWithId } from "../definitions"
 import style, { parseImportedStyle } from "../style"
 import { loadStyleUrl, takeSearchParam } from "../url"
-import { ApiStyleStore } from "./apistore"
 import { prepareImport, StyleStore } from "./stylestore"
 import { useEditorUiStore } from "./editor-ui-store"
 
@@ -27,24 +26,7 @@ export async function createStyleStore(
     useEditorUiStore.setState({ recoveryText: raw })
     ui.setInfos([i18n.t("Could not restore the latest draft. Opened a recovery copy.")])
   })
-  let store: StyleStorage = local
   let document: StyleSpecificationWithId | undefined
-  if (import.meta.env.MODE === "desktop" && !useStyleUrl) {
-    const api = new ApiStyleStore({
-      onLocalStyleChange: (mapStyle) => onStyleChanged(mapStyle, { save: false }),
-      onError: () => ui.setInfos([i18n.t("Invalid sync message. Your current style was kept.")]),
-    })
-    try {
-      await api.init()
-      document = await api.getLatestStyle()
-      api.notifyLocalChanges()
-      store = api
-    } catch {
-      api.dispose()
-      document = undefined
-      ui.setInfos([i18n.t("Desktop storage unavailable. Changes will be saved locally.")])
-    }
-  }
   if (useStyleUrl && styleUrl) {
     try {
       document = prepareImport(await loadStyleUrl(styleUrl))
@@ -61,7 +43,7 @@ export async function createStyleStore(
     }
   }
   onStyleChanged(document, { initialLoad: true, save: false })
-  return store
+  return local
 }
 
 export type { StyleStorage }

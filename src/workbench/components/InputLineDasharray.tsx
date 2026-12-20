@@ -112,7 +112,7 @@ function matchesPattern(a: number[] | undefined, b: number[] | undefined): boole
   return a.length === b.length && a.every((v, idx) => v === b[idx])
 }
 
-export const InputLineDasharray: React.FC<InputLineDasharrayProps> = ({
+const InputLineDasharray: React.FC<InputLineDasharrayProps> = ({
   value,
   onChange,
   "aria-label": ariaLabel,

@@ -25,14 +25,13 @@ const MapCommentTargetSchema = z.object({
 })
 export type MapCommentTarget = z.infer<typeof MapCommentTargetSchema>
 
-export const MapStyleEditScopeSchema = z.enum(["feature", "similar", "layer"])
+const MapStyleEditScopeSchema = z.enum(["feature", "similar", "layer"])
 export type MapStyleEditScope = z.infer<typeof MapStyleEditScopeSchema>
 
-export const MapStyleEditMatchSchema = z.strictObject({
+const MapStyleEditMatchSchema = z.strictObject({
   property: z.string().min(1).max(256),
   value: z.union([z.string().max(8192), z.number().finite(), z.boolean(), z.null()]),
 })
-export type MapStyleEditMatch = z.infer<typeof MapStyleEditMatchSchema>
 
 const propertiesByType = {
   fill: [
@@ -117,7 +116,7 @@ const propertiesByType = {
   ],
 } as const
 
-export type MapStyleEditableLayerType = keyof typeof propertiesByType
+type MapStyleEditableLayerType = keyof typeof propertiesByType
 export type MapStyleEditProperty = (typeof propertiesByType)[MapStyleEditableLayerType][number]
 export type MapStyleEditChangeValue = string | number | boolean | number[]
 
@@ -149,7 +148,7 @@ type PropertySpec = {
   units?: string
 }
 
-export const MAP_STYLE_CONTROLS = Object.fromEntries(
+const MAP_STYLE_CONTROLS = Object.fromEntries(
   Object.entries(propertiesByType).map(([type, properties]) => {
     const paint = v8[`paint_${type}` as keyof typeof v8] as Record<string, PropertySpec>
     const layout = v8[`layout_${type}` as keyof typeof v8] as Record<string, PropertySpec>

@@ -32,21 +32,6 @@ const iconProperties = [
   "icon-image",
 ]
 
-export type FieldSpecType =
-  | "projectionDefinition"
-  | "number"
-  | "enum"
-  | "resolvedImage"
-  | "formatted"
-  | "string"
-  | "color"
-  | "boolean"
-  | "array"
-  | "numberArray"
-  | "padding"
-  | "colorArray"
-  | "variableAnchorOffsetCollection"
-
 export type InputSpecProps = {
   onChange?(fieldName: string | undefined, value: unknown): unknown
   fieldName?: string

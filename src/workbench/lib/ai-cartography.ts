@@ -5,7 +5,6 @@ import { applyAIStyle, boundedAIResult, searchAILayers } from "./ai-style"
 import { captureMap, mapViewport, moveMap, queryMap } from "./ai-map-runtime"
 import { useEditorUiStore } from "./store/editor-ui-store"
 
-export { toolLabels } from "./ai-tool-labels"
 export type Cartography = Pick<MapDesignHost, "map" | "getSnapshot" | "apply" | "ready">
 
 // Muse tools read the live editor on each call, never a copy of the style sent by a model.

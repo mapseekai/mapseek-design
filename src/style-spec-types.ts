@@ -1,5 +1,3 @@
-export type JsonRecord = Record<string, unknown>
-
 export type StyleFieldValueDoc = {
   doc?: string
 }

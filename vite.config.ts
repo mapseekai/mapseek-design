@@ -1,6 +1,5 @@
 import { demoAssets } from "./demo-assets.ts"
 import { resolve } from "node:path"
-import replace from "@rollup/plugin-replace"
 import tailwindcss from "@tailwindcss/vite"
 import react from "@vitejs/plugin-react"
 import { defineConfig, type UserConfig } from "vite"
@@ -22,12 +21,6 @@ export default defineConfig(
     test: { maxWorkers: 2 },
     base: mode === "library" ? "./" : "/",
     plugins: [
-      replace({
-        preventAssignment: true,
-        include: /\/jsonlint-lines-primitives\/lib\/jsonlint.js/,
-        delimiters: ["", ""],
-        values: { "_token_stack:": "" },
-      }),
       react(),
       tailwindcss(),
       mode !== "library" && demoAssets(),
