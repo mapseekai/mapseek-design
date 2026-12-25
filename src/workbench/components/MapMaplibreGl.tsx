@@ -1,6 +1,7 @@
 import type * as ReactTypes from "react"
 import React from "react"
 import { labelRenderStyle } from "../lib/label-deduplication"
+import { applyPaintEdit } from "../lib/apply-paint-edit"
 import { useLabelDeduplication } from "../hooks/use-label-deduplication"
 import {
   MercatorCoordinate,
@@ -99,14 +100,20 @@ const MapCoordinateOverlay: React.FC<MapCoordinateOverlayProps> = ({
       setMapView({ center: [center.lng, center.lat], zoom: map.getZoom() })
     }
 
+    let cursorFrame: number | undefined
+    let cursor: LngLat
     const handleMouseMove = (event: MapMouseEvent) => {
-      setCursorView({
-        center: [event.lngLat.lng, event.lngLat.lat],
-        zoom: map.getZoom(),
+      cursor = event.lngLat
+      if (cursorFrame !== undefined) return
+      cursorFrame = requestAnimationFrame(() => {
+        cursorFrame = undefined
+        setCursorView({ center: [cursor.lng, cursor.lat], zoom: map.getZoom() })
       })
     }
 
     const handleMouseOut = () => {
+      if (cursorFrame !== undefined) cancelAnimationFrame(cursorFrame)
+      cursorFrame = undefined
       setCursorView(null)
     }
 
@@ -123,6 +130,7 @@ const MapCoordinateOverlay: React.FC<MapCoordinateOverlayProps> = ({
     map.on("zoomend", syncView)
 
     return () => {
+      if (cursorFrame !== undefined) cancelAnimationFrame(cursorFrame)
       map.off("mousemove", handleMouseMove)
       map.off("mouseout", handleMouseOut)
       map.off("zoom", handleZoom)
@@ -203,6 +211,7 @@ const MapMaplibreGlInternal: React.FC<MapMaplibreGlInternalProps> = React.memo(
     const map = useMap({
       container,
       mapStyle: resolvedStyle,
+      applyStylePatch: applyPaintEdit,
       prepareStyle: labelRenderStyle,
       options,
       onChange: handleMapChange,

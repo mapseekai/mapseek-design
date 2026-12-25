@@ -5,13 +5,19 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { createElement } from "react"
 import { MapResources, MapResourcesContext } from "../lib/map-resources"
 import { useMapInstance } from "./use-map-instance"
+import { applyPaintEdit } from "../lib/apply-paint-edit"
+import { labelRenderStyle, LABEL_DEDUP_KEY } from "../lib/label-deduplication"
 
 const { map, constructed } = vi.hoisted(() => ({
   constructed: [] as Array<Record<string, unknown>>,
   map: {
     on: vi.fn(),
+    getCenter: vi.fn(() => ({ lng: 120, lat: 30 })),
+    getZoom: vi.fn(() => 12),
     remove: vi.fn(),
     setStyle: vi.fn(),
+    getLayer: vi.fn(() => ({})),
+    setPaintProperty: vi.fn(),
     jumpTo: vi.fn(),
     fire: vi.fn(),
   },
@@ -46,7 +52,25 @@ it("uses the source URL from the style for regular TileJSON", () => {
     layers: [],
   }
   renderHook(() => useMapInstance({ container: document.createElement("div"), mapStyle: style }))
-  expect(constructed[0].style).toEqual(style)
+  expect(constructed[0]).toMatchObject({ style, attributionControl: false, maplibreLogo: false })
+})
+
+it("reports fractional zoom levels during a gesture and ignores events after removal", () => {
+  const container = document.createElement("div")
+  const mapStyle: StyleSpecification = { version: 8, sources: {}, layers: [] }
+  const onChange = vi.fn()
+  const view = renderHook(() => useMapInstance({ container, mapStyle, onChange }))
+  const zoom = map.on.mock.calls.find(([event]) => event === "zoom")?.[1]
+  const zoomEnd = map.on.mock.calls.find(([event]) => event === "zoomend")?.[1]
+  map.getZoom.mockReturnValueOnce(12.25).mockReturnValueOnce(12.8).mockReturnValueOnce(13)
+  act(() => zoom())
+  act(() => zoom())
+  expect(onChange.mock.calls.map(([camera]) => camera.zoom)).toEqual([12, 12.25, 12.8])
+  act(() => zoomEnd())
+  expect(onChange).toHaveBeenLastCalledWith({ center: { lng: 120, lat: 30 }, zoom: 13 })
+  view.unmount()
+  act(() => zoom())
+  expect(onChange).toHaveBeenCalledTimes(4)
 })
 
 it("restores the saved camera when the remote style arrives without resetting it for paint edits", () => {
@@ -70,11 +94,20 @@ it("restores the saved camera when the remote style arrives without resetting it
   view.unmount()
 })
 
-import { test } from "vitest"
-import mapInstanceSource from "./use-map-instance.ts?raw"
-test("disables native attribution and logo for shared map chrome", () => {
-  expect(mapInstanceSource).toContain("attributionControl: false")
-  expect(mapInstanceSource).toContain("maplibreLogo: false")
+it("applies debug options to replacement maps and accepts false on updates", () => {
+  const mapStyle = backgroundStyle(1)
+  const view = renderHook(({ container, showTileBoundaries }) =>
+    useMapInstance({ container, mapStyle, options: { showTileBoundaries } }), {
+    initialProps: { container: document.createElement("div"), showTileBoundaries: true },
+  })
+  expect(map).toHaveProperty("showTileBoundaries", true)
+  Reflect.deleteProperty(map, "showTileBoundaries")
+  const container = document.createElement("div")
+  view.rerender({ container, showTileBoundaries: true })
+  expect(map).toHaveProperty("showTileBoundaries", true)
+  view.rerender({ container, showTileBoundaries: false })
+  expect(map).toHaveProperty("showTileBoundaries", false)
+  Reflect.deleteProperty(map, "showTileBoundaries")
 })
 
 it("notifies the owner on removal and ignores a late load from the removed renderer", () => {
@@ -114,6 +147,83 @@ function finishStyleLoad() {
   act(() => load())
 }
 
+it("resets omitted zoom bounds in the rendered diff without modifying the draft", () => {
+  const container = document.createElement("div")
+  const original = backgroundStyle(2)
+  const restricted = {
+    ...original, layers: [
+      { ...original.layers[0], minzoom: 0.4 },
+      { ...original.layers[1], minzoom: 3, maxzoom: 16 },
+    ],
+  }
+  const view = renderHook(({ mapStyle }) => useMapInstance({ container, mapStyle, prepareStyle: labelRenderStyle }), {
+    initialProps: { mapStyle: original },
+  })
+  finishStyleLoad()
+  view.rerender({ mapStyle: restricted })
+  const reset = { ...original, layers: [{ ...original.layers[1], minzoom: 3 }, original.layers[0]] }
+  view.rerender({ mapStyle: reset })
+  expect(map.setStyle).toHaveBeenLastCalledWith({
+    ...reset, layers: [{ ...reset.layers[0], maxzoom: 24 }, { ...reset.layers[1], minzoom: 0 }],
+  }, { diff: true, validate: false })
+  expect(reset.layers[0]).not.toHaveProperty("maxzoom")
+  expect(reset.layers[1]).not.toHaveProperty("minzoom")
+  view.rerender({ mapStyle: restricted })
+  expect(map.setStyle).toHaveBeenLastCalledWith(restricted, { diff: true, validate: false })
+})
+
+it("patches individual paint previews and undo, keeping full style changes on the normal path", () => {
+  const container = document.createElement("div")
+  const original = backgroundStyle(384)
+  const edit = (index: number, color: string): StyleSpecification => {
+    const layers = original.layers.slice()
+    layers[index] = { id: layers[index].id, type: "background", paint: { "background-color": color } }
+    return { ...original, layers }
+  }
+  const view = renderHook(({ mapStyle }) => useMapInstance({
+    container, mapStyle, prepareStyle: labelRenderStyle, applyStylePatch: applyPaintEdit,
+  }), { initialProps: { mapStyle: original } })
+  view.rerender({ mapStyle: edit(10, "red") })
+  expect(map.setStyle).toHaveBeenCalledOnce()
+  expect(map.setPaintProperty).not.toHaveBeenCalled()
+  finishStyleLoad()
+  map.setStyle.mockClear()
+  view.rerender({ mapStyle: edit(10, "blue") })
+  view.rerender({ mapStyle: edit(10, "blue") })
+  view.rerender({ mapStyle: original })
+  view.rerender({ mapStyle: edit(20, "green") })
+  expect(map.setPaintProperty.mock.calls).toEqual([
+    ["layer-10", "background-color", "blue"],
+    ["layer-10", "background-color", "white"],
+    ["layer-20", "background-color", "green"],
+  ])
+  expect(map.setStyle).not.toHaveBeenCalled()
+  const changed = { ...edit(20, "red"), center: [2, 3] as [number, number] }
+  view.rerender({ mapStyle: changed })
+  expect(map.setStyle).toHaveBeenCalledExactlyOnceWith(changed, { diff: true, validate: false })
+  expect(map.jumpTo).toHaveBeenCalledOnce()
+})
+
+it("falls back before mutating compound, removed or deduplicated paint", () => {
+  const original = backgroundStyle(2)
+  const runtime = map as unknown as Parameters<typeof applyPaintEdit>[0]
+  for (const layer of [
+    { id: "layer-0", type: "background" },
+    { id: "layer-0", type: "background", paint: { "background-opacity": 0.5, "background-color": "blue" } },
+    { id: "layer-0", type: "background", layout: { visibility: "none" }, paint: { "background-color": "blue" } },
+  ] satisfies StyleSpecification["layers"]) {
+    expect(applyPaintEdit(runtime, original, { ...original, layers: [layer, original.layers[1]] })).toBe(false)
+  }
+  const labels = (opacity: number): StyleSpecification => ({
+    version: 8, sources: {}, layers: [{
+      id: "labels", type: "symbol", source: "areas", metadata: { [LABEL_DEDUP_KEY]: { enabled: true } },
+      paint: { "text-opacity": opacity },
+    }],
+  })
+  expect(applyPaintEdit(runtime, labels(0), labels(1))).toBe(false)
+  expect(map.setPaintProperty).not.toHaveBeenCalled()
+})
+
 it("replaces a blank or unfinished style, then diffs edits once loaded", () => {
   const container = document.createElement("div")
   const onMapLoaded = vi.fn()
@@ -133,6 +243,23 @@ it("replaces a blank or unfinished style, then diffs edits once loaded", () => {
   expect(map.setStyle).toHaveBeenLastCalledWith(edit, { diff: true, validate: false })
   expect(onMapLoaded).toHaveBeenCalledExactlyOnceWith(map)
   expect(constructed).toHaveLength(1)
+})
+
+it.each([31, 32, 33])("handles %i replaced layers while removing a zoom bound", count => {
+  const container = document.createElement("div")
+  const original = backgroundStyle(34)
+  original.layers[0].minzoom = 4
+  const view = renderHook(({ mapStyle }) => useMapInstance({ container, mapStyle }), {
+    initialProps: { mapStyle: original },
+  })
+  finishStyleLoad()
+  const next = backgroundStyle(34)
+  for (let i = 1; i <= count; i++) next.layers[i].id = `new-${i}`
+  view.rerender({ mapStyle: next })
+  const [rendered, options] = map.setStyle.mock.calls[0]
+  expect(options.diff).toBe(count < 32)
+  expect(rendered.layers[0].minzoom).toBe(count < 32 ? 0 : undefined)
+  expect(next.layers[0]).not.toHaveProperty("minzoom")
 })
 
 it("loads large replacements directly even with shared IDs, while diffing small edits", () => {

@@ -103,6 +103,7 @@ export function labelRenderStyle(
   previousStyle?: StyleSpecification,
   map?: MapLibreMap,
 ): StyleSpecification {
+  if (!style.layers.some(layer => layer.type === "symbol" && labelDeduplication(layer))) return style
   const previousLayers = new Map(previousStyle?.layers.map((layer) => [layer.id, layer]))
   const sources = { ...style.sources }
   const layers = style.layers.flatMap((layer) => {

@@ -1,6 +1,104 @@
-import { expect, it, vi } from "vitest"
+import { afterEach, expect, it, vi } from "vitest"
 import LayerWatcher from "./layerwatcher"
 import { changeType } from "./layer"
+
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
+
+function samplingFixture() {
+  vi.useFakeTimers()
+  const events = new Map<string, () => void>()
+  let moving = false
+  const query = vi.fn(() => [{ properties: { name: "current" } }])
+  const runtime = { vectorLayerIds: ["buildings", "roads"] }
+  const manager = { _source: runtime }
+  const map = {
+    style: { tileManagers: { city: manager } },
+    querySourceFeatures: query,
+    isMoving: () => moving,
+    on: (name: string, fn: () => void) => events.set(name, fn),
+    off: (name: string) => events.delete(name),
+  } as unknown as Parameters<LayerWatcher["analyzeMap"]>[0]
+  const publish = vi.fn()
+  const watcher = new LayerWatcher({ onVectorLayersChange: publish })
+  const move = (active: boolean) => {
+    moving = active
+    events.get(active ? "movestart" : "moveend")?.()
+  }
+  watcher.analyzeMap(map)
+  return { watcher, query, move, events, publish, manager }
+}
+
+it("waits for motion to finish, splits dense layers and discards a partial viewport", () => {
+  const callbacks = new Set<IdleRequestCallback>()
+  vi.stubGlobal("window", {
+    requestIdleCallback: (fn: IdleRequestCallback) => { callbacks.add(fn); return fn },
+    cancelIdleCallback: (fn: IdleRequestCallback) => callbacks.delete(fn),
+  })
+  const tick = () => {
+    const [fn] = callbacks
+    callbacks.delete(fn)
+    fn({ timeRemaining: () => 0, didTimeout: true })
+  }
+  const { watcher, query, move, events, publish } = samplingFixture()
+  const read = vi.fn(() => ({ name: "stale" }))
+  query.mockReturnValueOnce(Array.from({ length: 600 }, () => ({ get properties() { return read() } })))
+  move(true)
+  vi.advanceTimersByTime(5000)
+  expect(callbacks.size).toBe(0)
+  move(false)
+  vi.advanceTimersByTime(200)
+  tick()
+  tick()
+  expect(read).toHaveBeenCalledTimes(256)
+  expect(query).toHaveBeenCalledOnce()
+  expect(publish).not.toHaveBeenCalled()
+  move(true)
+  expect(callbacks.size).toBe(0)
+  move(false)
+  vi.advanceTimersByTime(200)
+  for (let i = 0; i < 8 && callbacks.size; i++) tick()
+  expect(query).toHaveBeenCalledTimes(3)
+  expect(publish).toHaveBeenCalledOnce()
+  expect(watcher.vectorLayers[JSON.stringify(["city", "buildings"])].name).toEqual({ current: {} })
+  expect(watcher.sources.city).toEqual(["buildings", "roads"])
+  expect(events.size).toBe(0)
+  expect(callbacks.size).toBe(0)
+})
+
+it.each(["dispose", "replace", "definition"] as const)("drops stale timeout work on %s", (action) => {
+  const { watcher, manager, query, events, publish } = samplingFixture()
+  vi.advanceTimersByTime(5001)
+  expect(query).toHaveBeenCalledOnce()
+  if (action === "dispose") watcher.dispose()
+  if (action === "replace") manager._source = { ...manager._source }
+  if (action === "definition") watcher.setSourceDefinitions({})
+  vi.runAllTimers()
+  expect(publish).not.toHaveBeenCalled()
+  expect(query).toHaveBeenCalledOnce()
+  expect(events.size).toBe(0)
+})
+
+it("samples tile geometry types without decoding coordinates and falls back for GeoJSON", () => {
+  const onGeometryTypesChange = vi.fn()
+  const watcher = new LayerWatcher({ onGeometryTypesChange })
+  const decode = vi.fn(() => ({ type: "Polygon" }))
+  const features = Array.from({ length: 6000 }, (_, i) => ({
+    _vectorTileFeature: { type: i % 3 + 1 },
+    get geometry() { return decode() },
+  }))
+  const map = {
+    style: { tileManagers: { data: { _source: { vectorLayerIds: ["mixed"] } } } },
+    querySourceFeatures: () => [...features, { geometry: { type: "MultiPolygon" } }, { geometry: { type: "GeometryCollection" } }],
+  } as unknown as Parameters<LayerWatcher["analyzeVectorLayerFields"]>[0]
+  watcher.analyzeVectorLayerFields(map)
+  expect(decode).not.toHaveBeenCalled()
+  expect(onGeometryTypesChange).toHaveBeenCalledWith({
+    [JSON.stringify(["data", "mixed"])]: ["Point", "LineString", "Polygon", "GeometryCollection"],
+  })
+})
 
 it("bounds samples without losing late fields and clears removed or replaced sources", () => {
   const onVectorLayersChange = vi.fn()

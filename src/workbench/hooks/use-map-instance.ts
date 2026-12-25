@@ -12,12 +12,11 @@ import {
 } from "maplibre-gl"
 import { Protocol } from "pmtiles"
 
-let pmtilesProtocol: Protocol | null = null
 let pmtilesProtocolUsers = 0
 
 const acquirePmtilesProtocol = () => {
   if (pmtilesProtocolUsers === 0) {
-    pmtilesProtocol = new Protocol({ metadata: true })
+    const pmtilesProtocol = new Protocol({ metadata: true })
     MapLibreGl.addProtocol("pmtiles", pmtilesProtocol.tile)
   }
 
@@ -28,7 +27,6 @@ const acquirePmtilesProtocol = () => {
 
     if (pmtilesProtocolUsers === 0) {
       MapLibreGl.removeProtocol("pmtiles")
-      pmtilesProtocol = null
     }
   }
 }
@@ -45,6 +43,7 @@ const EMPTY_OPTIONS: UseMapInstanceOptions = {}
 // Avoid that cost on bulk replacements, even when two styles reuse layer IDs.
 const BULK_LAYER_COUNT = 32
 
+type Layer = StyleSpecification["layers"][number]
 type LayerIdentity = { type: string; source?: string; "source-layer"?: string }
 
 function canReuseLayer(before: LayerIdentity | undefined, next: LayerIdentity) {
@@ -55,41 +54,55 @@ function canReuseLayer(before: LayerIdentity | undefined, next: LayerIdentity) {
   )
 }
 
-function shouldDiffStyle(previous: StyleSpecification | null, next: StyleSpecification) {
-  if (!previous || (previous.layers.length === 0 && next.layers.length > 0)) return false
-  if (next.layers.length < BULK_LAYER_COUNT) return true
-  if (next.layers.length - previous.layers.length >= BULK_LAYER_COUNT) return false
-
-  if ("id" in previous && "id" in next && previous.id !== next.id) return false
-
+function replacedSourceIds(previous: StyleSpecification, next: StyleSpecification) {
   // Source replacements also recreate their dependent layers. MapLibre can
   // update GeoJSON data in place when the source options are unchanged.
   const replacedSources = new Set<string>()
-  if (previous.sources !== next.sources) {
-    for (const [id, source] of Object.entries(next.sources)) {
-      const before = previous.sources[id]
-      if (before === source) continue
-      const reusable = before?.type === "geojson" && source.type === "geojson"
-        ? isEqual({ ...before, data: undefined }, { ...source, data: undefined })
-        : isEqual(before, source)
-      if (!reusable) replacedSources.add(id)
-    }
+  if (previous.sources === next.sources) return replacedSources
+  for (const [id, source] of Object.entries(next.sources)) {
+    const before = previous.sources[id]
+    if (before === source) continue
+    const reusable = before?.type === "geojson" && source.type === "geojson"
+      ? isEqual({ ...before, data: undefined }, { ...source, data: undefined })
+      : isEqual(before, source)
+    if (!reusable) replacedSources.add(id)
   }
+  return replacedSources
+}
 
-  // As in MapLibre's diffLayers, a new type or source recreates the layer.
-  // Group visibility and paint changes can still use the incremental path.
-  const existing = new Map(previous.layers.map((layer) => [layer.id, layer]))
+// A null result asks MapLibre to reload the full style.
+function styleForDiff(previous: StyleSpecification, next: StyleSpecification) {
+  if (!previous.layers.length && next.layers.length) return null
+  const large = next.layers.length >= BULK_LAYER_COUNT
+  if (next.layers.length - previous.layers.length >= BULK_LAYER_COUNT) return null
+  if (large && "id" in previous && "id" in next && previous.id !== next.id) return null
+
+  const replaced = large ? replacedSourceIds(previous, next) : undefined
+  let byId: Map<string, Layer> | undefined
+  let layers: StyleSpecification["layers"] | undefined
   let additions = 0
-  for (const layer of next.layers) {
-    if (
-      !canReuseLayer(existing.get(layer.id), layer) ||
-      ("source" in layer && replacedSources.has(layer.source))
-    ) {
-      additions++
-      if (additions >= BULK_LAYER_COUNT) return false
+  for (const [index, layer] of next.layers.entries()) {
+    let before: Layer | undefined = previous.layers[index]
+    if (before?.id !== layer.id) {
+      byId ??= new Map(previous.layers.map(item => [item.id, item]))
+      before = byId.get(layer.id)
+    }
+    if (replaced && (!canReuseLayer(before, layer) || ("source" in layer && replaced.has(layer.source)))) {
+      if (++additions >= BULK_LAYER_COUNT) return null
+    }
+    if (!before || before === layer) continue
+    // MapLibre retains omitted zoom bounds. Reset only the rendered copy.
+    const resetMin = before.minzoom !== undefined && layer.minzoom === undefined
+    const resetMax = before.maxzoom !== undefined && layer.maxzoom === undefined
+    if (!resetMin && !resetMax) continue
+    layers ??= next.layers.slice()
+    layers[index] = {
+      ...layer,
+      ...(resetMin && { minzoom: 0 }),
+      ...(resetMax && { maxzoom: 24 }),
     }
   }
-  return true
+  return layers ? { ...next, layers } : next
 }
 
 type UseMapInstanceProps = {
@@ -101,6 +114,7 @@ type UseMapInstanceProps = {
   onDataChange?: (event: { map: MapLibreMap | null }) => void
   onMapLoaded?: (map: MapLibreMap) => void
   onMapRemoved?: (map: MapLibreMap) => void
+  applyStylePatch?: (map: MapLibreMap, previous: StyleSpecification, next: StyleSpecification) => boolean
   prepareStyle?: (
     style: StyleSpecification,
     previousStyle?: StyleSpecification,
@@ -116,6 +130,7 @@ export const useMapInstance = ({
   onDataChange,
   onMapLoaded,
   onMapRemoved,
+  applyStylePatch,
   prepareStyle,
   resolveStyle,
 }: UseMapInstanceProps) => {
@@ -186,14 +201,6 @@ export const useMapInstance = ({
     mapRef.current = mapInstance
     appliedStyle.current = resolveStyle ? null : mapStyle
 
-    // Apply specific options that might not be in MapOptions interface directly or need explicit setting
-    if (options.showTileBoundaries !== undefined)
-      mapInstance.showTileBoundaries = options.showTileBoundaries
-    if (options.showCollisionBoxes !== undefined)
-      mapInstance.showCollisionBoxes = options.showCollisionBoxes
-    if (options.showOverdrawInspector !== undefined)
-      mapInstance.showOverdrawInspector = options.showOverdrawInspector
-
     const mapViewChange = () => {
       if (cancelled) return
       const handleChange = callbacksRef.current.onChange
@@ -222,15 +229,11 @@ export const useMapInstance = ({
       console.log("ERROR", e)
     })
 
-    // Zoom handling with RAF is less needed in functional components if we don't store zoom in state for rendering,
-    // but if we need it for UI, we might.
-    // The original code used RAF for zoom state update.
-    // For now, we delegate to onChange.
-
     mapInstance.on("dragend", mapViewChange)
+    // MapLibre emits zoom as the camera animates, before the gesture ends.
+    mapInstance.on("zoom", mapViewChange)
     mapInstance.on("zoomend", mapViewChange)
 
-    // Initial view change trigger
     mapViewChange()
 
     return () => {
@@ -243,22 +246,39 @@ export const useMapInstance = ({
       appliedStyle.current = null
       setMap(null)
     }
-  }, [container, resources]) // Re-create map if container changes, but usually container ref is stable.
-  // Dependency on mapStyle is tricky: we usually setStyle, not recreate map.
-  // We handle setStyle in a separate effect.
+  }, [container, resources])
 
-  // Handle Style Updates
+  useEffect(() => {
+    const mapInstance = mapRef.current
+    if (!mapInstance) return
+
+    if (options.showTileBoundaries !== undefined)
+      mapInstance.showTileBoundaries = options.showTileBoundaries
+    if (options.showCollisionBoxes !== undefined)
+      mapInstance.showCollisionBoxes = options.showCollisionBoxes
+    if (options.showOverdrawInspector !== undefined)
+      mapInstance.showOverdrawInspector = options.showOverdrawInspector
+  }, [container, resources, options.showTileBoundaries, options.showCollisionBoxes, options.showOverdrawInspector])
+
   useEffect(() => {
     const mapInstance = mapRef.current
     if (!mapInstance) return
 
     const applyStyle = (next: StyleSpecification) => {
       const previous = appliedStyle.current
-      if (previous === next || isEqual(previous, next)) return
+      if (previous === next) return
+      const ready = stylePending.current ? null : previous
+      if ((ready && applyStylePatch?.(mapInstance, ready, next)) || isEqual(previous, next)) {
+        // A committed slider value can equal its last preview by value only.
+        appliedStyle.current = next
+        return
+      }
       // A full load finishes asynchronously. Replace an unfinished style instead
       // of trying to diff against layers MapLibre hasn't installed yet.
-      const diff = !stylePending.current && shouldDiffStyle(previous, next)
-      const prepared = prepareStyle?.(next, previous ?? undefined, mapInstance) ?? next
+      const incremental = ready && styleForDiff(ready, next)
+      const diff = incremental !== null
+      const rendered = incremental ?? next
+      const prepared = prepareStyle?.(rendered, previous ?? undefined, mapInstance) ?? rendered
       stylePending.current = !diff
       mapInstance.setStyle(prepared, { diff, validate: false })
       if (
@@ -291,20 +311,7 @@ export const useMapInstance = ({
     }
     void load()
     return () => controller.abort()
-  }, [mapStyle, container, resources, prepareStyle, resolveStyle])
-
-  // Handle Option Updates
-  useEffect(() => {
-    const mapInstance = mapRef.current
-    if (!mapInstance) return
-
-    if (options.showTileBoundaries !== undefined)
-      mapInstance.showTileBoundaries = options.showTileBoundaries
-    if (options.showCollisionBoxes !== undefined)
-      mapInstance.showCollisionBoxes = options.showCollisionBoxes
-    if (options.showOverdrawInspector !== undefined)
-      mapInstance.showOverdrawInspector = options.showOverdrawInspector
-  }, [options.showTileBoundaries, options.showCollisionBoxes, options.showOverdrawInspector])
+  }, [mapStyle, container, resources, applyStylePatch, prepareStyle, resolveStyle])
 
   return map
 }

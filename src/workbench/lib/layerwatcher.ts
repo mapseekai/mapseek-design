@@ -26,73 +26,85 @@ type SampledSource = {
   layers: Map<string, SampledLayer>
 }
 
+// MapLibre's geometry getter decodes and projects every vertex. Vector tiles
+// already encode the base type shared by single and multipart geometries.
+const tileGeometryTypes = [undefined, "Point", "LineString", "Polygon"]
+
 export default class LayerWatcher {
-  private throttledAnalyzeVectorLayerFields
-  private idleHandle: ReturnType<typeof setTimeout> | number | null = null
-  private idleHandleType: "idle" | "timeout" | null = null
-  private pendingIdleMap: MapLibreMap | null = null
+  readonly analyzeMap = throttle(
+    (map: MapLibreMap) => this.scheduleAnalyzeVectorLayerFields(map),
+    5000,
+    { leading: false },
+  )
+  private cancelAnalysis?: () => void
   private sourceDefinitions?: Record<string, SourceSpecification>
   private sampledSources = new Map<string, SampledSource>()
   private geometryTypes: Record<string, string[]> = {}
   private sourceLayers: Record<string, string[]> = {}
   private fields: VectorLayers = {}
 
-  constructor(private opts: LayerWatcherOptions = {}) {
-    // Avoid running full querySourceFeatures scans synchronously during style edits or tile bursts.
-    this.throttledAnalyzeVectorLayerFields = throttle(
-      (map: MapLibreMap) => this.scheduleAnalyzeVectorLayerFields(map),
-      5000,
-      { leading: false, trailing: true },
-    )
-  }
-
-  private clearIdleAnalysis() {
-    if (this.idleHandle === null) {
-      this.idleHandleType = null
-      this.pendingIdleMap = null
-      return
-    }
-    if (
-      this.idleHandleType === "idle" &&
-      typeof window !== "undefined" &&
-      typeof window.cancelIdleCallback === "function"
-    ) {
-      window.cancelIdleCallback(this.idleHandle as number)
-    } else {
-      globalThis.clearTimeout(this.idleHandle)
-    }
-    this.idleHandle = null
-    this.idleHandleType = null
-    this.pendingIdleMap = null
-  }
+  constructor(private opts: LayerWatcherOptions = {}) {}
 
   private scheduleAnalyzeVectorLayerFields(map: MapLibreMap) {
-    this.clearIdleAnalysis()
-    this.pendingIdleMap = map
-    const run = () => {
-      const targetMap = this.pendingIdleMap
-      this.idleHandle = null
-      this.idleHandleType = null
-      this.pendingIdleMap = null
-      if (targetMap) {
-        this.analyzeVectorLayerFields(targetMap)
+    this.cancelAnalysis?.()
+    let scan = this.scanVectorLayers(map)
+    let cancelPending: (() => void) | undefined
+
+    const schedule = () => {
+      if (typeof window !== "undefined" && typeof window.requestIdleCallback === "function") {
+        const handle = window.requestIdleCallback(run, { timeout: 2000 })
+        cancelPending = () => window.cancelIdleCallback(handle)
+      } else {
+        const handle = globalThis.setTimeout(run, 0)
+        cancelPending = () => globalThis.clearTimeout(handle)
       }
     }
-    if (typeof window !== "undefined" && typeof window.requestIdleCallback === "function") {
-      this.idleHandleType = "idle"
-      this.idleHandle = window.requestIdleCallback(run, { timeout: 2000 })
-      return
+
+    const run = (deadline?: IdleDeadline) => {
+      if (this.cancelAnalysis !== cancel || map.isMoving()) return
+      const end = performance.now() + Math.min(4, deadline?.timeRemaining() ?? 4)
+      // A single query is synchronous. Never start a second layer in this
+      // callback, and yield between batches of features from dense layers.
+      do {
+        const step = scan.next()
+        if (step.done) {
+          cancel()
+          return
+        }
+        if (step.value === "layer") break
+      } while (performance.now() < end)
+      schedule()
     }
-    this.idleHandleType = "timeout"
-    this.idleHandle = globalThis.setTimeout(run, 0)
+
+    const pause = () => {
+      cancelPending?.()
+      // Discard the old viewport, including any partially sampled layer.
+      scan = this.scanVectorLayers(map)
+    }
+    const resume = () => {
+      cancelPending?.()
+      const handle = globalThis.setTimeout(schedule, 200)
+      cancelPending = () => globalThis.clearTimeout(handle)
+    }
+    const cancel = () => {
+      cancelPending?.()
+      map.off("movestart", pause)
+      map.off("moveend", resume)
+      this.cancelAnalysis = undefined
+    }
+    this.cancelAnalysis = cancel
+    map.on("movestart", pause)
+    map.on("moveend", resume)
+    if (!map.isMoving()) schedule()
   }
 
   dispose() {
-    this.throttledAnalyzeVectorLayerFields.cancel?.()
-    this.clearIdleAnalysis()
+    this.analyzeMap.cancel()
+    this.cancelAnalysis?.()
   }
 
   setSourceDefinitions(definitions: Record<string, SourceSpecification>) {
+    if (!isEqual(this.sourceDefinitions, definitions)) this.cancelAnalysis?.()
     this.sourceDefinitions = definitions
     let removed = false
     for (const [id, source] of this.sampledSources) {
@@ -104,11 +116,14 @@ export default class LayerWatcher {
     if (removed) this.publish()
   }
 
-  analyzeMap(map: MapLibreMap) {
-    this.throttledAnalyzeVectorLayerFields(map)
+  analyzeVectorLayerFields(map: MapLibreMap) {
+    const scan = this.scanVectorLayers(map)
+    while (!scan.next().done) {
+      // Explicit callers request an immediate snapshot.
+    }
   }
 
-  analyzeVectorLayerFields(map: MapLibreMap) {
+  private *scanVectorLayers(map: MapLibreMap) {
     const sources = new Map<string, SampledSource>()
     for (const [id, manager] of Object.entries(map.style?.tileManagers ?? {})) {
       const runtime = manager._source
@@ -124,15 +139,26 @@ export default class LayerWatcher {
           : undefined
       const layers = new Map<string, SampledLayer>()
       for (const sourceLayer of layerIds) {
-        const layer = previousLayers?.get(sourceLayer) ?? {
-          samples: new Map<string, Set<string>>(),
-          properties: {},
+        if (map.style?.tileManagers[id]?._source !== runtime) return
+        const prior = previousLayers?.get(sourceLayer)
+        const layer: SampledLayer = {
+          samples: new Map(),
+          properties: prior?.properties ?? {},
           geometryTypes: [],
+        }
+        // Do not leak partial samples into a subsequent pass after cancellation.
+        if (prior) {
+          for (const [name, values] of prior.samples) layer.samples.set(name, new Set(values))
         }
         const types = new Set<string>()
         let changed = false
-        for (const feature of map.querySourceFeatures(id, { sourceLayer })) {
-          const type = feature.geometry?.type.replace(/^Multi/, "")
+        const features = map.querySourceFeatures(id, { sourceLayer })
+        yield "batch"
+        for (let index = 0; index < features.length; index++) {
+          if (index > 0 && index % 256 === 0) yield "batch"
+          const feature = features[index]
+          const type = tileGeometryTypes[feature._vectorTileFeature?.type] ??
+            feature.geometry?.type.replace(/^Multi/, "")
           if (type) types.add(type)
           const properties = feature.properties ?? {}
           for (const name of Object.keys(properties)) {
@@ -161,8 +187,12 @@ export default class LayerWatcher {
         }
         layer.geometryTypes = [...types]
         layers.set(sourceLayer, layer)
+        yield "layer"
       }
       sources.set(id, { runtime, definition, layers })
+    }
+    for (const [id, source] of sources) {
+      if (map.style?.tileManagers[id]?._source !== source.runtime) return
     }
     this.sampledSources = sources
     this.publish()
