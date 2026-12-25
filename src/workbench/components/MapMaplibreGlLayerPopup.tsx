@@ -1,3 +1,4 @@
+import { Button } from "../ui/components/button"
 import React from "react"
 import MapPopupHeading from "./MapPopupHeading"
 import IconLayer from "./IconLayer"
@@ -77,17 +78,17 @@ class FeatureLayerPopup extends React.Component<FeatureLayerPopupProps> {
         const featureColor = this._getFeatureColor(feature, this.props.zoom)
 
         return (
-          <button key={feature.layer.id} type="button" title={feature.layer.id}
-            className="flex w-full min-w-0 cursor-pointer items-center gap-2 border-b border-border/60 px-3 py-2 text-left text-body-sm last:border-b-0 hover:bg-selection-bg hover:text-primary focus-visible:bg-selection-bg focus-visible:outline-primary"
+          <Button key={feature.layer.id} type="button" title={feature.layer.id}
+            variant="row" size="menu" motion="none" className="w-full min-w-0 justify-start"
             onClick={() => this.props.onLayerSelect(feature.layer.id)}>
             {featureColor && (
-              <span aria-hidden className="bg-dynamic size-3 shrink-0 border border-border"
+              <span aria-hidden className="bg-dynamic size-3 shrink-0 rounded-sm border border-border"
                 style={{ "--bg-dynamic": featureColor } as React.CSSProperties} />
             )}
             {feature.layer.type && <IconLayer type={feature.layer.type} className="size-3.5 text-muted-foreground" />}
             <span className="min-w-0 flex-1 truncate">{feature.layer.id}</span>
-            {count > 1 && <span className="shrink-0 bg-selection-bg px-1.5 text-primary">× {count}</span>}
-          </button>
+            {count > 1 && <span className="shrink-0 rounded-sm bg-selection-bg px-1.5 text-primary">× {count}</span>}
+          </Button>
         )
       })
       return (

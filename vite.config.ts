@@ -28,6 +28,7 @@ export default defineConfig(
     define: { global: "globalThis" },
     resolve: {
       alias: {
+        "@": resolve(import.meta.dirname, "src"),
         "@tabler/icons-react": "@tabler/icons-react/dist/esm/icons/index.mjs",
       },
       dedupe: ["@codemirror/state", "@codemirror/view", "@codemirror/language"],

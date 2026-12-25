@@ -1,3 +1,4 @@
+import { Label } from "../ui/components/label"
 import { InputNumber, InputString } from "../ui/blocks/form-inputs/index"
 import React, { useState } from "react"
 
@@ -14,6 +15,7 @@ export type InputArrayProps = {
   // ambiguous.
   itemLabels?: string[]
   hideItemLabels?: boolean
+  rangeStep?: number
 }
 
 const InputArray: React.FC<InputArrayProps> = ({
@@ -26,6 +28,7 @@ const InputArray: React.FC<InputArrayProps> = ({
   label,
   itemLabels,
   hideItemLabels,
+  rangeStep,
 }) => {
   const propKey = JSON.stringify(propsValue ?? [])
   const [previousKey, setPreviousKey] = useState(propKey)
@@ -78,6 +81,7 @@ const InputArray: React.FC<InputArrayProps> = ({
             key={i}
             required={containsValues}
             aria-label={itemAriaLabel}
+            rangeStep={rangeStep}
             onChange={(v) => changeValue(i, v)}
             default={containsValues || !defaultValues ? undefined : (defaultValues[i] as number)}
             value={internalValue[i] as number}
@@ -95,10 +99,10 @@ const InputArray: React.FC<InputArrayProps> = ({
 
       if (itemLabel && !hideItemLabels) {
         return (
-          <label key={i} className="flex min-w-0 flex-col gap-1">
-            <span className="text-body-sm leading-tight text-muted-foreground">{itemLabel}</span>
+          <Label key={i} className="min-w-0 flex-col items-stretch">
+            <span className="truncate text-center text-body-sm text-muted-foreground">{itemLabel}</span>
             {inputEl}
-          </label>
+          </Label>
         )
       }
       return inputEl

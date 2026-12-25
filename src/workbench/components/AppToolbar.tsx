@@ -17,6 +17,7 @@ import { useEditorUiStore } from "../lib/store/editor-ui-store"
 import { cn } from "../ui/lib/utils"
 import { Button } from "../ui/components/button"
 import { Input } from "../ui/components/input"
+import { Separator } from "../ui/components/separator"
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/components/tooltip"
 import type { FC, ReactNode } from "react"
 import { type WithTranslation, withTranslation } from "react-i18next"
@@ -99,26 +100,27 @@ export const AppToolbarInternal: FC<AppToolbarInternalProps> = ({
 
   return (
     <nav className="fixed top-0 left-0 z-30 h-12 w-full border-b border-border bg-card text-foreground">
-      <div className="flex h-full items-center justify-between gap-1 px-1.5 sm:gap-3 sm:px-3">
-        <div className="flex min-w-0 flex-1 items-center gap-1 sm:gap-2">
+      <div className="flex h-full items-center justify-between gap-1 overflow-x-auto px-1.5 sm:gap-3 sm:px-3">
+        <div className="flex min-w-max flex-1 items-center gap-1 sm:gap-2">
           <div className="hidden shrink-0 items-center gap-3 md:flex">
-            <ProductLogo src={logoUrl} alt="" label="Mapseek Design" textClassName="hidden lg:block" size={26} />
-            <div className="h-5 w-px bg-border" />
+            <ProductLogo src={logoUrl} alt="" label="Mapseek Design" textClassName="hidden 2xl:block" size={26} />
+            <Separator orientation="vertical" className="h-5" />
           </div>
-          <Button
-            size="sm-compact"
-            variant="subtle"
-            aria-label={t("Open Style")}
-            title={t("Open Style")}
-            disabled={previewing}
-            onClick={() => onToggleModal?.("open")}
-          >
-            <IconFolderOpen className="size-4" stroke={1.75} />
-            <span className="hidden xl:inline">{t("Open Style")}</span>
-          </Button>
+          <Tooltip content={t("Open Style")} side="bottom">
+            <Button
+              size="toolbar"
+              variant="subtle"
+              aria-label={t("Open Style")}
+              disabled={previewing}
+              onClick={() => onToggleModal?.("open")}
+            >
+              <IconFolderOpen className="size-4" stroke={1.75} />
+              <span className="hidden xl:inline">{t("Open Style")}</span>
+            </Button>
+          </Tooltip>
           <Input
             controlSize="sm"
-            className="hidden min-w-0 max-w-36 flex-1 xs:block"
+            className="hidden min-w-24 max-w-36 flex-1 sm:block"
             readOnly={previewing}
             value={currentName}
             onChange={(event) => onStyleNameChange?.(event.target.value)}
@@ -141,30 +143,31 @@ export const AppToolbarInternal: FC<AppToolbarInternalProps> = ({
               <IconPointFilled size={11} className="text-warning" />
             )}
             {statusLabel}
-            {saveTime && <span className="hidden tabular-nums xl:inline">{saveTime}</span>}
+            {saveTime && <span className="hidden tabular-nums 2xl:inline">{saveTime}</span>}
           </output>
         </div>
         {actions}
         {children}
         <div className="flex shrink-0 items-center gap-0.5 sm:gap-1.5">
-          <Button
-            size="sm-compact"
-            variant="ghost"
-            aria-label={previewLabel}
-            title={previewLabel}
-            aria-pressed={!panelsVisible}
-            onClick={onTogglePanels ?? (() => useEditorUiStore.getState().setPanelsVisible(!panelsVisible))}
-          >
-            {panelsVisible ? <IconMaximize stroke={1.75} /> : <IconLayoutSidebar stroke={1.75} />}
-            <span className="hidden xl:inline">{previewLabel}</span>
-          </Button>
-          <div className="mx-1 hidden h-4 w-px bg-border sm:block" />
+          <Tooltip content={previewLabel} side="bottom">
+            <Button
+              size="toolbar"
+              variant="ghost"
+              aria-label={previewLabel}
+              aria-pressed={!panelsVisible}
+              onClick={onTogglePanels ?? (() => useEditorUiStore.getState().setPanelsVisible(!panelsVisible))}
+            >
+              {panelsVisible ? <IconMaximize stroke={1.75} /> : <IconLayoutSidebar stroke={1.75} />}
+              <span className="hidden xl:inline">{previewLabel}</span>
+            </Button>
+          </Tooltip>
+          <Separator orientation="vertical" className="mx-1 hidden h-4 sm:block" />
           {setMapState && (
             <Tooltip>
               <TooltipTrigger
                 render={
                   <Button
-                    size="sm"
+                    size="toolbar"
                     variant={inspectModeEnabled ? "secondary" : "outline"}
                     aria-label={t("Inspect features")}
                     aria-pressed={inspectModeEnabled}
@@ -173,32 +176,34 @@ export const AppToolbarInternal: FC<AppToolbarInternalProps> = ({
                 }
               >
                 <IconClick data-icon="inline-start" stroke={1.75} />
-                <span className="hidden md:inline">{t("Inspect features")}</span>
+                <span className="hidden xl:inline">{t("Inspect features")}</span>
               </TooltipTrigger>
               <TooltipContent side="bottom">{t("Inspect features")}</TooltipContent>
             </Tooltip>
           )}
-          <Button
-            size="sm"
-            aria-label={t("Save")}
-            title={t("Save")}
-            onClick={handleSave}
-            disabled={saveStatus === "saving" || saveDisabled}
-          >
-            <IconDeviceFloppy data-icon="inline-start" size={14} stroke={1.75} />
-            <span className="hidden md:inline">{t("Save")}</span>
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            aria-label={t("Export")}
-            title={t("Export")}
-            onClick={onExport}
-            disabled={!onExport || previewing}
-          >
-            <IconDownload data-icon="inline-start" size={14} stroke={1.75} />
-            <span className="hidden md:inline">{t("Export")}</span>
-          </Button>
+          <Tooltip content={t("Save")} side="bottom">
+            <Button
+              size="toolbar"
+              aria-label={t("Save")}
+              onClick={handleSave}
+              disabled={saveStatus === "saving" || saveDisabled}
+            >
+              <IconDeviceFloppy data-icon="inline-start" size={14} stroke={1.75} />
+              <span className="hidden xl:inline">{t("Save")}</span>
+            </Button>
+          </Tooltip>
+          <Tooltip content={t("Export")} side="bottom">
+            <Button
+              size="toolbar"
+              variant="outline"
+              aria-label={t("Export")}
+              onClick={onExport}
+              disabled={!onExport || previewing}
+            >
+              <IconDownload data-icon="inline-start" size={14} stroke={1.75} />
+              <span className="hidden xl:inline">{t("Export")}</span>
+            </Button>
+          </Tooltip>
         </div>
       </div>
     </nav>

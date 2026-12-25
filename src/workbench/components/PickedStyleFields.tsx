@@ -8,10 +8,11 @@ import {
 } from "../../style-edit"
 import { pickedStyleValue, type PickedFeature } from "../lib/map-design-picking"
 import labelFromFieldName from "../lib/label-from-field-name"
+import { getNumberStep, getNumberUnit } from "../lib/number-step"
 import { LayerEditorGroup } from "../ui/blocks/layer-editor-group"
 import { NumberRangeInput } from "../ui/blocks/number-range-input"
 import { StyleColorInput } from "../ui/blocks/style-color-input"
-import { Input } from "../ui/components/input"
+import { InputNumber } from "../ui/components/input-number"
 import { Select } from "../ui/components/select"
 import { Switch } from "../ui/components/switch"
 import Block from "./Block"
@@ -113,20 +114,25 @@ function FixedValue({ control, value, disabled, update }: {
   if (kind === "array") return (
     <div className="flex gap-2">
       {["X", "Y"].map((axis, i) => (
-        <Input key={axis} disabled={disabled} aria-label={`${property} ${axis}`} type="number" step="any"
-          value={Array.isArray(value) && Number.isFinite(value[i]) ? value[i] : ""}
-          onChange={event => {
+        <InputNumber key={axis} controlSize="sm" disabled={disabled} aria-label={`${property} ${axis}`} step="any"
+          value={Array.isArray(value) && Number.isFinite(value[i]) ? value[i] : null}
+          onValueChange={number => {
             const next = Array.isArray(value) ? [...value] : [0, 0]
-            next[i] = event.target.valueAsNumber
+            next[i] = number ?? Number.NaN
             update(next)
           }} />
       ))}
     </div>
   )
   if (min !== undefined && max !== undefined) return (
-    <NumberRangeInput {...props} value={typeof value === "number" ? value : undefined} min={min} max={max} step={0.01}
+    <NumberRangeInput {...props} value={typeof value === "number" ? value : undefined} min={min} max={max}
+      step={getNumberStep({ minimum: min, maximum: max, units: control.units }, property)}
+      unit={getNumberUnit({ units: control.units })}
       onChange={next => update(next ?? "")} />
   )
-  return <Input {...props} type="number" step="any" min={min} max={max} placeholder={control.units ?? "—"}
-    value={String(value ?? "")} onChange={event => update(event.target.value ? event.target.valueAsNumber : "")} />
+  return <InputNumber {...props} controlSize="sm" allowOutOfRange min={min} max={max}
+    step={getNumberStep({ minimum: min, maximum: max, units: control.units }, property)}
+    unit={getNumberUnit({ units: control.units })}
+    placeholder="—"
+    value={typeof value === "number" ? value : null} onValueChange={next => update(next ?? "")} />
 }

@@ -35,26 +35,36 @@
   box-sizing: border-box;
   height: 1.75rem;
   padding: 0 0.5rem;
-  border: 1px solid var(--input, #8795a7);
-  color: var(--muted-foreground, #4c5969);
+  border: 1px solid var(--input, oklch(0.825 0.011 149));
+  color: var(--muted-foreground, oklch(0.46 0.02 149));
   background: var(--card, #fff);
   transition: color 150ms, background-color 150ms, border-color 150ms;
 }
 
+.design-line-choice label:first-of-type span {
+  border-start-start-radius: var(--radius, 0.25rem);
+  border-end-start-radius: var(--radius, 0.25rem);
+}
+
+.design-line-choice label:last-of-type span {
+  border-start-end-radius: var(--radius, 0.25rem);
+  border-end-end-radius: var(--radius, 0.25rem);
+}
+
 .design-line-choice label:hover span {
-  color: var(--foreground, #162333);
-  background: color-mix(in srgb, var(--muted, #e8edf1) 60%, transparent);
+  color: var(--foreground, oklch(0.22 0.012 149));
+  background: color-mix(in oklab, var(--accent, oklch(0.935 0.004 149)) 50%, transparent);
 }
 
 .design-line-choice input:checked + span {
   z-index: 1;
-  border-color: color-mix(in srgb, var(--primary, #164c4e) 50%, transparent);
-  color: var(--primary, #164c4e);
-  background: var(--selection-bg, #e4f2ec);
+  border-color: color-mix(in oklab, var(--primary, oklch(0.535 0.168 149)) 50%, transparent);
+  color: var(--primary, oklch(0.535 0.168 149));
+  background: var(--selection-bg, oklch(0.915 0.052 149));
 }
 
 .design-line-choice input:focus-visible + span {
   z-index: 2;
-  outline: 3px solid var(--ring, #164c4e);
+  outline: var(--focus-ring-width, 3px) solid var(--ring, oklch(0.535 0.168 149));
   outline-offset: -1px;
 }

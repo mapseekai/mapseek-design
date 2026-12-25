@@ -18,7 +18,7 @@ const FieldId: React.FC<FieldIdProps> = (props) => {
     <Block
       wideMode={props.wideMode}
       label={t("ID")}
-      fieldSpec={latest.layer.id}
+      fieldSpec={props.wideMode ? latest.layer.id : undefined}
       data-wd-key={props.wdKey}
       error={props.error}
     >

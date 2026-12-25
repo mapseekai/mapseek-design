@@ -11,6 +11,7 @@ import {
 } from "@tabler/icons-react"
 import { type AppSideView, useEditorUiStore } from "../lib/store/editor-ui-store"
 import { Button } from "../ui/components/button"
+import { Tooltip } from "../ui/components/tooltip"
 
 type IconRailProps = {
   onPreload?: (view: AppSideView) => void
@@ -38,23 +39,23 @@ const AppIconRail: FC<IconRailProps> = ({ onViewChange, onPreload }) => {
       className="relative z-10 flex h-full w-14 shrink-0 flex-col gap-1 overflow-y-auto border-e border-border bg-background px-1.5 py-2"
     >
       {items.map(([view, Icon, label]) => (
-        <Button
-          key={view}
-          onPointerEnter={() => preload(view)}
-          onFocus={() => preload(view)}
-          type="button"
-          variant="navigation"
-          aria-pressed={activeView === view}
-          size="rail"
-          className="max-sm:h-10"
-          onClick={() => onViewChange(view)}
-          title={label}
-        >
-          <Icon aria-hidden="true" stroke={1.75} className="size-4.5" />
-          <span className="max-w-full shrink-0 truncate text-body-xs leading-tight font-medium">
-            {label}
-          </span>
-        </Button>
+        <Tooltip key={view} content={label} side="right">
+          <Button
+            onPointerEnter={() => preload(view)}
+            onFocus={() => preload(view)}
+            type="button"
+            variant="navigation"
+            aria-pressed={activeView === view}
+            size="rail"
+            className="max-sm:h-10"
+            onClick={() => onViewChange(view)}
+          >
+            <Icon aria-hidden="true" stroke={1.75} className="size-4.5" />
+            <span className="max-w-full shrink-0 truncate text-body-xs leading-tight font-medium">
+              {label}
+            </span>
+          </Button>
+        </Tooltip>
       ))}
     </nav>
   )

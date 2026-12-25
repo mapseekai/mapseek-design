@@ -3,7 +3,7 @@
  *
  * Do not define @theme, :root, .dark, or shared visual tokens here.
  * This file is only for Tailwind source coverage, editor shell behavior,
- * third-party controls, CodeMirror fixes, and temporary .maputnik-* shims.
+ * third-party controls, and CodeMirror fixes.
  */
 
 @reference "../ui/styles/globals.css";
@@ -43,7 +43,7 @@
     font-weight: 600;
   }
 
-  .mapseek-workbench h2:not([data-slot="dialog-title"]) {
+  .mapseek-workbench h2:not([data-slot="dialog-title"], [data-slot="alert-dialog-title"]) {
     @apply text-headline-md;
     margin-bottom: 10px;
     font-weight: 600;
@@ -59,7 +59,7 @@
     margin-bottom: 10px;
   }
 
-  .mapseek-workbench p:not([data-slot="dialog-description"]) {
+  .mapseek-workbench p:not([data-slot="dialog-description"], [data-slot="alert-dialog-description"]) {
     @apply text-body-md;
     margin-top: 6px;
     margin-bottom: 6px;
@@ -90,26 +90,6 @@
 }
 
 @layer components {
-  .maputnik-input {
-    @apply block h-8 w-full border border-input bg-input-surface px-2.5 text-body-sm text-foreground transition-all duration-150;
-  }
-
-  .maputnik-input:focus {
-    @apply border-ring outline-none ring-[3px] ring-ring/20;
-  }
-
-  .maputnik-button {
-    @apply inline-flex h-8 items-center cursor-pointer select-none border border-border bg-card px-2.5 text-body-md-medium text-foreground no-underline transition-colors;
-  }
-
-  .maputnik-button:hover:not(:disabled) {
-    @apply bg-accent/50;
-  }
-
-  .maputnik-button:disabled {
-    @apply cursor-not-allowed bg-muted text-muted-foreground opacity-50;
-  }
-
   .maputnik-code-editor .cm-editor {
     height: 100%;
   }
@@ -130,11 +110,14 @@
   .maplibregl-ctrl-group button:focus,
   .maplibregl-ctrl-attrib,
   .maplibregl-ctrl-attrib-button,
-  .maplibregl-popup-content,
   .maplibregl-popup-close-button,
   .cm-tooltip
 ) {
-  border-radius: var(--radius);
+  @apply rounded-md;
+}
+
+.mapseek-workbench .maplibregl-popup-content {
+  @apply rounded-lg;
 }
 
 .mapseek-workbench .maplibregl-popup:has([data-wd-key="feature-property-popup"], [data-wd-key="feature-layer-popup"]) {
@@ -145,9 +128,9 @@
     width: 100%;
     padding: 0;
     border: 1px solid var(--border);
-    border-radius: 0;
+    overflow: hidden;
     background: var(--popover);
-    box-shadow: var(--shadow-map-float);
+    box-shadow: var(--elevation-popup);
   }
 
   .maplibregl-popup-close-button {
@@ -227,7 +210,6 @@
 .mapseek-workbench [data-wd-key="map-note-popup"] {
   width: min(21rem, calc(100% - 16px));
   max-height: calc(100% - 16px);
-  box-shadow: var(--shadow-map-float);
 }
 
 .mapseek-workbench mark[data-layer-mention] {
@@ -238,7 +220,7 @@
   vertical-align: baseline;
   color: var(--primary);
   background-color: var(--selection-bg);
-  border-radius: 3px;
+  @apply rounded-sm;
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--primary) 35%, transparent);
   padding: 2px 7px;
   margin-inline: 3px;

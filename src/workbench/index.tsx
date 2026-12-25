@@ -34,7 +34,7 @@ export function mountDesignWorkbench(
       scope={scope}
       storageKey={themeStorageKey ?? (standalone ? "mapseek-design:theme" : undefined)}
     >
-      <TooltipProvider>
+      <TooltipProvider delay={300}>
         <ConfirmProvider>
           <App shortcutRoot={scope} initialStyle={initialStyle} host={host} />
         </ConfirmProvider>

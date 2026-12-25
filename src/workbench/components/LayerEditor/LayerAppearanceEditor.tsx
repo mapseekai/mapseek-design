@@ -22,6 +22,8 @@ import {
   InputGroupButton,
   InputGroupInput,
 } from "../../ui/components/input-group"
+import { Tag } from "../../ui/components/tag"
+import { Tooltip } from "../../ui/components/tooltip"
 import { findPropertyOrTransitionError } from "../FieldFunction"
 import { getFieldSpec, getGroupName } from "../PropertyGroup"
 import LayerEditorProperties from "./LayerEditorProperties"
@@ -45,6 +47,31 @@ interface LayerAppearanceEditorProps {
 
 const MAX_ZOOM = 24
 
+function LayerZoomWarning({ layer }: { layer: LayerSpecification }) {
+  const { t } = useTranslation()
+  const minZoom = layer.minzoom ?? 0
+  const maxZoom = layer.maxzoom ?? MAX_ZOOM
+  const outsideZoom = useEditorUiStore(({ mapView: { zoom } }) =>
+    zoom < minZoom || zoom >= maxZoom ? Math.floor(zoom * 100) / 100 : null,
+  )
+  if (outsideZoom === null) return null
+  const zoomIn = outsideZoom < minZoom
+  const ZoomIcon = zoomIn ? IconZoomIn : IconZoomOut
+  return (
+    <output className="mx-4 mb-2 flex items-start gap-2 rounded-md bg-selection-bg px-2.5 py-1.5 text-foreground">
+      <ZoomIcon className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
+      <span className="flex flex-col gap-0.5">
+        <strong className="text-body-md-strong text-primary">
+          {zoomIn ? t("Zoom in to see this layer") : t("Zoom out to see this layer")}
+        </strong>
+        <span className="text-body-sm text-muted-foreground tabular-nums" aria-live="off">
+          {t("Current zoom")} <b>{outsideZoom}</b> · {t("Visible range")} {minZoom} ≤ z &lt; {maxZoom}
+        </span>
+      </span>
+    </output>
+  )
+}
+
 export function LayerAppearanceEditor({
   layer,
   layerIndex,
@@ -64,16 +91,6 @@ export function LayerAppearanceEditor({
   const isFiltering = needle !== "" || onlyConfigured
   const paint = (layer.paint ?? {}) as Record<string, unknown>
   const layout = (layer.layout ?? {}) as Record<string, unknown>
-  const minZoom = layer.minzoom ?? 0
-  const maxZoom = layer.maxzoom ?? MAX_ZOOM
-  const isZoomConfigured = layer.minzoom !== undefined || layer.maxzoom !== undefined
-  const outsideZoom = useEditorUiStore(({ mapView: { zoom } }) =>
-    isZoomConfigured && (zoom < minZoom || zoom >= maxZoom) ? Math.floor(zoom * 100) / 100 : null,
-  )
-  const zoomIn = outsideZoom !== null && outsideZoom < minZoom
-  const ZoomIcon = zoomIn ? IconZoomIn : IconZoomOut
-  const matchesSearch = (labels: readonly string[]) =>
-    !needle || labels.some((label) => label.toLowerCase().includes(needle))
   const isConfigured = (field: string) =>
     paint[field] !== undefined ||
     layout[field] !== undefined ||
@@ -91,11 +108,12 @@ export function LayerAppearanceEditor({
     ) {
       return false
     }
+    if (!needle) return true
     const labels = [field, t(labelFromFieldName(field))]
-    if (needle && getFieldSpec(spec, layer.type, field).transition) {
+    if (getFieldSpec(spec, layer.type, field).transition) {
       labels.push(`${field}-transition`, t("Transitions"))
     }
-    return matchesSearch(labels)
+    return labels.some((label) => label.toLowerCase().includes(needle))
   }
   const previewProperty = (field: string, value?: number) => {
     const group = getGroupName(spec, layer.type, field)
@@ -121,13 +139,16 @@ export function LayerAppearanceEditor({
           <>
             <span className="truncate">{group.title}</span>{" "}
             {" "}{configuredCount > 0 && (
-              <span
-                className="shrink-0 rounded-sm bg-primary/10 px-1.5 font-normal tabular-nums text-primary"
-                title={t("Configured properties")}
-                aria-label={t("{{count}} configured properties", { count: configuredCount })}
-              >
-                {configuredCount}
-              </span>
+              <Tooltip content={t("Configured properties")}>
+                <Tag
+                  color="green"
+                  size="sm"
+                  numeric
+                  aria-label={t("{{count}} configured properties", { count: configuredCount })}
+                >
+                  {configuredCount}
+                </Tag>
+              </Tooltip>
             )}
             {" "}{errorCount > 0 && (
               <span className="flex shrink-0 items-center gap-0.5 font-normal text-destructive">
@@ -155,7 +176,7 @@ export function LayerAppearanceEditor({
   return (
     <>
       <div className="sticky top-0 z-10 flex items-center gap-1.5 bg-card px-4 pt-2.5 pb-1.5">
-        <h3 id={commonTitleId} className="m-0 shrink-0 text-body-md font-semibold max-xs:sr-only">
+        <h3 id={commonTitleId} className="m-0 shrink-0 text-body-md-strong max-xs:sr-only">
           {isFiltering ? t("Filter results") : commonGroup?.title}
         </h3>
         <InputGroup controlSize="sm" className="min-w-0 flex-1">
@@ -165,7 +186,7 @@ export function LayerAppearanceEditor({
           <InputGroupInput
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder={t("Search properties")}
+            placeholder={t("Search")}
             aria-label={t("Search properties")}
           />
           {query && (
@@ -181,20 +202,21 @@ export function LayerAppearanceEditor({
             </InputGroupAddon>
           )}
         </InputGroup>
-        <Button
-          type="button"
-          size="sm"
-          variant={onlyConfigured ? "secondary" : "outline"}
-          aria-pressed={onlyConfigured}
-          disabled={!onlyConfigured && configuredCount === 0}
-          title={t("Show only configured properties")}
-          onClick={() => setOnlyConfigured((value) => !value)}
-        >
-          {t("Configured")}{" "}
-          <span className="font-normal tabular-nums text-muted-foreground">
-            {configuredCount}
-          </span>
-        </Button>
+        <Tooltip content={t("Show only configured properties")}>
+          <Button
+            type="button"
+            size="sm"
+            variant={onlyConfigured ? "secondary" : "outline"}
+            aria-pressed={onlyConfigured}
+            disabled={!onlyConfigured && configuredCount === 0}
+            onClick={() => setOnlyConfigured((value) => !value)}
+          >
+            {t("Configured")}{" "}
+            <Tag color={onlyConfigured ? "green" : "gray"} size="sm" numeric>
+              {configuredCount}
+            </Tag>
+          </Button>
+        </Tooltip>
       </div>
       {onShowLayer ? (
         <output className="mx-4 mb-2 flex items-center justify-between gap-2 rounded-md bg-muted px-2.5 py-1.5 text-body-sm">
@@ -203,18 +225,8 @@ export function LayerAppearanceEditor({
             {t("Show layer")}
           </Button>
         </output>
-      ) : outsideZoom !== null && (
-        <output className="mx-4 mb-2 flex items-start gap-2 rounded-md bg-selection-bg px-2.5 py-1.5 text-foreground">
-          <ZoomIcon className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
-          <span className="flex flex-col gap-0.5">
-            <strong className="text-body-md-strong text-primary">
-              {zoomIn ? t("Zoom in to see this layer") : t("Zoom out to see this layer")}
-            </strong>
-            <span className="text-body-sm text-muted-foreground tabular-nums" aria-live="off">
-              {t("Current zoom")} <b>{outsideZoom}</b> · {t("Visible range")} {minZoom} ≤ z &lt; {maxZoom}
-            </span>
-          </span>
-        </output>
+      ) : (layer.minzoom !== undefined || layer.maxzoom !== undefined) && (
+        <LayerZoomWarning layer={layer} />
       )}
       {commonFields.length > 0 && (
         <section aria-labelledby={commonTitleId} className="px-4 pb-3">
@@ -230,7 +242,7 @@ export function LayerAppearanceEditor({
         </section>
       )}
       {!isFiltering && sections.length > 0 && (
-        <h3 className="m-0 border-t border-border px-4 pt-3 pb-2 text-body-md font-semibold">
+        <h3 className="m-0 border-t border-border px-4 pt-3 pb-2 text-body-md-strong">
           {t("Style details")}
         </h3>
       )}

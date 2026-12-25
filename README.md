@@ -24,6 +24,12 @@ React 规则覆盖 Vercel React Best Practices 中可静态判断的部分。请
 - 顶部可直接打开 **AI 配图**、**点选要素改样式**、**地图批注** 和 **历史**。在地图上点选要素调整样式，或点击任意位置添加本地批注。选择历史版本只会预览，点击「恢复为新草稿」才会应用。再次点击工具或按 Esc 退出。
 - **保存**把样式保存在当前浏览器。**导出**可以下载 Style JSON 或地图 PNG。要在另一台电脑继续编辑，可以打开已下载的 JSON 文件。
 
+## 工作台 UI
+
+`src/workbench/ui` 的共享组件和主题基于 [Mapseek UI v0.1.3](https://github.com/mapseekai/mapseek-ui/releases/tag/v0.1.3)（`af52f71f`），通过 [shadcn 注册表](https://mapseekai.github.io/mapseek-ui/r/registry.json) 分发源码，不依赖同名 npm 包。注册表地址会随发布更新，升级时先用 `bunx --no-install --bun shadcn add @mapseek/button --diff` 等命令比较，再合并差异。源码分发给宿主时保留相对导入。
+
+Design 保留了嵌入式主题与浮层归属、字段无障碍关联、坐标系键盘导航，以及上游已移除的图层、颜色、范围、筛选和函数编辑器。编辑器数字草稿需要支持无效值回退，不能直接替换成会自动截断输入的控件。
+
 ## AI 配图
 
 从顶部「AI 配图」或左侧「设置」进入模型设置。支持添加多套 OpenAI Chat Completions 和 Anthropic Messages 配置，输入区可切换模型。填写服务地址（如 `https://api.anthropic.com/v1`）和支持工具调用的模型名称。跨域服务需要允许浏览器请求。配置保存在当前浏览器，API Key 仅保留在当前页面内存中。历史对话按地图和模型配置保存在当前浏览器，可从「新对话」旁的历史按钮继续或删除。图片附件不存入历史。

@@ -170,8 +170,8 @@ test("mixed symbol controls identify text and icons without losing fields", asyn
     const icon = view.getByRole("region", { name: "Icon" })
     expect(within(text).getByRole("heading", { name: "Text" })).toBeTruthy()
     expect(within(icon).getByRole("heading", { name: "Icon" })).toBeTruthy()
-    expect(within(text).getByDisplayValue("15")).toBeTruthy()
-    expect(within(icon).getByDisplayValue("30")).toBeTruthy()
+    expect(within(text).getByRole("textbox", { name: "text-rotate" })).toHaveProperty("value", "15")
+    expect(within(icon).getByRole("textbox", { name: "icon-rotate" })).toHaveProperty("value", "30")
   } finally {
     cleanup()
   }

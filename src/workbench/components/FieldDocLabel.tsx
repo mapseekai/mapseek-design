@@ -1,6 +1,7 @@
 import React, { useState, type ReactNode } from "react"
 import { IconInfoCircle } from "@tabler/icons-react"
 import { useTranslation } from "react-i18next"
+import { Button } from "../ui/components/button"
 import { Label } from "../ui/components/label"
 import { Popover, PopoverTrigger, PopoverContent } from "../ui/components/popover"
 import { lazyPanel } from "./lazy-panel"
@@ -47,42 +48,46 @@ const FieldDocLabel: React.FC<FieldDocLabelProps> = ({ label, fieldSpec }) => {
 
   return (
     <div className="flex items-center gap-1">
-      <Label tone="muted">{label}</Label>
+      <Label tone="muted" className="min-w-0 wrap-anywhere">{label}</Label>
       {showDocButton &&
         (open ? (
           <Popover open={open} onOpenChange={setOpen}>
             <PopoverTrigger
               render={
-                <button
+                <Button
                   type="button"
+                  variant="subtle"
+                  size="icon-xs"
                   aria-label={docAriaLabel}
                   data-wd-key={docWdKey}
-                  className="inline-flex size-4 shrink-0 items-center justify-center text-muted-foreground/55 hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none"
+                  className="size-4"
                 >
                   <IconInfoCircle size={13} stroke={1.75} />
-                </button>
+                </Button>
               }
             />
             <PopoverContent
               side="right"
               align="start"
-              className="max-h-70vh max-w-doc-popover w-80 overflow-y-auto"
+              className="max-h-70vh w-auto max-w-doc-popover overflow-y-auto"
             >
               {fieldSpec && <Doc fieldSpec={fieldSpec} />}
             </PopoverContent>
           </Popover>
         ) : (
-          <button
+          <Button
             type="button"
+            variant="subtle"
+            size="icon-xs"
             aria-label={docAriaLabel}
             data-wd-key={docWdKey}
             onPointerEnter={preloadDocumentation}
             onFocus={preloadDocumentation}
             onClick={() => setOpen(true)}
-            className="inline-flex size-4 shrink-0 items-center justify-center text-muted-foreground/55 hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none"
+            className="size-4"
           >
             <IconInfoCircle size={13} stroke={1.75} />
-          </button>
+          </Button>
         ))}
     </div>
   )

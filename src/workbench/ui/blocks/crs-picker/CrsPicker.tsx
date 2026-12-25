@@ -1,9 +1,21 @@
+import { Button } from "../../components/button"
 import * as React from "react"
 import { IconMap2, IconSearch, IconWorld, type Icon as TablerIcon } from "@tabler/icons-react"
 import { cn } from "../../lib/utils"
 import { InputGroup, InputGroupAddon, InputGroupInput } from "../../components/input-group"
+import { resolveLabels } from "../../lib/mapseek-labels"
 import { buildCrsList } from "./built-in-crs"
-import type { CrsItem, CrsPickerProps } from "./types"
+import type { CrsItem, CrsPickerLabels, CrsPickerProps } from "./types"
+
+const DEFAULT_CRS_PICKER_LABELS: CrsPickerLabels = {
+  title: "坐标参考系",
+  searchLabel: "搜索坐标参考系",
+  searchPlaceholder: "搜索 EPSG 或名称…",
+  listLabel: "坐标参考系",
+  noResults: "未找到匹配的坐标系",
+  geographic: "球面坐标系",
+  projected: "平面坐标系",
+}
 
 // ── search filter ─────────────────────────────────────────────────────────────
 
@@ -22,7 +34,9 @@ export function CrsPicker({
   allowedEpsgs,
   extraItems,
   className,
+  labels: labelsProp,
 }: CrsPickerProps) {
+  const labels = resolveLabels(DEFAULT_CRS_PICKER_LABELS, labelsProp)
   const [uncontrolledValue, setUncontrolledValue] = React.useState<string | null>(
     defaultValue ?? null,
   )
@@ -73,12 +87,12 @@ export function CrsPicker({
   return (
     <div
       data-slot="crs-picker"
-      className={cn("w-70 border border-border bg-background text-body-md", className)}
+      className={cn("w-70 max-w-full overflow-hidden rounded-lg border border-border bg-popover text-body-md text-popover-foreground", className)}
     >
       {/* Header */}
       <div className="flex items-center gap-2 border-b border-border px-3 py-2">
-        <IconWorld size={13} strokeWidth={1.75} className="shrink-0 text-muted-foreground" />
-        <span className="text-body-md-strong text-foreground">坐标参考系</span>
+        <IconWorld aria-hidden size={13} strokeWidth={1.75} className="shrink-0 text-muted-foreground" />
+        <span className="text-body-md-strong text-foreground">{labels.title}</span>
       </div>
 
       {/* Search */}
@@ -93,19 +107,19 @@ export function CrsPicker({
         <InputGroupInput
           type="text"
           ref={search}
-          aria-label="搜索坐标参考系"
+          aria-label={labels.searchLabel}
           onKeyDown={navigate}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="搜索 EPSG 或名称…"
+          placeholder={labels.searchPlaceholder}
         />
       </InputGroup>
 
       {/* Items */}
-      <fieldset ref={list} aria-label="坐标参考系" className="max-h-64 min-w-0 overflow-y-auto p-1.5">
+      <fieldset ref={list} aria-label={labels.listLabel} className="max-h-64 min-w-0 overflow-y-auto p-1.5">
         {visibleItems.length === 0 ? (
           <div className="px-3 py-5 text-center text-body-md text-muted-foreground">
-            未找到匹配的坐标系
+            {labels.noResults}
           </div>
         ) : hasQuery ? (
           visibleItems.map((item) => (
@@ -120,7 +134,7 @@ export function CrsPicker({
           <>
             {geographic.length > 0 && (
               <>
-                <GroupLabel icon={IconWorld}>球面坐标系</GroupLabel>
+                <GroupLabel icon={IconWorld}>{labels.geographic}</GroupLabel>
                 {geographic.map((item) => (
                   <CrsRow
                     key={item.epsg}
@@ -134,7 +148,7 @@ export function CrsPicker({
             {projected.length > 0 && (
               <>
                 <GroupLabel icon={IconMap2} className={geographic.length > 0 ? "mt-1" : undefined}>
-                  平面坐标系
+                  {labels.projected}
                 </GroupLabel>
                 {projected.map((item) => (
                   <CrsRow
@@ -167,11 +181,11 @@ function GroupLabel({
   return (
     <div
       className={cn(
-        "mb-1 flex items-center gap-1.5 bg-muted px-2 py-1 text-label-md font-semibold uppercase tracking-code text-muted-foreground",
+        "mb-1 flex items-center gap-1.5 rounded-sm bg-muted px-2 py-1 text-label-md uppercase text-muted-foreground",
         className,
       )}
     >
-      <Icon size={11} stroke={1.75} className="shrink-0" />
+      <Icon aria-hidden size={11} stroke={1.75} className="shrink-0" />
       {children}
     </div>
   )
@@ -189,38 +203,22 @@ function CrsRow({
   onKeyDown: React.KeyboardEventHandler<HTMLButtonElement>
 }) {
   return (
-    <button
+    <Button
       type="button"
       onKeyDown={onKeyDown}
       aria-pressed={selected}
       onClick={() => onSelect(item.epsg)}
-      className={cn(
-        "flex w-full cursor-pointer items-start justify-between text-left focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary px-2 py-1.75",
-        "border-l-2",
-        selected ? "border-l-primary bg-primary/6" : "border-l-transparent hover:bg-muted",
-      )}
+      variant="ghost"
+      size="item"
+      selected={selected}
+      motion="none"
+      className="group/crs w-full flex-col items-start"
     >
-      <span className="min-w-0">
-        <span
-          className={cn(
-            "font-mono text-body-md-strong leading-snug",
-            selected ? "text-primary" : "text-foreground",
-          )}
-        >
-          {item.epsg}
-        </span>
-        <span className="mt-0.5 block text-body-sm leading-snug text-muted-foreground">
-          {item.description}
-        </span>
-      </span>
-      <span
-        className={cn(
-          "shrink-0 pl-2 font-mono text-body-md-medium leading-snug",
-          selected ? "text-primary" : "text-muted-foreground",
-        )}
-      >
+      <span className="font-mono text-body-md-strong leading-snug">{item.epsg}</span>
+      <span title={item.name} className="mt-0.5 max-w-full truncate font-mono text-body-sm leading-snug text-muted-foreground group-aria-pressed/crs:text-primary">
         {item.name}
+        {item.description && ` · ${item.description}`}
       </span>
-    </button>
+    </Button>
   )
 }

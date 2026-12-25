@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next"
 import { type LayerFieldMetadata } from "../hooks/use-layer-field-metadata"
 import { type MappedLayerErrors } from "../lib/definitions"
 import { useSliderDraft } from "../hooks/use-slider-draft"
+import { Button } from "../ui/components/button"
 import { Slider } from "../ui/components/slider"
 import { cn } from "../ui/lib/utils"
 import labelFromFieldName from "../lib/label-from-field-name"
@@ -185,7 +186,8 @@ const FieldFunction: React.FC<FieldFunctionProps> = ({
 
   function renderFixedInput(inPopover: boolean) {
     const sliderLabelId = inPopover ? `${sliderId}-popover` : sliderId
-    const sliderRange = (isCommon || inPopover) ? getSliderRange(fieldName, fieldSpec) : undefined
+    const showSlider = inPopover || (isCommon && fieldName !== "fill-opacity")
+    const sliderRange = showSlider ? getSliderRange(fieldName, fieldSpec) : undefined
     const sliderValue = sliderRange && typeof displayedValue === "number" && Number.isFinite(displayedValue)
       ? Math.min(sliderRange.max, Math.max(sliderRange.min, displayedValue))
       : undefined
@@ -262,7 +264,7 @@ const FieldFunction: React.FC<FieldFunctionProps> = ({
         "[&_[data-slot=input-block-label]]:text-body-sm [&_[data-slot=input-block-label]]:font-medium",
         !isWide && (isCommon && label.length <= 4
           ? "[&_[data-slot=input-block-label]]:w-20"
-          : "[&_[data-slot=input-block-label]]:w-25"),
+          : "[&_[data-slot=input-block-label]]:w-26"),
         !isWide && !isCommon && "[&_[data-slot=input-block-label]]:text-muted-foreground [&_fieldset>label[data-slot=choice]]:px-2",
       )}
     >
@@ -285,12 +287,18 @@ const FieldFunction: React.FC<FieldFunctionProps> = ({
             onClick={() => setPopoverOpen(!isPopoverOpen)}
           />
         ) : editList ? (
-          <button type="button" aria-expanded={isPopoverOpen} title={listSummary}
-            className="flex h-7 w-full min-w-0 cursor-pointer items-center justify-between gap-1 border border-input bg-card px-2 text-body-sm hover:border-primary aria-expanded:border-primary aria-expanded:bg-selection-bg"
-            onClick={() => setPopoverOpen(!isPopoverOpen)}>
-            <span className={cn("truncate", !listValue.length && "text-muted-foreground")}>{listSummary}</span>
-            <IconChevronRight size={12} className="shrink-0 text-muted-foreground" />
-          </button>
+          <Button
+            type="button"
+            variant="field"
+            size="sm-compact"
+            aria-expanded={isPopoverOpen}
+            title={listSummary}
+            className="w-full min-w-0 justify-between"
+            onClick={() => setPopoverOpen(!isPopoverOpen)}
+          >
+            <span className={cn("truncate text-body-sm", !listValue.length && "text-muted-foreground")}>{listSummary}</span>
+            <IconChevronRight data-icon="inline-end" aria-hidden="true" className="text-muted-foreground" />
+          </Button>
         ) : renderFixedInput(false)}
       </Block>
       {!isCommon &&

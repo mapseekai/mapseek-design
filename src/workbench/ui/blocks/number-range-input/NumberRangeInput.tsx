@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from "react"
+import type * as React from "react"
 
-import { Input } from "../../components/input"
+import { InputNumber as BaseInputNumber } from "../../components/input-number"
 import { Slider } from "../../components/slider"
 import { cn } from "../../lib/utils"
 
@@ -20,6 +21,7 @@ export type NumberRangeInputProps = {
   controlSize?: "sm" | "default" | "lg"
   sliderClassName?: string
   inputClassName?: string
+  unit?: React.ReactNode
 }
 
 function getRangeValue(
@@ -110,6 +112,7 @@ export function NumberRangeInput({
   controlSize = "sm",
   sliderClassName,
   inputClassName,
+  unit,
 }: NumberRangeInputProps) {
   const precision = Math.min(
     Math.max(decimalPlaces(min), decimalPlaces(max), decimalPlaces(step)),
@@ -203,7 +206,6 @@ export function NumberRangeInput({
       sliderValue,
     }
   }, [editing, dirtyValue, editingRange, value, defaultValue, min, max, step, precision])
-  const displayedInputValue = formatNumberValue(rangeState.inputValue, precision)
   const isInputInvalid = editing && !isValid(dirtyValue)
 
   return (
@@ -236,33 +238,37 @@ export function NumberRangeInput({
         }}
         onValueChange={onChangeRange}
       />
-      <Input
-        controlSize={controlSize}
+      <BaseInputNumber
+        allowOutOfRange
         aria-label={ariaLabel}
         aria-invalid={isInputInvalid ? true : undefined}
         className={cn("w-(--range-input-w) shrink-0", inputClassName)}
+        controlSize={controlSize}
+        controls="compact"
         data-wd-key={dataWdKey ? `${dataWdKey}-text` : undefined}
         disabled={disabled}
-        inputMode="decimal"
         max={max}
         min={min}
         name={name}
         placeholder={defaultValue?.toString()}
         required={required}
-        spellCheck="false"
         step={step}
         style={
           {
             "--range-input-w": inputWidthValue(rangeState.inputValue, min, max, precision),
           } as React.CSSProperties
         }
-        type="number"
-        value={displayedInputValue}
+        unit={unit}
+        value={
+          typeof rangeState.inputValue === "number" && Number.isFinite(rangeState.inputValue)
+            ? roundToPrecision(rangeState.inputValue, precision)
+            : null
+        }
         onBlur={() => {
           resetValue()
         }}
-        onChange={(event) => changeValue(event.target.value)}
         onFocus={() => setEditing(true)}
+        onValueChange={(next) => changeValue(next === null ? "" : next)}
       />
     </div>
   )

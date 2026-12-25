@@ -1,8 +1,5 @@
-import { Component, type ReactNode } from "react"
-import { Textarea } from "../../components/textarea"
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
-import CodeMirror from "@uiw/react-codemirror"
 import { autocompletion } from "@codemirror/autocomplete"
+import { defaultKeymap, history, historyKeymap, isolateHistory } from "@codemirror/commands"
 import { json, jsonParseLinter } from "@codemirror/lang-json"
 import {
   bracketMatching,
@@ -14,12 +11,35 @@ import {
 import { lintGutter, linter } from "@codemirror/lint"
 import { highlightSelectionMatches } from "@codemirror/search"
 import { EditorState, type Extension } from "@codemirror/state"
-import { EditorView, lineNumbers } from "@codemirror/view"
+import {
+  EditorView,
+  highlightActiveLine,
+  highlightActiveLineGutter,
+  keymap,
+  lineNumbers,
+  type ViewUpdate,
+} from "@codemirror/view"
 import { tags } from "@lezer/highlight"
+import CodeMirror, { ExternalChange } from "@uiw/react-codemirror"
 import stringifyPretty from "json-stringify-pretty-compact"
+import {
+  Component,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
+import { Textarea } from "../../components/textarea"
 import { cn } from "../../lib/utils"
+import { createEchoTracker } from "./echo-tracker"
+import "./json-editor.css"
 
-export type JsonEditorTheme = "app" | "light" | "dark" | "none" | Extension
+type BuiltInJsonEditorTheme = "app" | "light" | "dark" | "none"
+
+export type JsonEditorTheme = BuiltInJsonEditorTheme | Extension
 
 export interface JsonEditorProps {
   value: unknown
@@ -39,13 +59,11 @@ export interface JsonEditorProps {
   onValidationChange?(messages: string[]): void
 }
 
-const appJsonEditorTheme = EditorView.theme({
+const jsonEditorStructureTheme = EditorView.theme({
   "&": {
     height: "100%",
-    backgroundColor: "var(--background)",
-    color: "var(--foreground)",
     fontFamily: "var(--font-mono)",
-    fontSize: "var(--text-body-md)",
+    fontSize: "var(--body-md-font-size, 14px)",
   },
   ".cm-scroller": {
     fontFamily: "var(--font-mono)",
@@ -54,15 +72,9 @@ const appJsonEditorTheme = EditorView.theme({
   ".cm-content": {
     minHeight: "100%",
     padding: "8px 0",
-    caretColor: "var(--foreground)",
   },
   ".cm-line": {
     padding: "0 12px 0 8px",
-  },
-  ".cm-gutters": {
-    backgroundColor: "var(--muted)",
-    color: "var(--muted-foreground)",
-    borderRight: "1px solid var(--border)",
   },
   ".cm-lineNumbers .cm-gutterElement": {
     minWidth: "32px",
@@ -79,56 +91,88 @@ const appJsonEditorTheme = EditorView.theme({
     padding: "0",
     overflow: "hidden",
   },
-  ".cm-activeLine": {
-    backgroundColor: "var(--selection-bg)",
-  },
-  ".cm-activeLineGutter": {
-    backgroundColor: "var(--selection-bg)",
-    color: "var(--foreground)",
-  },
-  ".cm-selectionBackground, &.cm-focused .cm-selectionBackground": {
-    backgroundColor: "var(--selection-bg-mid)",
-  },
   "&.cm-focused": {
     outline: "none",
   },
-  "&.cm-focused .cm-cursor": {
-    borderLeftColor: "var(--foreground)",
-  },
-  "&.cm-focused .cm-matchingBracket": {
-    backgroundColor: "var(--selection-bg-deep)",
-    outline: "1px solid var(--primary)",
-  },
-  ".cm-tooltip": {
-    border: "1px solid var(--border)",
-    backgroundColor: "var(--popover)",
-    color: "var(--popover-foreground)",
-  },
-  ".cm-tooltip-autocomplete ul li[aria-selected]": {
-    backgroundColor: "var(--selection-bg)",
-    color: "var(--foreground)",
-  },
-  ".cm-diagnostic-error": {
-    borderLeftColor: "var(--destructive)",
-  },
-  ".cm-lintRange-error": {
-    backgroundImage:
-      "linear-gradient(45deg, transparent 65%, var(--destructive) 80%, transparent 90%)",
+  // CodeMirror decorates the initial cursor line even before the editor receives focus.
+  "&:not(.cm-focused) .cm-activeLine, &:not(.cm-focused) .cm-activeLineGutter": {
+    backgroundColor: "transparent",
   },
 })
 
-const appJsonHighlightStyle = syntaxHighlighting(
+const jsonEditorColorSpec = {
+  "&": {
+    backgroundColor: "var(--json-editor-background)",
+    color: "var(--json-editor-foreground)",
+  },
+  ".cm-content": { caretColor: "var(--json-editor-foreground)" },
+  ".cm-gutters": {
+    backgroundColor: "var(--json-editor-muted)",
+    color: "var(--json-editor-muted-foreground)",
+    borderRight: "1px solid var(--json-editor-border)",
+  },
+  "&.cm-focused .cm-activeLine": { backgroundColor: "var(--json-editor-selection)" },
+  "&.cm-focused .cm-activeLineGutter": {
+    backgroundColor: "var(--json-editor-selection)",
+    color: "var(--json-editor-foreground)",
+  },
+  ".cm-selectionBackground, &.cm-focused .cm-selectionBackground": {
+    backgroundColor: "var(--json-editor-selection-mid)",
+  },
+  "&.cm-focused .cm-cursor": {
+    borderLeftColor: "var(--json-editor-foreground)",
+  },
+  "&.cm-focused .cm-matchingBracket": {
+    backgroundColor: "var(--json-editor-selection-deep)",
+    outline: "1px solid var(--json-editor-primary)",
+  },
+  ".cm-tooltip": {
+    border: "1px solid var(--json-editor-border)",
+    backgroundColor: "var(--json-editor-popover)",
+    color: "var(--json-editor-popover-foreground)",
+  },
+  ".cm-tooltip-autocomplete ul li[aria-selected]": {
+    backgroundColor: "var(--json-editor-selection)",
+    color: "var(--json-editor-foreground)",
+  },
+  ".cm-diagnostic-error": {
+    borderLeftColor: "var(--json-editor-destructive)",
+  },
+  ".cm-lintRange-error": {
+    backgroundImage:
+      "linear-gradient(45deg, transparent 65%, var(--json-editor-destructive) 80%, transparent 90%)",
+  },
+}
+
+const jsonEditorColorTheme = EditorView.theme(jsonEditorColorSpec)
+const darkJsonEditorColorTheme = EditorView.theme(jsonEditorColorSpec, { dark: true })
+
+const jsonEditorHighlightStyle = syntaxHighlighting(
   HighlightStyle.define([
-    { tag: tags.propertyName, color: "var(--primary)" },
-    { tag: tags.string, color: "var(--json-string)" },
-    { tag: tags.number, color: "var(--json-number)" },
-    { tag: tags.bool, color: "var(--cat-4)" },
-    { tag: tags.null, color: "var(--muted-foreground)" },
-    { tag: tags.punctuation, color: "var(--muted-foreground)" },
+    { tag: tags.propertyName, color: "var(--json-editor-cat-1)" },
+    { tag: tags.string, color: "var(--json-editor-cat-2)" },
+    { tag: tags.number, color: "var(--json-editor-cat-3)" },
+    { tag: tags.bool, color: "var(--json-editor-cat-4)" },
+    { tag: tags.null, color: "var(--json-editor-muted-foreground)" },
+    { tag: tags.punctuation, color: "var(--json-editor-muted-foreground)" },
   ]),
 )
 
-function formatJsonValue(value: unknown) {
+const builtInThemeExtensions = {
+  app: [jsonEditorColorTheme, jsonEditorHighlightStyle],
+  light: [jsonEditorColorTheme, jsonEditorHighlightStyle],
+  dark: [darkJsonEditorColorTheme, jsonEditorHighlightStyle],
+  none: [],
+} satisfies Record<BuiltInJsonEditorTheme, Extension>
+
+function formatJsonValue(value: unknown, fullDocument: boolean) {
+  // Avoid the compact formatter's repeated subtree serialization for whole styles.
+  if (fullDocument) {
+    return JSON.stringify(value ?? {}, null, 2).replace(
+      /\[\n +([-+0-9.eE]+),\n +([-+0-9.eE]+)\n +\]/g,
+      "[$1, $2]",
+    )
+  }
   return stringifyPretty(value === undefined ? {} : value, {
     indent: 2,
     maxLength: 40,
@@ -177,7 +221,26 @@ class EditorBoundary extends Component<
   }
 }
 
-export function JsonEditor({
+/** Observes parent mutations without serializing the prop again for each local edit. */
+export function JsonEditor(props: JsonEditorProps) {
+  const value = props.value === undefined ? {} : props.value
+  let observed: string | undefined
+  try {
+    observed = JSON.stringify(value)
+  } catch {
+    // Non-JSON values cannot be displayed by either editor.
+  }
+  return (
+    <JsonEditorField
+      {...props}
+      value={observed === undefined ? undefined : props.value}
+      observed={observed ?? "{}"}
+    />
+  )
+}
+
+function JsonEditorField({
+  observed,
   value,
   fullDocument = false,
   onChange,
@@ -193,31 +256,41 @@ export function JsonEditor({
   withScroll = false,
   validate,
   onValidationChange,
-}: JsonEditorProps) {
-  // The compact formatter re-serializes each subtree. For full styles, use
-  // one native pass and keep numeric coordinate pairs together on one line.
-  const formattedValue = useMemo(() => {
-    if (!fullDocument) return formatJsonValue(value)
-    return JSON.stringify(value ?? {}, null, 2).replace(
-      /\[\n +([-+0-9.eE]+),\n +([-+0-9.eE]+)\n +\]/g,
-      "[$1, $2]",
-    )
-  }, [value, fullDocument])
-  const [code, setCode] = useState(formattedValue)
+}: JsonEditorProps & { observed: string }) {
+  const [code, setCode] = useState(() => formatJsonValue(value, fullDocument))
   const [isFocused, setIsFocused] = useState(false)
-  const isFocusedRef = useRef(false)
-  const formattedValueRef = useRef(code)
-  const pendingFormattedValueRef = useRef<{ code: string } | null>(null)
+  const [echoes] = useState(createEchoTracker)
+  const sync = useRef({
+    value,
+    observed,
+    fullDocument,
+    deferred: null as string | null,
+    revision: 0,
+    edited: false,
+  })
+  const titleId = useId()
+  const labelledBy = title ? titleId : undefined
+  const editorAriaLabel = title ? undefined : ariaLabel
 
+  const themeName = typeof theme === "string" ? theme : "custom"
+  const usesBuiltInPalette = themeName !== "none" && themeName !== "custom"
   const getValidation = useMemo(() => createJsonValidator(validate), [validate])
   const extensions = useMemo(
     () => [
+      jsonEditorStructureTheme,
+      history(),
+      EditorState.transactionExtender.of((transaction) =>
+        transaction.annotation(ExternalChange) ? { annotations: isolateHistory.of("full") } : null,
+      ),
+      keymap.of([...defaultKeymap, ...historyKeymap]),
       lineNumbers(),
+      highlightActiveLineGutter(),
       foldGutter(),
       indentOnInput(),
       bracketMatching(),
       autocompletion(),
       highlightSelectionMatches(),
+      highlightActiveLine(),
       json(),
       lintGutter(),
       linter((view) => {
@@ -230,12 +303,16 @@ export function JsonEditor({
           message,
         }))
       }),
-      theme === "app" ? [appJsonEditorTheme, appJsonHighlightStyle] : [],
+      typeof theme === "string" ? builtInThemeExtensions[theme] : theme,
       EditorState.tabSize.of(2),
       EditorView.lineWrapping,
-      EditorView.contentAttributes.of({ "aria-label": ariaLabel, tabindex: "0" }),
+      EditorView.contentAttributes.of(
+        labelledBy
+          ? { "aria-labelledby": labelledBy, tabindex: "0" }
+          : { "aria-label": ariaLabel, tabindex: "0" },
+      ),
     ],
-    [theme, getValidation, ariaLabel],
+    [theme, getValidation, ariaLabel, labelledBy],
   )
   const { messages } = getValidation(code)
   const messageKey = JSON.stringify(messages)
@@ -243,44 +320,58 @@ export function JsonEditor({
     onValidationChange?.(JSON.parse(messageKey) as string[])
   }, [messageKey, onValidationChange])
 
-  const codeMirrorTheme = theme === "app" ? "none" : theme
-
-  useLayoutEffect(() => {
-    if (formattedValueRef.current !== formattedValue) {
-      const hasInvalidDraft =
-        isFocusedRef.current && code !== formattedValueRef.current && messages.length > 0
-      formattedValueRef.current = formattedValue
-      pendingFormattedValueRef.current = hasInvalidDraft ? null : { code: formattedValue }
+  useEffect(() => {
+    const state = sync.current
+    const formatChanged = state.fullDocument !== fullDocument
+    if (formatChanged || !Object.is(state.value, value) || state.observed !== observed) {
+      const echo = formatChanged ? undefined : echoes.take(value, observed)
+      if (echo) {
+        // A delayed acknowledgement cannot cancel a newer external replacement.
+        if (echo !== "replay" && echo.revision === state.revision) state.deferred = null
+      } else if (formatChanged || state.observed !== observed) {
+        state.revision++
+        const invalidDraft = isFocused && state.edited && messages.length > 0
+        state.deferred = invalidDraft ? null : formatJsonValue(value, fullDocument)
+      }
+      state.value = value
+      state.observed = observed
+      state.fullDocument = fullDocument
     }
-
-    const pending = pendingFormattedValueRef.current
-    if (isFocused || !pending) return
-
-    queueMicrotask(() => {
-      if (isFocusedRef.current || pendingFormattedValueRef.current !== pending) return
-      pendingFormattedValueRef.current = null
-      setCode(pending.code)
-    })
-  }, [code, formattedValue, isFocused, messages.length])
+    if (!isFocused && state.deferred !== null) {
+      setCode(state.deferred)
+      state.edited = false
+      state.deferred = null
+    }
+  }, [echoes, fullDocument, isFocused, messages.length, observed, value])
 
   const handleChange = useCallback(
     (nextCode: string) => {
-      pendingFormattedValueRef.current = null
+      sync.current.edited = true
+      sync.current.deferred = null
       setCode(nextCode)
       const result = getValidation(nextCode)
-      if (result.messages.length === 0) onChange(result.value)
+      if (result.messages.length > 0) return
+      echoes.record(result.value, sync.current.revision)
+      onChange(result.value)
     },
-    [getValidation, onChange],
+    [echoes, getValidation, onChange],
+  )
+
+  const handleUpdate = useCallback(
+    (update: ViewUpdate) => {
+      if (!update.docChanged || update.transactions.some((tr) => tr.annotation(ExternalChange)))
+        return
+      handleChange(update.state.doc.toString())
+    },
+    [handleChange],
   )
 
   const handleFocus = useCallback(() => {
-    isFocusedRef.current = true
     setIsFocused(true)
     onFocus?.()
   }, [onFocus])
 
   const handleBlur = useCallback(() => {
-    isFocusedRef.current = false
     setIsFocused(false)
     onBlur?.()
   }, [onBlur])
@@ -288,23 +379,30 @@ export function JsonEditor({
   return (
     <fieldset
       className={cn(
-        "relative flex h-90 max-h-full min-h-0 w-full flex-col overflow-hidden border border-input bg-background",
+        "relative m-0 flex h-90 max-h-full min-h-0 w-full flex-col overflow-hidden rounded-lg border p-0",
+        usesBuiltInPalette &&
+          "border-(--json-editor-shell-border) bg-(--json-editor-background) text-(--json-editor-foreground)",
         withScroll && "h-full",
         className,
       )}
       data-wd-key="json-editor"
-      aria-label={ariaLabel}
+      data-json-editor-theme={themeName}
+      aria-label={editorAriaLabel}
+      aria-labelledby={labelledBy}
     >
       {title !== null ? (
         <div
           className={cn(
-            "flex h-8 shrink-0 items-center border-b border-border bg-muted/40 px-3",
+            "flex h-8 shrink-0 items-center border-b px-3",
+            usesBuiltInPalette && "border-(--json-editor-border) bg-(--json-editor-muted)",
             headerClassName,
           )}
         >
           <span
+            id={titleId}
             className={cn(
-              "font-mono text-body-sm leading-none font-semibold tracking-section text-muted-foreground uppercase",
+              "font-mono text-label-sm leading-none uppercase",
+              usesBuiltInPalette && "text-(--json-editor-muted-foreground)",
               titleClassName,
             )}
           >
@@ -313,7 +411,13 @@ export function JsonEditor({
         </div>
       ) : null}
       {messages.length > 0 && (
-        <div role="alert" className="max-h-28 overflow-auto p-2 text-destructive">
+        <div
+          role="alert"
+          className={cn(
+            "max-h-28 overflow-auto p-2",
+            usesBuiltInPalette ? "text-(--json-editor-destructive)" : "text-destructive",
+          )}
+        >
           {messages.map((message, i) => (
             <p key={i}>{message}</p>
           ))}
@@ -321,14 +425,17 @@ export function JsonEditor({
       )}
       <div
         className={cn(
-          "relative min-h-0 flex-1 overflow-hidden bg-background text-body-md",
+          "relative min-h-0 flex-1 overflow-hidden text-body-md",
+          usesBuiltInPalette && "bg-(--json-editor-background) text-(--json-editor-foreground)",
           editorClassName,
         )}
       >
         <EditorBoundary
           fallback={
             <Textarea
-              aria-label={ariaLabel}
+              aria-label={editorAriaLabel}
+              aria-labelledby={labelledBy}
+              aria-invalid={messages.length > 0}
               value={code}
               onChange={(event) => handleChange(event.target.value)}
               onFocus={handleFocus}
@@ -339,10 +446,10 @@ export function JsonEditor({
         >
           <CodeMirror
             value={code}
-            onChange={handleChange}
+            onUpdate={handleUpdate}
             onFocus={handleFocus}
             onBlur={handleBlur}
-            theme={codeMirrorTheme}
+            theme="none"
             extensions={extensions}
             basicSetup={false}
             height="100%"

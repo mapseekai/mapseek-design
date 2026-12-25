@@ -1,19 +1,14 @@
 import { useCallback, useState } from "react"
-import { IconChevronDown, IconFilter } from "@tabler/icons-react"
-import { createExpression } from "@maplibre/maplibre-gl-style-spec"
+import { IconFilter } from "@tabler/icons-react"
+import { validateFilterExpression } from "../lib/filter-rows"
 import { useTranslation } from "react-i18next"
-import { comparisonRows, restoreComparisons } from "../lib/filter-rows"
-import { FilterModeSwitch, useFilterSummary } from "./FilterControls"
-import FilterEditor from "./FilterEditor"
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "../ui/components/accordion"
+import { Button } from "../ui/components/button"
+import { Tabs, TabsContent } from "../ui/components/tabs"
+import { FilterViewTabs, useFilterSummary } from "./FilterControls"
+import FilterBuilder from "./FilterBuilder"
 import InputJson from "./InputJson"
 import { FilterFieldOptions } from "./SingleFilterEditor"
-
-function validateFilter(next: unknown) {
-  const result = createExpression(next, "filter", {
-    type: "boolean", "property-type": "data-driven", transition: false,
-  })
-  return result.result === "error" ? result.value.map(error => error.message) : []
-}
 
 export default function SourceFilter({ value, fields, onChange, onInvalid }: {
   value: unknown
@@ -26,47 +21,57 @@ export default function SourceFilter({ value, fields, onChange, onInvalid }: {
   const [json, setJson] = useState(false)
   const [invalid, setInvalid] = useState(false)
   const summary = useFilterSummary(value)
-  const rows = Array.isArray(value) ? comparisonRows(value, true) : undefined
-  const complex = value !== undefined && !rows
+  const view = json ? "json" : "visual"
   const updateValidity = useCallback((next: boolean) => {
     setInvalid(next)
     onInvalid?.(next)
   }, [onInvalid])
   return (
-    <div className="border border-border">
-      <div className="flex items-center gap-2 bg-muted/40 px-3">
-        <button type="button" className="flex h-10 flex-1 cursor-pointer items-center gap-2 text-body-md"
-          aria-expanded={open} onClick={() => setOpen(!open)}>
-          <IconFilter size={16} stroke={1.7} className="text-muted-foreground" />
-          <span>{t("Feature filter")}</span>
-          {!open && <span className="ms-auto text-body-sm text-muted-foreground">{summary}</span>}
-          <IconChevronDown size={14} className={open ? "rotate-180" : ""} />
-        </button>
-        {open && <>
-          {(value !== undefined || invalid) && (
-            <button type="button" className="px-1 text-body-sm text-primary hover:underline"
-              onClick={() => { updateValidity(false); setJson(false); onChange(undefined) }}>
-              {t("Clear filters")}
-            </button>
-          )}
-          <FilterModeSwitch json={json || complex} visualDisabled={complex || invalid} onChange={setJson} />
-        </>}
-      </div>
-      <div hidden={!open} className="border-t border-border px-3 pb-3">
-        {open || invalid ? json || complex ? (
-          <>
-            {complex && <p className="pt-2 text-body-sm text-muted-foreground">{t("This expression can only be edited as JSON.")}</p>}
-            <div className="mt-3 h-48">
-              <InputJson hideTitle withScroll lintType="expression" propertyKey="filter" value={value ?? ["all"]}
-                validateValue={validateFilter} onInvalidChange={updateValidity} onChange={onChange} />
+    <div className="rounded-lg border border-border bg-card px-3">
+      <Accordion value={open ? ["filter"] : []} onValueChange={(next) => setOpen(next.length > 0)}>
+        <AccordionItem value="filter">
+          <Tabs variant="flush" value={view} onValueChange={(next) => setJson(next === "json")}>
+            <div className="flex flex-wrap items-center gap-x-3">
+              <div className="min-w-0 flex-auto">
+                <AccordionTrigger>
+                  <span className="flex min-w-0 flex-1 items-center gap-2">
+                    <IconFilter size={16} stroke={1.7} aria-hidden="true" />
+                    <span>{t("Feature filter")}</span>
+                    {!open && <span className="ms-auto me-2 truncate text-body-sm text-muted-foreground">{summary}</span>}
+                  </span>
+                </AccordionTrigger>
+              </div>
+              {open && <FilterViewTabs invalid={invalid} />}
             </div>
-          </>
-        ) : (
-          <FilterFieldOptions.Provider value={fields}>
-            <FilterEditor rowsOnly filter={rows} onChange={next => onChange(restoreComparisons(next))} />
-          </FilterFieldOptions.Provider>
-        ) : null}
-      </div>
+            <AccordionContent keepMounted={invalid}>
+              <div className="border-t border-border pt-3">
+                <TabsContent value="visual">
+                  <FilterFieldOptions.Provider value={fields}>
+                    <FilterBuilder source value={value} onChange={onChange} />
+                  </FilterFieldOptions.Provider>
+                </TabsContent>
+                <TabsContent value="json">
+                  <div className="h-48">
+                    <InputJson hideTitle withScroll lintType="expression" propertyKey="filter" value={value ?? ["all"]}
+                      validateValue={validateFilterExpression} onInvalidChange={updateValidity} onChange={onChange} />
+                  </div>
+                </TabsContent>
+                {(value !== undefined || invalid) && (
+                  <div className="mt-3 flex justify-end border-t border-border pt-2">
+                    <Button type="button" variant="ghost" size="sm" onClick={() => {
+                      updateValidity(false)
+                      setJson(false)
+                      onChange(undefined)
+                    }}>
+                      {t("Clear filters")}
+                    </Button>
+                  </div>
+                )}
+              </div>
+            </AccordionContent>
+          </Tabs>
+        </AccordionItem>
+      </Accordion>
     </div>
   )
 }

@@ -43,7 +43,7 @@ describe("NumberRangeInput keyboard navigation", () => {
       fireEvent.keyUp(slider, { key })
     }
     expect(onChange.mock.calls.flat()).toEqual([14, 4, 0, 24, 23])
-    expect(screen.getByRole<HTMLInputElement>("spinbutton").value).toBe("23")
+    expect(screen.getByRole<HTMLInputElement>("textbox").value).toBe("23")
   })
 
   it("preserves exact endpoints and steps when the minimum has extra decimal places", () => {
@@ -66,7 +66,7 @@ describe("NumberRangeInput keyboard navigation", () => {
 
     render(<Controlled />)
     const slider = screen.getByRole("slider", { hidden: true })
-    const field = screen.getByRole<HTMLInputElement>("spinbutton")
+    const field = screen.getByRole<HTMLInputElement>("textbox")
 
     fireEvent.keyDown(slider, { key: "End" })
     expect(field.value).toBe("0.26")
@@ -109,7 +109,7 @@ describe("NumberRangeInput keyboard navigation", () => {
     fireEvent.pointerUp(track, { button: 0, clientX: 80, clientY: 5 })
 
     expect(onChange.mock.calls.flat()).toEqual([0.6, 0.8])
-    expect(screen.getByRole<HTMLInputElement>("spinbutton").value).toBe("0.8")
+    expect(screen.getByRole<HTMLInputElement>("textbox").value).toBe("0.8")
   })
 })
 
@@ -117,7 +117,7 @@ describe("NumberRangeInput and InputNumber invalid rollback", () => {
   it("rolls back invalid out-of-range value on blur in NumberRangeInput", () => {
     const onChange = vi.fn()
     render(<NumberRangeInput aria-label="Opacity" value={5} min={0} max={10} onChange={onChange} />)
-    const input = screen.getByRole<HTMLInputElement>("spinbutton", { name: "Opacity" })
+    const input = screen.getByRole<HTMLInputElement>("textbox", { name: "Opacity" })
 
     fireEvent.focus(input)
     fireEvent.change(input, { target: { value: "99" } })

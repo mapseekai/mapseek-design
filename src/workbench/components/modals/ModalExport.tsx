@@ -2,10 +2,11 @@ import { useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { validateStyleMin } from "@maplibre/maplibre-gl-style-spec"
 import type { Map as MapLibreMap } from "maplibre-gl"
+import { Alert, AlertDescription } from "../../ui/components/alert"
 import { Button } from "../../ui/components/button"
+import { Dialog, DialogBody, DialogContent, DialogFooter } from "../../ui/components/dialog"
+import { Tabs, TabsList, TabsTrigger } from "../../ui/components/tabs"
 import { Textarea } from "../../ui/components/textarea"
-import { ToggleGroup, ToggleGroupItem } from "../../ui/components/toggle-group"
-import Modal from "./Modal"
 import type { StyleSpecificationWithId } from "../../lib/definitions"
 import { useEditorUiStore } from "../../lib/store/editor-ui-store"
 
@@ -83,40 +84,49 @@ function ModalExportBody({
   }
 
   return (
-    <div className="flex flex-col gap-3">
-      <ToggleGroup
-        aria-label={t("Export format")}
-        variant="outline"
-        size="sm"
-        value={[format]}
-        onValueChange={([next]) => {
-          if (next) {
-            setFormat(next as ExportFormat)
-            setMessage("")
-          }
-        }}
-      >
-        <ToggleGroupItem value="json">{t("Style JSON")}</ToggleGroupItem>
-        <ToggleGroupItem value="png" disabled={!canCapture}>
-          {t("Map image (PNG)")}
-        </ToggleGroupItem>
-      </ToggleGroup>
-      {invalid && <p role="alert">{t("Fix validation errors before exporting.")}</p>}
-      {format === "json" ? (
-        <Textarea aria-label={t("Style JSON")} readOnly value={json} className="max-h-80" />
-      ) : null}
-      {message && <output >{message}</output>}
-      <div className="flex gap-2">
+    <>
+      <DialogBody>
+        <div className="flex flex-col gap-3">
+          <Tabs
+            value={format}
+            onValueChange={(next) => {
+              if (next === "json" || next === "png") {
+                setFormat(next)
+                setMessage("")
+              }
+            }}
+          >
+            <TabsList aria-label={t("Export format")} className="w-fit">
+              <TabsTrigger value="json">{t("Style JSON")}</TabsTrigger>
+              <TabsTrigger value="png" disabled={!canCapture}>
+                {t("Map image (PNG)")}
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
+          {invalid && (
+            <Alert variant="destructive">
+              <AlertDescription>{t("Fix validation errors before exporting.")}</AlertDescription>
+            </Alert>
+          )}
+          {format === "json" ? (
+            <Textarea
+              aria-label={t("Style JSON")}
+              readOnly
+              value={json}
+              className="max-h-80"
+            />
+          ) : null}
+          {message && (
+            <output className="text-body-sm text-muted-foreground">{message}</output>
+          )}
+        </div>
+      </DialogBody>
+      <DialogFooter>
+        <Button variant="outline" onClick={onOpenToggle}>
+          {t("Close")}
+        </Button>
         {format === "json" ? (
           <>
-            <Button
-              disabled={invalid}
-              onClick={() =>
-                saveBlob(new Blob([json], { type: "application/json" }), `${baseName}.json`)
-              }
-            >
-              {t("Download JSON")}
-            </Button>
             <Button
               variant="outline"
               disabled={invalid}
@@ -131,17 +141,22 @@ function ModalExportBody({
             >
               {t("Copy JSON")}
             </Button>
+            <Button
+              disabled={invalid}
+              onClick={() =>
+                saveBlob(new Blob([json], { type: "application/json" }), `${baseName}.json`)
+              }
+            >
+              {t("Download JSON")}
+            </Button>
           </>
         ) : (
           <Button disabled={!canCapture || capturing} onClick={() => void downloadPng()}>
             {t("Download PNG")}
           </Button>
         )}
-        <Button variant="ghost" onClick={onOpenToggle}>
-          {t("Close")}
-        </Button>
-      </div>
-    </div>
+      </DialogFooter>
+    </>
   )
 }
 
@@ -154,19 +169,21 @@ export default function ModalExport({
   const { t } = useTranslation()
 
   return (
-    <Modal
-      isOpen={isOpen}
-      onOpenToggle={onOpenToggle}
-      title={t("Export style")}
-      data-wd-key="modal:export"
+    <Dialog
+      open={isOpen}
+      onOpenChange={(open) => {
+        if (!open) onOpenToggle()
+      }}
     >
-      {isOpen ? (
-        <ModalExportBody
-          mapStyle={mapStyle}
-          onOpenToggle={onOpenToggle}
-          getMap={getMap}
-        />
-      ) : null}
-    </Modal>
+      <DialogContent title={t("Export style")} width="42rem" data-wd-key="modal:export">
+        {isOpen ? (
+          <ModalExportBody
+            mapStyle={mapStyle}
+            onOpenToggle={onOpenToggle}
+            getMap={getMap}
+          />
+        ) : null}
+      </DialogContent>
+    </Dialog>
   )
 }

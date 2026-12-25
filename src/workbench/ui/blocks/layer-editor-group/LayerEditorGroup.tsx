@@ -16,29 +16,18 @@ export function LayerEditorGroup({ sections, defaultOpenIds }: LayerEditorGroupP
       {sections.map((section) => {
         const Icon = section.icon ?? IconAdjustments
         return (
-          <AccordionItem
-            bordered={false}
-            key={section.id}
-            value={section.id}
-            className="not-last:mb-1.5"
-          >
-            <div className="rounded-md border border-border bg-card">
-              <AccordionTrigger
-                variant="panel"
-                data-wd-key={
-                  section.dataWdKey ? `layer-editor-group:${section.dataWdKey}` : undefined
-                }
-                className="min-h-9"
-              >
-                <Icon size={15} stroke={1.65} className="shrink-0 text-muted-foreground" aria-hidden="true" />
-                <span className="flex min-w-0 flex-1 items-center gap-1.5 leading-5 text-foreground">
-                  {section.title}
-                </span>
-              </AccordionTrigger>
-              <AccordionContent padding="none">
-                <div className="border-t border-border">{section.children}</div>
-              </AccordionContent>
-            </div>
+          <AccordionItem key={section.id} value={section.id}>
+            <AccordionTrigger
+              data-wd-key={
+                section.dataWdKey ? `layer-editor-group:${section.dataWdKey}` : undefined
+              }
+            >
+              <span className="flex min-w-0 flex-1 items-center gap-1.5">
+                <Icon size={15} stroke={1.65} className="shrink-0" aria-hidden="true" />
+                {section.title}
+              </span>
+            </AccordionTrigger>
+            <AccordionContent>{section.children}</AccordionContent>
           </AccordionItem>
         )
       })}

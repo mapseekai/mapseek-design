@@ -2,6 +2,7 @@ import { InputString, type InputStringProps } from "../ui/blocks/form-inputs/ind
 import Block from "./Block"
 
 type FieldStringProps = InputStringProps & {
+  wideMode?: boolean
   name?: string
   label?: string
   fieldSpec?: {
@@ -9,9 +10,9 @@ type FieldStringProps = InputStringProps & {
   }
 }
 
-const FieldString: React.FC<FieldStringProps> = (props) => {
+const FieldString: React.FC<FieldStringProps> = ({ label, fieldSpec, wideMode, ...props }) => {
   return (
-    <Block label={props.label} fieldSpec={props.fieldSpec}>
+    <Block label={label} fieldSpec={fieldSpec} wideMode={wideMode}>
       <InputString {...props} />
     </Block>
   )

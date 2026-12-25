@@ -205,16 +205,16 @@ export const ZoomPropertyStylingSection: React.FC<ZoomPropertyStylingSectionProp
           </div>
           <fieldset aria-label={t("Zoom stops")} className="flex min-w-0 flex-wrap gap-1">
             {stops.map((item, i) => (
-              <button key={i} type="button" aria-pressed={idx === i}
-                className="h-7 min-w-12 cursor-pointer border border-border px-2 text-body-sm tabular-nums hover:border-primary aria-pressed:border-primary aria-pressed:bg-selection-bg aria-pressed:font-medium aria-pressed:text-primary"
+              <Button key={i} type="button" aria-pressed={idx === i}
+                variant="outline" size="sm-compact" className="min-w-12"
                 onClick={() => setSelectedStop(i)}>
-                Z{item.zoom}
-              </button>
+                <span className="text-body-sm tabular-nums">Z{item.zoom}</span>
+              </Button>
             ))}
           </fieldset>
           {stop && (
             <div key={idx} className="flex min-w-0 flex-col gap-2">
-              <div className="flex items-center gap-2 bg-muted/50 px-2 py-1.5">
+              <div className="flex items-center gap-2 rounded-md bg-muted/50 px-2 py-1.5">
                 <span className="shrink-0">{t("Zoom level")}</span>
                 <div className="w-16 shrink-0">
                   <InputNumber aria-label={`${t("Zoom")} ${idx + 1}`} min={0} max={24}
@@ -527,22 +527,23 @@ export const ZoomPropertyStylingSection: React.FC<ZoomPropertyStylingSectionProp
           <span className="text-body-sm font-medium text-foreground">
             {fieldSpec?.type === "color" ? t("Color control points") : t("Control points")}
           </span>
-          <button
+          <Button
             type="button"
+            variant="outline"
+            size="icon-sm"
             aria-expanded={tableOpen}
             aria-label={fieldSpec?.type === "color" ? t("Color control points") : t("Control points")}
             onClick={() => setTableOpen((open) => !open)}
-            className="grid size-7 cursor-pointer place-items-center border border-border bg-card text-muted-foreground transition-colors hover:border-border-strong hover:bg-muted hover:text-foreground"
           >
-            {tableOpen ? <IconChevronUp size={14} /> : <IconChevronDown size={14} />}
-          </button>
+            {tableOpen ? <IconChevronUp /> : <IconChevronDown />}
+          </Button>
         </div>
 
         {tableOpen && (
           <div className="mt-2.5 flex flex-col gap-2.5">
             {isNumericGrid ? (
               <>
-                <div className="overflow-x-auto border border-border">
+                <div className="overflow-x-auto rounded-lg border border-border">
                   <table className="w-full border-collapse text-body-sm">
                     <thead>
                       <tr className="border-b border-border bg-muted/40">
@@ -561,8 +562,6 @@ export const ZoomPropertyStylingSection: React.FC<ZoomPropertyStylingSectionProp
                             <div className="flex items-center gap-1">
                               <InputNumber
                                 aria-label={`${t("Input value")} ${pIdx + 1}`}
-                                controlSize="sm"
-                                density={isColorField ? "tight" : "compact"}
                                 value={x}
                                 className={isColorField ? "h-7 w-11" : "h-7 w-14"}
                                 onChange={(next) => {
@@ -573,7 +572,7 @@ export const ZoomPropertyStylingSection: React.FC<ZoomPropertyStylingSectionProp
                                 }}
                               />
                               {model.propertyStops.length > 2 && (
-                                <button
+                                <Button
                                   type="button"
                                   aria-label={t("Remove stop")}
                                   onClick={() =>
@@ -585,10 +584,10 @@ export const ZoomPropertyStylingSection: React.FC<ZoomPropertyStylingSectionProp
                                       ),
                                     })
                                   }
-                                  className="cursor-pointer text-muted-foreground hover:text-destructive"
+                                  variant="destructive-ghost" size="icon-2xs"
                                 >
                                   <IconTrash size={12} />
-                                </button>
+                                </Button>
                               )}
                             </div>
                           </th>
@@ -624,8 +623,6 @@ export const ZoomPropertyStylingSection: React.FC<ZoomPropertyStylingSectionProp
                               <span className="font-mono text-body-xs text-muted-foreground">Z</span>
                               <InputNumber
                                 aria-label={`${t("Zoom")} ${zIdx + 1}`}
-                                controlSize="sm"
-                                density={isColorField ? "tight" : "compact"}
                                 min={0}
                                 max={24}
                                 value={z}
@@ -680,7 +677,7 @@ export const ZoomPropertyStylingSection: React.FC<ZoomPropertyStylingSectionProp
               </>
             ) : (
               <>
-                <div className="overflow-x-auto border border-border">
+                <div className="overflow-x-auto rounded-lg border border-border">
                   <table className="w-full border-collapse text-body-sm">
                     <thead>
                       <tr className="border-b border-border bg-muted/40">
@@ -700,8 +697,6 @@ export const ZoomPropertyStylingSection: React.FC<ZoomPropertyStylingSectionProp
                               <span className="font-mono text-muted-foreground">Z</span>
                               <InputNumber
                                 aria-label={`${t("Zoom")} ${colIdx + 1}`}
-                                controlSize="sm"
-                                density={isColorField ? "tight" : "compact"}
                                 min={0}
                                 max={24}
                                 value={z}
@@ -714,14 +709,14 @@ export const ZoomPropertyStylingSection: React.FC<ZoomPropertyStylingSectionProp
                                 }}
                               />
                               {model.zoomLevels.length > (model.zoomMethod === "step" ? 1 : 2) && (
-                                <button
+                                <Button
                                   type="button"
                                   aria-label={t("Remove zoom level")}
                                   onClick={() => removeZoomCol(colIdx)}
-                                  className="cursor-pointer text-muted-foreground hover:text-destructive"
+                                  variant="destructive-ghost" size="icon-2xs"
                                 >
                                   <IconTrash size={12} />
-                                </button>
+                                </Button>
                               )}
                             </div>
                           </th>

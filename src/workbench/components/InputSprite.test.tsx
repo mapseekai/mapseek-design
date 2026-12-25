@@ -42,13 +42,24 @@ describe("spec-alignment", () => {
     expect(document.querySelectorAll("canvas").length).toBeLessThan(30)
     const viewport = first.closest(".overflow-y-auto")
     if (!viewport) throw new Error("Missing icon viewport")
-    fireEvent.scroll(viewport, { target: { scrollTop: 53064 } })
+    const gridHeight = viewport.querySelector<HTMLElement>("[style]")?.style.getPropertyValue("--grid-height")
+    fireEvent.scroll(viewport, { target: { scrollTop: Number.parseInt(gridHeight ?? "", 10) - 288 } })
     expect(screen.getByRole("button", { name: "icon-1999" })).toBeTruthy()
     expect(document.querySelectorAll("canvas").length).toBeLessThan(30)
     fireEvent.change(screen.getByLabelText("Search icons"), { target: { value: " ICON-1357 " } })
     expect(document.querySelectorAll("canvas")).toHaveLength(1)
     fireEvent.click(screen.getByRole("button", { name: "icon-1357" }))
     expect(onChange).toHaveBeenCalledWith("icon-1357")
+  })
+
+  it("orders numbered icons naturally and preserves the selected source-qualified name", async () => {
+    const names = ["poi:park-12", "poi:park-2"]
+    render(<InputSprite names={names} value="poi:park-2" onChange={vi.fn()} />)
+    fireEvent.click(screen.getByRole("button", { name: "Choose sprite icon" }))
+    const selected = await screen.findByRole("button", { name: "poi:park-2", pressed: true })
+    expect(selected.textContent).toBe("poi:park-2")
+    expect(screen.getAllByRole("button", { name: /^poi:/ })[0]).toBe(selected)
+    expect(names).toEqual(["poi:park-12", "poi:park-2"])
   })
 
   it("closes layer details when opening icon management without changing the sprite", async () => {

@@ -251,13 +251,16 @@ describe("spec-alignment", () => {
     })
     replace("[")
     const visual = screen.getByRole("tab", { name: "Visual" })
-    await waitFor(() => expect(visual.hasAttribute("disabled")).toBe(true))
+    await waitFor(() => expect(visual.getAttribute("aria-disabled")).toBe("true"))
     fireEvent.click(visual)
+    expect(screen.getByRole("tabpanel", { name: "JSON" })).toBeTruthy()
     expect(editor.state.doc.toString()).toBe("[")
     expect(onChange).not.toHaveBeenCalled()
     replace("6")
-    await waitFor(() => expect(visual.hasAttribute("disabled")).toBe(false))
+    await waitFor(() => expect(visual.getAttribute("aria-disabled")).not.toBe("true"))
     expect(onChange).toHaveBeenCalledWith("circle-radius", 6)
+    fireEvent.click(visual)
+    expect(screen.getByRole("tabpanel", { name: "Visual" })).toBeTruthy()
   })
 
   it("does not unwrap imported token literals for text-field and icon-image", () => {

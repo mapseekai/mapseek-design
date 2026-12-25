@@ -1,7 +1,11 @@
-import * as React from "react"
 import { Slider as SliderPrimitive } from "@base-ui/react/slider"
+import { useId } from "react"
 
 import { cn } from "../lib/utils"
+
+type SliderProps = SliderPrimitive.Root.Props & {
+  getAriaLabel?: SliderPrimitive.Thumb.Props["getAriaLabel"]
+}
 
 function Slider({
   className,
@@ -9,25 +13,23 @@ function Slider({
   value,
   min = 0,
   max = 100,
+  getAriaLabel,
   ...props
-}: SliderPrimitive.Root.Props) {
-  const thumbValues = React.useMemo(
-    () =>
-      Array.isArray(value)
-        ? value
-        : typeof value === "number"
-          ? [value]
-          : Array.isArray(defaultValue)
-            ? defaultValue
-            : typeof defaultValue === "number"
-              ? [defaultValue]
-              : [min],
-    [value, defaultValue, min],
-  )
+}: SliderProps) {
+  const current = value ?? defaultValue ?? min
+  const thumbCount = typeof current === "number" ? 1 : current.length
+  const sliderId = useId()
+  const thumbs = Array.from({ length: thumbCount }, (_, index) => ({
+    index,
+    key: `${sliderId}-thumb-${index}`,
+  }))
 
   return (
     <SliderPrimitive.Root
-      className={cn("data-horizontal:w-full data-vertical:h-full", className)}
+      className={cn(
+        "data-[orientation=horizontal]:w-full data-[orientation=vertical]:h-full",
+        className,
+      )}
       data-slot="slider"
       defaultValue={defaultValue}
       value={value}
@@ -36,21 +38,26 @@ function Slider({
       thumbAlignment="edge"
       {...props}
     >
-      <SliderPrimitive.Control className="relative flex w-full touch-none items-center select-none data-disabled:opacity-50 data-vertical:h-full data-vertical:min-h-40 data-vertical:w-auto data-vertical:flex-col">
+      <SliderPrimitive.Control
+        data-slot="slider-control"
+        className="relative flex w-full touch-none items-center select-none data-disabled:opacity-50 data-[orientation=vertical]:h-full data-[orientation=vertical]:min-h-40 data-[orientation=vertical]:w-auto data-[orientation=vertical]:flex-col"
+      >
         <SliderPrimitive.Track
           data-slot="slider-track"
-          className="relative grow overflow-hidden rounded-md bg-muted select-none data-horizontal:h-1 data-horizontal:w-full data-vertical:h-full data-vertical:w-1"
+          className="relative grow overflow-hidden rounded-sm bg-muted select-none data-[orientation=horizontal]:h-1 data-[orientation=horizontal]:w-full data-[orientation=vertical]:h-full data-[orientation=vertical]:w-1"
         >
           <SliderPrimitive.Indicator
             data-slot="slider-range"
-            className="bg-primary select-none data-horizontal:h-full data-vertical:w-full"
+            className="bg-primary select-none data-[orientation=horizontal]:h-full data-[orientation=vertical]:w-full"
           />
         </SliderPrimitive.Track>
-        {Array.from({ length: thumbValues.length }, (_, index) => (
+        {thumbs.map((thumb) => (
           <SliderPrimitive.Thumb
+            getAriaLabel={getAriaLabel}
             data-slot="slider-thumb"
-            key={index}
-            className="transition-color-shadow relative block size-3 shrink-0 rounded-md border border-ring bg-background ring-ring/20 select-none after:absolute after:-inset-2 hover:ring-1 focus-visible:ring-3 focus-visible:outline-hidden active:ring-1 disabled:pointer-events-none disabled:opacity-50"
+            key={thumb.key}
+            index={thumb.index}
+            className="relative block size-3 shrink-0 rounded-sm border border-ring bg-background dark:bg-foreground ring-ring/20 transition-color-shadow select-none after:absolute after:-inset-2 hover:ring-1 has-[:focus-visible]:ring-(length:--focus-ring-width) has-[:focus-visible]:outline-hidden active:ring-1 disabled:pointer-events-none disabled:opacity-50"
           />
         ))}
       </SliderPrimitive.Control>

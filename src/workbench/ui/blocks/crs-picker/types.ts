@@ -3,11 +3,22 @@ export type CrsKind = "geographic" | "projected"
 export interface CrsItem {
   epsg: string // e.g. "EPSG:4326"
   name: string // e.g. "WGS 84"
-  description: string // e.g. "全球通用 · 经纬度"
+  description?: string // e.g. "全球通用 · 经纬度"
   kind: CrsKind
 }
 
+export interface CrsPickerLabels {
+  readonly title: string
+  readonly searchLabel: string
+  readonly searchPlaceholder: string
+  readonly listLabel: string
+  readonly noResults: string
+  readonly geographic: string
+  readonly projected: string
+}
+
 export interface CrsPickerProps {
+  labels?: Partial<CrsPickerLabels>
   /** Controlled selected value (EPSG string, e.g. "EPSG:4326"). */
   value?: string
   /** Initial value for uncontrolled mode. */

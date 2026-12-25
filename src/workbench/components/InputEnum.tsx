@@ -1,5 +1,3 @@
-// Promoted to the shared UI package as a domain-free block.
-// See frontend/packages/ui/BLOCKS-EXTRACTION.md § form-inputs.
 import { InputEnum as BaseInputEnum, type InputEnumProps } from "../ui/blocks/form-inputs/index"
 import { useTranslation } from "react-i18next"
 

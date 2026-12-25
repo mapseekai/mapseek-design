@@ -2,7 +2,7 @@
 
 import type { ComponentType, ReactNode } from "react"
 import { latest as latestScenario } from "@maplibre/maplibre-gl-style-spec"
-import { cleanup, fireEvent, render, screen } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { validateSpecValue, maplibreStyleSpec as latest } from "../../index"
 import type { StyleFieldSpec } from "../../style-spec-types"
@@ -32,6 +32,36 @@ describe("spec-alignment", () => {
     cleanup()
     useEditorUiStore.setState(useEditorUiStore.getInitialState(), true)
   })
+  it("shows icon fit padding with number steppers in one row and edits sides in style order", () => {
+    const onChange = vi.fn()
+    const fieldName = "icon-text-fit-padding"
+    render(
+      <InputSpec
+        fieldName={fieldName}
+        fieldSpec={latest.layout_symbol[fieldName] as StyleFieldSpec}
+        value={[1, 2, 3, 4]}
+        onChange={onChange}
+      />,
+    )
+    const inputs = ["Top", "Right", "Bottom", "Left"].map((side) => {
+      const label = screen.getByText(side).closest("label")
+      if (!label) throw new Error(`Missing padding label for ${side}`)
+      const input = screen.getByRole("textbox", { name: `${fieldName} ${side}` })
+      expect(label.contains(input)).toBe(true)
+      const field = within(label)
+      expect(field.getByRole("button", { name: "Decrease value" })).toBeTruthy()
+      expect(field.getByRole("button", { name: "Increase value" })).toBeTruthy()
+      return input
+    })
+    const grid = inputs[0].closest(".grid-cols-4")
+    expect(grid?.children).toHaveLength(4)
+    expect(inputs.every(input => grid?.contains(input))).toBe(true)
+    fireEvent.focus(inputs[1])
+    fireEvent.change(inputs[1], { target: { value: "12" } })
+    fireEvent.blur(inputs[1])
+    expect(onChange).toHaveBeenLastCalledWith(fieldName, [1, 12, 3, 4])
+  })
+
   it("labels Z order icons and commits the original style values", () => {
     const onChange = vi.fn()
     render(

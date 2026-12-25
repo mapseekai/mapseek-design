@@ -9,7 +9,7 @@ import {
   type PropertyStyleModel,
 } from "../../../style-property-mode"
 import type { StyleFieldSpec } from "../../../style-spec-types"
-import { cn } from "../../lib/utils"
+import { Button } from "../../ui/components/button"
 
 type PropertyModeSummaryProps = {
   fieldName: string
@@ -87,7 +87,7 @@ function ZoomSummaryTrack({
       <span className="relative flex h-4 min-w-0 flex-1 items-center" aria-hidden="true">
         {children}
         <svg
-          className="pointer-events-none absolute inset-y-0 left-(--marker-left) h-4 w-1 -translate-x-1/2"
+          className="pointer-events-none absolute inset-y-0 left-(--marker-left) size-full max-w-1 -translate-x-1/2"
           style={{ "--marker-left": `${position}%` } as React.CSSProperties}
           viewBox="0 0 4 16"
         >
@@ -104,14 +104,14 @@ function ZoomSummaryTrack({
 
 function ZoomColorSummary({ model }: { model: ZoomStyleModel }) {
   const currentZoom = useEditorUiStore((state) => state.mapView.zoom)
-  const gradient = [
+  const gradient = useMemo(() => [
     `${model.stops[0].value} 0%`,
     ...model.stops.map(
       (stop) =>
         `${stop.value} ${Math.min(100, Math.max(0, (stop.zoom / MAX_ZOOM) * 100))}%`,
     ),
     `${model.stops[model.stops.length - 1].value} 100%`,
-  ].join(", ")
+  ].join(", "), [model.stops])
 
   return (
     <ZoomSummaryTrack
@@ -119,7 +119,7 @@ function ZoomColorSummary({ model }: { model: ZoomStyleModel }) {
       label={`Z${model.stops[0].zoom}–${model.stops[model.stops.length - 1].zoom}`}
     >
       <span
-        className="bg-dynamic h-3.5 w-full ring-1 ring-inset ring-border/70"
+        className="bg-dynamic h-3.5 w-full rounded-sm ring-1 ring-inset ring-border/70"
         style={{ "--bg-dynamic": `linear-gradient(to right, ${gradient})` } as React.CSSProperties}
       />
     </ZoomSummaryTrack>
@@ -139,18 +139,20 @@ function ZoomNumberSummary({
     [model, fieldSpec],
   )
   const currentEvaluated = evaluateCompiledAtZoom(compiled, fieldSpec, currentZoom)
-  const nums = model.stops.map((s) => s.value as number)
-  const min = Math.min(...nums)
-  const range = Math.max(...nums) - min || 1
-  const points = model.stops.map((s) => ({
-    x: Math.min(100, Math.max(0, (s.zoom / MAX_ZOOM) * 100)),
-    y: 16 - (((s.value as number) - min) / range) * 12,
-  }))
-  const polyline = [
-    `0,${points[0].y}`,
-    ...points.map((p) => `${p.x},${p.y}`),
-    `100,${points[points.length - 1].y}`,
-  ].join(" ")
+  const polyline = useMemo(() => {
+    let min = Infinity
+    let max = -Infinity
+    for (const stop of model.stops) {
+      min = Math.min(min, stop.value as number)
+      max = Math.max(max, stop.value as number)
+    }
+    const range = max - min || 1
+    const y = (value: unknown) => 16 - (((value as number) - min) / range) * 12
+    const points = model.stops.map(({ zoom, value }) =>
+      `${Math.min(100, Math.max(0, (zoom / MAX_ZOOM) * 100))},${y(value)}`,
+    )
+    return [`0,${y(model.stops[0].value)}`, ...points, `100,${y(model.stops[model.stops.length - 1].value)}`].join(" ")
+  }, [model.stops])
 
   const label =
     currentEvaluated !== null
@@ -161,7 +163,7 @@ function ZoomNumberSummary({
     <ZoomSummaryTrack zoom={currentZoom} label={label}>
       <svg
         viewBox="0 0 100 18"
-        className="h-4 min-w-0 flex-1 overflow-visible"
+        className="size-full min-w-0 flex-1 overflow-visible"
         preserveAspectRatio="none"
         aria-hidden="true"
       >
@@ -246,7 +248,7 @@ export const PropertyModeSummary: React.FC<PropertyModeSummaryProps> = ({
             {colorDots.map((c, idx) => (
               <span
                 key={idx}
-                className="bg-(--swatch-bg) size-2.5 border border-border/60"
+                className="bg-(--swatch-bg) size-2.5 rounded-sm border border-border/60"
                 style={{ "--swatch-bg": c } as React.CSSProperties}
               />
             ))}
@@ -273,7 +275,7 @@ export const PropertyModeSummary: React.FC<PropertyModeSummaryProps> = ({
       <span className="flex min-w-0 flex-1 items-center gap-1.5">
         {firstColor && lastColor ? (
           <span
-            className="bg-dynamic size-3.5 shrink-0 border border-border/60"
+            className="bg-dynamic size-3.5 shrink-0 rounded-sm border border-border/60"
             style={
               { "--bg-dynamic": `linear-gradient(135deg, ${firstColor}, ${lastColor})` } as React.CSSProperties
             }
@@ -295,7 +297,7 @@ export const PropertyModeSummary: React.FC<PropertyModeSummaryProps> = ({
     content = (
       <span className="flex min-w-0 flex-1 items-center gap-2">
         <span
-          className="bg-dynamic h-3.5 min-w-0 flex-1 border border-border/70"
+          className="bg-dynamic h-3.5 min-w-0 flex-1 rounded-sm border border-border/70"
           style={{ "--bg-dynamic": `linear-gradient(to right, ${gradient})` } as React.CSSProperties}
         />
         <span className="shrink-0 font-mono text-body-xs text-muted-foreground">
@@ -318,26 +320,22 @@ export const PropertyModeSummary: React.FC<PropertyModeSummaryProps> = ({
   }
 
   return (
-    <button
+    <Button
       type="button"
+      variant="field"
+      size="sm-compact"
       onClick={onClick}
       data-wd-key={`styling-summary:${fieldName}`}
       aria-expanded={active}
-      className={cn(
-        "flex h-7 w-full min-w-0 cursor-pointer items-center gap-2 border px-2 text-left text-body-sm transition-colors",
-        "focus-visible:ring-3 focus-visible:ring-ring focus-visible:outline-none",
-        active
-          ? "border-primary/60 bg-selection-bg/60 text-foreground"
-          : "border-input bg-muted/25 text-foreground hover:border-border-strong hover:bg-muted/50",
-      )}
+      className="w-full min-w-0 justify-start"
     >
-      {content}
+      <span className="flex min-w-0 flex-1 items-center text-start">{content}</span>
       {hasTransition && (
         <span
           title={t("Transition configured")}
-          className="size-1.5 shrink-0 bg-primary"
+          className="size-1.5 shrink-0 rounded-full bg-primary"
         />
       )}
-    </button>
+    </Button>
   )
 }

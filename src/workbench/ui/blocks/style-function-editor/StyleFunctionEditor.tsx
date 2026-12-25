@@ -1,38 +1,38 @@
 import type * as React from "react"
 
 import { Button, type buttonVariants } from "../../components/button"
+import {
+  Table,
+  TableBody,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "../../components/table"
 import { cn } from "../../lib/utils"
 import type { StyleFunctionStopsTableProps } from "./types"
 
 type ButtonVariant = NonNullable<Parameters<typeof buttonVariants>[0]>["variant"]
 
 export function StyleFunctionStopsTable({
-  caption,
+  label,
   columns,
   children,
   className,
 }: StyleFunctionStopsTableProps) {
   return (
     <div className={cn("mt-6", className)}>
-      <table data-slot="style-function-stops-table" className="w-full table-fixed border-collapse">
-        <caption className="mb-2 text-left text-body-md-strong tracking-wider text-muted-foreground uppercase">
-          {caption}
-        </caption>
-        <thead>
-          <tr className="border-b border-border text-body-sm text-muted-foreground uppercase">
+      <Table data-slot="style-function-stops-table" aria-label={label} size="sm" className="table-fixed">
+        <TableHeader>
+          <TableRow>
             {columns.map((column) => (
-              <th
-                key={column.id}
-                className={cn("pb-1 text-left font-semibold", column.className)}
-                colSpan={column.colSpan}
-              >
+              <TableHead key={column.id} className={column.className} colSpan={column.colSpan}>
                 {column.label}
-              </th>
+              </TableHead>
             ))}
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-border/30">{children}</tbody>
-      </table>
+          </TableRow>
+        </TableHeader>
+        <TableBody>{children}</TableBody>
+      </Table>
     </div>
   )
 }

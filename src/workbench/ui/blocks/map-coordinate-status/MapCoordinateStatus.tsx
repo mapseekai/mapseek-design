@@ -1,9 +1,13 @@
-import * as React from "react"
+"use client"
+
 import { IconChevronDown, IconMap2, IconWorld, type Icon as TablerIcon } from "@tabler/icons-react"
+import * as React from "react"
+import { CrsPicker } from "../crs-picker"
 import { Button } from "../../components/button"
 import { Popover, PopoverContent, PopoverTrigger } from "../../components/popover"
+import { Tag } from "../../components/tag"
+import { resolveLabels } from "../../lib/mapseek-labels"
 import { cn } from "../../lib/utils"
-import { CrsPicker } from "../crs-picker"
 import type {
   MapCoordinateStatusLabels,
   MapCoordinateStatusProps,
@@ -39,11 +43,13 @@ function formatDegree(value: number, positive: string, negative: string) {
   return `${Math.abs(value).toFixed(4)}° ${suffix}`
 }
 
+const projectedMeters = new Intl.NumberFormat(undefined, {
+  maximumFractionDigits: 2,
+  minimumFractionDigits: 2,
+})
+
 function formatProjected(value: number) {
-  return `${value.toLocaleString(undefined, {
-    maximumFractionDigits: 2,
-    minimumFractionDigits: 2,
-  })} m`
+  return `${projectedMeters.format(value)} m`
 }
 
 function formatLevel(zoom?: number | null, scale?: number | null) {
@@ -101,6 +107,66 @@ function buildReadouts({
   ]
 }
 
+type CrsSwitcherProps = Pick<MapCoordinateStatusProps,
+  "crs" | "onCrsChange" | "allowedEpsgs" | "extraItems" | "pickerClassName"
+> & { switchLabel: string }
+
+const CrsSwitcher = React.memo(function CrsSwitcher({
+  crs, switchLabel, onCrsChange, allowedEpsgs, extraItems, pickerClassName,
+}: CrsSwitcherProps) {
+  const trigger = React.useRef<HTMLButtonElement>(null)
+  const [open, setOpen] = React.useState(false)
+  const projected = isProjectedCrs(crs)
+  const CrsIcon: TablerIcon = projected ? IconMap2 : IconWorld
+
+  async function handleCrsChange(epsg: string) {
+    setOpen(false)
+    if (epsg === crs) return
+    await onCrsChange?.(epsg)
+  }
+
+  return (
+    <div className="flex min-h-7 items-center px-1.5 sm:min-h-0">
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger
+          render={
+            <Button
+              ref={trigger}
+              variant="plain"
+              size="content"
+              aria-label={`${crs} · ${switchLabel}`}
+              className="h-auto"
+            >
+              <Tag>
+                <CrsIcon aria-hidden data-icon="inline-start" />
+                {crs}
+                <IconChevronDown aria-hidden data-icon="inline-end" />
+              </Tag>
+            </Button>
+          }
+        />
+        <PopoverContent
+          finalFocus={trigger}
+          variant="bare"
+          side="top"
+          align="start"
+          sideOffset={8}
+          className="w-auto"
+          positionMethod="fixed"
+        >
+          <CrsPicker
+            value={crs}
+            allowedEpsgs={allowedEpsgs}
+            extraItems={extraItems}
+            className={cn("border-0", pickerClassName)}
+            onChange={handleCrsChange}
+          />
+        </PopoverContent>
+      </Popover>
+    </div>
+  )
+})
+
 /**
  * Floating CRS switcher + coordinate readout for map editors.
  * Data is controlled by the caller; this component only owns popover state.
@@ -118,11 +184,7 @@ export function MapCoordinateStatus({
   className,
   pickerClassName,
 }: MapCoordinateStatusProps) {
-  const trigger = React.useRef<HTMLButtonElement>(null)
-  const [open, setOpen] = React.useState(false)
-  const labels = { ...DEFAULT_LABELS, ...labelsProp }
-  const projected = isProjectedCrs(crs)
-  const CrsIcon: TablerIcon = projected ? IconMap2 : IconWorld
+  const labels = resolveLabels(DEFAULT_LABELS, labelsProp)
   const displayReadouts =
     readouts ??
     buildReadouts({
@@ -133,54 +195,32 @@ export function MapCoordinateStatus({
       labels,
     })
 
-  async function handleCrsChange(epsg: string) {
-    setOpen(false)
-    if (epsg === crs) return
-    await onCrsChange?.(epsg)
-  }
-
   return (
     <div
       data-slot="map-coordinate-status"
       className={cn(
-        "flex h-7 items-stretch rounded-lg border border-border/80 bg-card/95 font-mono text-body-xs text-foreground shadow-xs",
+        "flex h-auto max-w-full flex-wrap items-stretch overflow-hidden rounded-md border border-border bg-card font-mono text-body-sm-medium text-foreground sm:h-7 sm:flex-nowrap",
         className,
       )}
     >
-      <div className="flex items-center px-0.5">
-        <Popover open={open} onOpenChange={setOpen}>
-          <PopoverTrigger
-            render={
-              <Button ref={trigger} variant="ghost" aria-label={`${crs} · ${labels.switchCrs}`} size="xs">
-                <CrsIcon size={11} stroke={1.75} className="shrink-0" />
-                {crs}
-                <IconChevronDown size={10} data-icon="inline-end" className="opacity-70" />
-              </Button>
-            }
-          />
-          <PopoverContent finalFocus={trigger} padding="none" side="top" align="start" sideOffset={8} className="w-auto">
-            <CrsPicker
-              value={crs}
-              allowedEpsgs={allowedEpsgs}
-              extraItems={extraItems}
-              className={cn("border-0", pickerClassName)}
-              onChange={handleCrsChange}
-            />
-          </PopoverContent>
-        </Popover>
-      </div>
+      <CrsSwitcher
+        crs={crs}
+        switchLabel={labels.switchCrs}
+        onCrsChange={onCrsChange}
+        allowedEpsgs={allowedEpsgs}
+        extraItems={extraItems}
+        pickerClassName={pickerClassName}
+      />
       {displayReadouts.map((item) => (
         <div
           key={item.key}
           className={cn(
-            "flex items-center border-l border-border px-2 whitespace-nowrap",
+            "flex min-h-7 items-center border-l border-border px-1.5 whitespace-nowrap sm:min-h-0 sm:px-2.5",
             !readouts && item.key !== "zoom" && item.key !== "scale" && "hidden @xl:flex",
           )}
         >
-          <span className="mr-1 text-body-xs tracking-label text-muted-foreground uppercase">
-            {item.label}
-          </span>
-          {item.value}
+          <span className="mr-1.5 text-label-md text-muted-foreground uppercase">{item.label}</span>
+          <span className="tnum">{item.value}</span>
         </div>
       ))}
     </div>

@@ -58,6 +58,73 @@ function fixture(
   render(<Fixture />)
   return commit
 }
+it("keeps the advanced filter table labelled and expands a predicate beneath its threshold", () => {
+  const onChange = vi.fn()
+  const rank = (n: number) => ["<=", ["get", "rank"], n]
+  const value = ["step", ["zoom"], rank(2), 5, rank(2), 6, rank(4), 7, rank(5),
+    8, rank(9), 10, [">=", ["get", "rank"], 1], 11, [">=", ["get", "rank"], 1]]
+  render(<ExpressionForm spec={{ type: "filter" }} value={value} onChange={onChange} />)
+  const table = screen.getByRole<HTMLTableElement>("table", { name: "按缩放级别" })
+  expect(table.caption).toBeNull()
+  expect(table.tBodies[0].rows).toHaveLength(6)
+  const trigger = screen.getByRole("button", { name: "编辑输出值 3" })
+  fireEvent.click(trigger)
+  const detail = trigger.closest("tr")?.nextElementSibling
+  expect(detail?.querySelector("td")?.colSpan).toBe(3)
+  const input = screen.getByRole("textbox", { name: "rank ≤" })
+  expect(detail?.contains(input)).toBe(true)
+  expect(input).toHaveProperty("value", "5")
+  expect(screen.getByRole("combobox", { name: "字段" })).toHaveProperty("value", "rank")
+  expect(screen.getByRole("combobox", { name: "判断" }).textContent).toContain("≤")
+  expect(onChange).not.toHaveBeenCalled()
+  fireEvent.change(input, { target: { value: "8" } })
+  expect(onChange).toHaveBeenCalledExactlyOnceWith(value.map((item, i) => i === 8 ? rank(8) : item))
+  const next = screen.getByRole("button", { name: "编辑输出值 4" })
+  fireEvent.click(next)
+  expect(trigger.getAttribute("aria-expanded")).toBe("false")
+  expect(screen.getByRole("textbox", { name: "rank ≤" })).toHaveProperty("value", "9")
+  fireEvent.click(next)
+  expect(screen.queryByRole("textbox", { name: "rank ≤" })).toBeNull()
+})
+
+it("opens a zoom default directly and writes only the default comparison", () => {
+  const onChange = vi.fn()
+  const value = ["step", ["zoom"], ["<=", ["get", "rank"], 2], 6, ["<=", ["get", "rank"], 4]]
+  render(<ExpressionForm spec={{ type: "filter" }} value={value} onChange={onChange} />)
+  fireEvent.click(screen.getByRole("button", { name: "默认值 · rank ≤ 2" }))
+  expect(screen.getByRole("combobox", { name: "字段" })).toHaveProperty("value", "rank")
+  const input = screen.getByRole("textbox", { name: "rank ≤" })
+  expect(input).toHaveProperty("value", "2")
+  expect(onChange).not.toHaveBeenCalled()
+  fireEvent.change(input, { target: { value: "3" } })
+  expect(onChange).toHaveBeenCalledExactlyOnceWith(value.map((item, i) => i === 2 ? ["<=", ["get", "rank"], 3] : item))
+})
+
+it.each([
+  ["其他属性值", ["match", ["get", "kind"], "city", true]],
+  ["其他情况", ["case", ["has", "name"], true]],
+] as const)("edits %s after one click without changing other branches", (label, prefix) => {
+  const onChange = vi.fn()
+  const value = [...prefix, ["==", ["get", "class"], "true"]]
+  render(<ExpressionForm spec={{ type: "filter" }} value={value} onChange={onChange} />)
+  fireEvent.click(screen.getByRole("button", { name: label + ' · class = "true"' }))
+  const input = screen.getByRole("textbox", { name: "class =" })
+  expect(input).toHaveProperty("value", "true")
+  fireEvent.change(input, { target: { value: "town" } })
+  fireEvent.blur(input)
+  expect(onChange).toHaveBeenCalledExactlyOnceWith([...prefix, ["==", ["get", "class"], "town"]])
+})
+
+it("exposes nested and negated comparisons directly when a filter rule opens", () => {
+  const onChange = vi.fn()
+  const value = ["all", ["==", ["get", "class"], "town"], ["!", ["any", ["has", "hidden"], [">", ["get", "rank"], 8]]]]
+  render(<ExpressionForm spec={{ type: "filter" }} value={value} onChange={onChange} />)
+  fireEvent.click(screen.getByRole("button", { name: "值 · 全部条件满足" }))
+  expect(screen.getByRole("textbox", { name: "class =" })).toHaveProperty("value", "town")
+  fireEvent.change(screen.getByRole("textbox", { name: "rank >" }), { target: { value: "7" } })
+  expect(onChange).toHaveBeenCalledExactlyOnceWith(["all", value[1], ["!", ["any", ["has", "hidden"], [">", ["get", "rank"], 7]]]])
+})
+
 it("edits imported zoom interpolation without converting or mutating it", () => {
   const commit = fixture(original)
   expect(commit).not.toHaveBeenCalled()
@@ -73,7 +140,7 @@ it("edits imported zoom interpolation without converting or mutating it", () => 
   )
   expect(parsed.result).toBe("success")
   if (parsed.result === "success") expect(parsed.value.evaluate({ zoom: 14.5 })).toBeCloseTo(0.5)
-  expect(document.querySelector("details")?.open).toBe(false)
+  expect(screen.getByRole("button", { name: "高级表达式" }).getAttribute("aria-expanded")).toBe("false")
 })
 it.each([10, 12])(
   "keeps invalid threshold %s editable while rejecting map updates",
@@ -190,10 +257,7 @@ it("validates nested variable expressions in the full property context", async (
     ["interpolate", ["exponential", 1.5], ["var", "size"], 0, 2, 100, 10],
   ]
   const commit = fixture(value, latest.paint_circle["circle-radius"], "circle-radius")
-  const details = screen.getByText("设置规则 · 定义变量").closest("details")
-  if (!details) throw new Error("Expected details element")
-  details.open = true
-  fireEvent(details, new Event("toggle"))
+  fireEvent.click(screen.getByRole("button", { name: "设置规则 · 定义变量" }))
   await screen.findByRole("textbox", { name: "输出值 1" })
   fireEvent.change(screen.getByRole("textbox", { name: "输出值 1" }), { target: { value: "3" } })
   expect(commit).toHaveBeenLastCalledWith([

@@ -52,7 +52,7 @@ function ZoomTrackPreview({
     ].join(", ")
     track = (
       <div
-        className="bg-dynamic h-8 w-full border border-border/70"
+        className="bg-dynamic h-8 w-full rounded-sm border border-border/70"
         style={{ "--bg-dynamic": `linear-gradient(to right, ${gradient})` } as React.CSSProperties}
       />
     )
@@ -72,7 +72,7 @@ function ZoomTrackPreview({
     track = (
       <svg
         viewBox="0 0 240 32"
-        className="h-10 w-full border border-border/70 bg-muted/30"
+        className="h-10 w-full rounded-md border border-border/70 bg-muted/30"
         preserveAspectRatio="none"
       >
         <polyline
@@ -85,7 +85,7 @@ function ZoomTrackPreview({
       </svg>
     )
   } else {
-    track = <div className="h-3 w-full border border-border bg-muted/50" />
+    track = <div className="h-3 w-full rounded-sm border border-border bg-muted/50" />
   }
 
   return (
@@ -108,7 +108,7 @@ function ZoomTrackPreview({
             aria-label={`Z${stop.zoom}`} title={`Z${stop.zoom}`}
             onClick={() => onSelectStop(idx)}
             className={cn(
-              "left-(--stop-left) bg-(--stop-bg) absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 cursor-pointer border-2 border-white shadow-sm transition-transform hover:scale-125",
+              "left-(--stop-left) bg-(--stop-bg) absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 cursor-pointer rounded-sm border-2 border-card shadow-sm transition-transform hover:scale-125 focus-visible:outline-ring",
               activeStopIdx === idx && "scale-125 ring-2 ring-primary",
             )}
             style={
@@ -264,7 +264,7 @@ export const ZoomStylingSection: React.FC<ZoomStylingSectionProps> = ({
       )}
 
       {model.method === "step" && (
-        <div className="flex items-center gap-2 border border-border bg-muted/30 p-2">
+        <div className="flex items-center gap-2 rounded-md border border-border bg-muted/30 p-2">
           <span className="w-20 shrink-0 font-mono text-body-sm text-muted-foreground">
             &lt; Z{model.stops[0]?.zoom ?? 0}
           </span>
@@ -291,7 +291,7 @@ export const ZoomStylingSection: React.FC<ZoomStylingSectionProps> = ({
           <div
             key={idx}
             className={cn(
-              "grid-cols-zoom-stop-row grid items-center gap-2 p-0.5 transition-colors",
+              "grid-cols-zoom-stop-row grid items-center gap-2 rounded-md p-0.5 transition-colors",
               activeStopIdx === idx && "bg-selection-bg/60",
             )}
           >

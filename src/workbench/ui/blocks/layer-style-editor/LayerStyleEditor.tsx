@@ -145,22 +145,16 @@ export function LayerStyleEditor({
         onValueChange={(next) => {
           if (typeof next === "string") setActiveTab(next)
         }}
-        spacing="none"
+        variant="flush"
         className="flex min-h-0 grow flex-col overflow-hidden"
       >
         <div
           data-slot="layer-style-editor-tabs"
-          className={cn("shrink-0 border-b border-border bg-card px-3 pb-1", footerClassName)}
+          className={cn("shrink-0 border-b border-border bg-card px-3 pb-2", footerClassName)}
         >
-          <TabsList
-            variant="line"
-            className="grid-cols-dynamic grid h-8 w-full"
-            style={
-              { "--grid-cols": `repeat(${tabs.length}, minmax(0, 1fr))` } as React.CSSProperties
-            }
-          >
+          <TabsList aria-label={ariaLabel} className="w-full">
             {tabs.map((tab) => (
-              <TabsTrigger key={tab.id} value={tab.id} onPointerEnter={tab.preload} onFocus={tab.preload} className="h-7">
+              <TabsTrigger key={tab.id} value={tab.id} onPointerEnter={tab.preload} onFocus={tab.preload}>
                 {tab.label}
               </TabsTrigger>
             ))}

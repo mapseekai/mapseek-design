@@ -1,5 +1,6 @@
 import type { StyleFieldSpec } from "../../style-spec-types"
 import { IconArrowBackUp, IconPlus, IconTrash } from "@tabler/icons-react"
+import { DisclosureSection } from "./DisclosureSection"
 import { InputNumber, InputString } from "../ui/blocks/form-inputs/index"
 import { Button } from "../ui/components/button"
 import capitalize from "lodash.capitalize"
@@ -280,8 +281,7 @@ export function StructuredExpressionEditor({
                   />
                 )}
               </Block>
-              <details>
-                <summary>{t("Section fonts and options")}</summary>
+              <DisclosureSection title={t("Section fonts and options")}>
                 <InputJson
                   lintType="json"
                   value={options}
@@ -290,7 +290,7 @@ export function StructuredExpressionEditor({
                   }
                   onChange={(next) => onChange(withOptions(next))}
                 />
-              </details>
+              </DisclosureSection>
               <Button
                 size="sm"
                 variant="ghost"

@@ -1,5 +1,9 @@
 import type * as React from "react"
+import { IconX } from "@tabler/icons-react"
 
+import { Alert } from "../../components/alert"
+import { Button } from "../../components/button"
+import { Kbd } from "../../components/kbd"
 import { cn } from "../../lib/utils"
 import type {
   StyleEditorModalActionsProps,
@@ -18,7 +22,7 @@ export function StyleEditorModalSection({
   return (
     <section className={cn("flex flex-col gap-4 not-last:mb-8", className)}>
       {title ? (
-        <h1 className="m-0 border-b border-border pb-1 text-headline-lg font-semibold">{title}</h1>
+        <h3 className="m-0 border-b border-border pb-1 text-headline-sm">{title}</h3>
       ) : null}
       {description ? <p className="text-body-md text-muted-foreground">{description}</p> : null}
       {children}
@@ -33,24 +37,21 @@ export function StyleEditorModalAlert({
   className,
 }: StyleEditorModalAlertProps) {
   return (
-    <div
-      className={cn(
-        "mb-4 flex items-center gap-3 bg-destructive/10 p-3 text-destructive",
-        className,
-      )}
-    >
+    <Alert variant="destructive" layout="inline" className={cn("mb-4 items-center", className)}>
       <span className="min-w-0 flex-1 text-body-md">{children}</span>
       {onDismiss ? (
-        <button
+        <Button
           type="button"
+          variant="destructive-ghost"
+          size="icon-xs"
           onClick={onDismiss}
           aria-label={dismissLabel}
-          className="flex size-6 shrink-0 cursor-pointer items-center justify-center text-headline-lg leading-none hover:bg-destructive/10"
+          className="shrink-0"
         >
-          ×
-        </button>
+          <IconX size={14} stroke={1.75} />
+        </Button>
       ) : null}
-    </div>
+    </Alert>
   )
 }
 
@@ -66,10 +67,10 @@ export function StyleEditorModalTile({
   className,
 }: StyleEditorModalTileProps) {
   return (
-    <button
+    <Button variant="card" size="content"
       type="button"
       className={cn(
-        "group flex w-full cursor-pointer flex-col overflow-hidden border border-border bg-background text-left transition-colors hover:border-primary hover:bg-muted/50",
+        "group w-full flex-col overflow-hidden",
         className,
       )}
       aria-label={typeof title === "string" ? title : undefined}
@@ -90,7 +91,7 @@ export function StyleEditorModalTile({
           imageUrl ? ({ "--bg-image-dynamic": `url(${imageUrl})` } as React.CSSProperties) : undefined
         }
       />
-    </button>
+    </Button>
   )
 }
 
@@ -101,7 +102,7 @@ export function StyleEditorModalSourceCard({
   className,
 }: StyleEditorModalSourceCardProps) {
   return (
-    <section className={cn("mb-4 overflow-hidden border border-border", className)}>
+    <section className={cn("mb-4 overflow-hidden rounded-lg border border-border", className)}>
       <header className="flex items-center border-b border-border bg-muted/50 px-4 py-2">
         <span className="min-w-0 flex-1 truncate font-mono text-body-md">{title}</span>
         {action ? <div className="shrink-0">{action}</div> : null}
@@ -112,10 +113,5 @@ export function StyleEditorModalSourceCard({
 }
 
 export function StyleEditorModalKbd({ className, ...props }: React.ComponentProps<"kbd">) {
-  return (
-    <kbd
-      className={cn("bg-muted px-2 py-0.5 font-mono text-body-md whitespace-nowrap", className)}
-      {...props}
-    />
-  )
+  return <Kbd className={className} {...props} />
 }

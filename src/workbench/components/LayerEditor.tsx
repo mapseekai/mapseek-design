@@ -11,6 +11,7 @@ import { isLayerHidden } from "../lib/layer-visibility"
 import { LayerDataPopover } from "./LayerEditor/LayerDataPopover"
 import { LayerStyleEditor, type LayerStyleEditorTab } from "../ui/blocks/layer-style-editor"
 import { Button } from "../ui/components/button"
+import { Tooltip } from "../ui/components/tooltip"
 import { preloadJsonEditor } from "./InputJson"
 import IconLayer from "./IconLayer"
 import { LayerAppearanceEditor } from "./LayerEditor/LayerAppearanceEditor"
@@ -189,16 +190,17 @@ function LayerEditor({
       )}
       icon={<IconLayer type={layer.type} className="size-4" />}
       headerActions={<>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          aria-label={visibilityLabel}
-          title={visibilityLabel}
-          onClick={() => onLayerVisibilityToggle(layerIndex)}
-        >
-          {isHidden ? <IconEyeOff size={16} stroke={1.75} /> : <IconEye size={16} stroke={1.75} />}
-        </Button>
+        <Tooltip content={visibilityLabel}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label={visibilityLabel}
+            onClick={() => onLayerVisibilityToggle(layerIndex)}
+          >
+            {isHidden ? <IconEyeOff size={16} stroke={1.75} /> : <IconEye size={16} stroke={1.75} />}
+          </Button>
+        </Tooltip>
         <LayerActionsMenu layerIndex={layerIndex} hidden={isHidden}
           folders={folders} folder={folder} onFile={onFile}
           isFirstLayer={isFirstLayer} isLastLayer={isLastLayer} onMoveLayer={onMoveLayer}

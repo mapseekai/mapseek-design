@@ -79,12 +79,12 @@ export default function InputFont(props: InputFontProps) {
           <fieldset className="w-full min-w-0 space-y-1 border-y border-border py-2" aria-label={t("Font priority")}>
             {stack.map((id, i) => (
               <div key={i} className="flex min-w-0 items-center gap-1">
-                <button type="button" title={label(id)} aria-pressed={index === i}
-                  className="flex h-7 min-w-0 flex-1 cursor-pointer items-center gap-2 px-2 text-body-sm hover:bg-muted aria-pressed:bg-selection-bg aria-pressed:text-primary"
+                <Button type="button" title={label(id)} aria-pressed={index === i}
+                  variant="ghost" size="sm" selected={index === i} className="min-w-0 flex-1 justify-start"
                   onClick={() => { setTarget(i); setSearch("") }}>
                   <span className="w-14 shrink-0 text-start">{t(i ? "Fallback font" : "Primary font")}</span>
                   <span className="min-w-0 truncate text-start">{label(id)}</span>
-                </button>
+                </Button>
                 <Button size="icon-xs" variant="ghost" disabled={!i} aria-label={t("Move font up")} onClick={() => {
                   const next = [...stack]
                   next.splice(i - 1, 0, ...next.splice(i, 1))
@@ -116,14 +116,14 @@ export default function InputFont(props: InputFontProps) {
         {matches.length > 0 ? (
           <div className="max-h-48 shrink-0 overflow-y-auto">
             {matches.map(id => (
-              <button type="button" key={id} title={id} disabled={index === stack.length && stack.includes(id)}
+              <Button type="button" key={id} title={id} disabled={index === stack.length && stack.includes(id)}
                 aria-pressed={stack[index] === id}
-                className="flex h-8 w-full cursor-pointer items-center gap-2 px-2 text-body-sm hover:bg-muted disabled:opacity-50 aria-pressed:bg-selection-bg aria-pressed:text-primary"
+                variant="ghost" size="item" selected={stack[index] === id} className="w-full justify-start"
                 onClick={() => choose(id)}>
                 <IconTypography size={14} className="shrink-0" />
-                <span className="min-w-0 truncate text-start">{label(id)}</span>
+                <span className="min-w-0 text-start text-body-sm wrap-anywhere">{label(id)}</span>
                 {stack[index] === id && <IconCheck size={14} className="ms-auto shrink-0" />}
-              </button>
+              </Button>
             ))}
           </div>
         ) : !manual && <p className="py-2 text-center text-body-sm text-muted-foreground">{t(query ? "No matching fonts." : "No fonts available.")}</p>}

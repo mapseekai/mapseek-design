@@ -9,3 +9,10 @@ it.each(["$type", "$id"])("preserves source has predicates on %s when a sibling 
     expect(restoreComparisons(rows)).toEqual(["all", predicate, ["==", ["get", "class"], "rail"]])
   }
 })
+
+it.each(["$type", "$id"])("keeps explicit get expressions when editing %s", key => {
+  const filter = ["all", ["==", ["get", key], "road"]]
+  const rows = comparisonRows(filter, true)
+  if (!rows) throw new Error("Expected editable expression")
+  expect(restoreComparisons(rows)).toEqual(filter)
+})

@@ -8,6 +8,8 @@ The bundle includes the MapLibre Style Spec v8 reference from `@maplibre/maplibr
 
 The full editor and the UI components it uses were extracted from the Mapseek integration baseline at commit `0b1bea5fd`. The original Muse MIT notice applies to the portions adapted from Maputnik.
 
+Shared workbench components and theme tokens were adapted from [Mapseek UI v0.1.3](https://github.com/mapseekai/mapseek-ui/releases/tag/v0.1.3) at `af52f71f8fff86695755727c6f40087fad62a8c9`. See the [Mapseek UI MIT license](LICENSES/mapseek-ui-mit.txt) and [registry source notices](src/workbench/ui/lib/mapseek-ui-notices.md).
+
 The editor stylesheet and standalone build include assets from MapLibre GL JS 6.9.1. [MapLibre GL JS license](LICENSES/maplibre-gl.txt)
 
 The style mode model and line choice control come from the pending Mapseek Design changes included in this migration.

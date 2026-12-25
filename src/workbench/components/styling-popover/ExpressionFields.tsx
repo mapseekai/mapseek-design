@@ -49,7 +49,7 @@ export function ExpressionFields({ value, layerFields, onChange }: {
         <div className="flex items-center gap-2 font-semibold text-primary">
           <IconBraces size={17} aria-hidden />
           {t("Custom expression")}
-          {Array.isArray(value) && <code className="ms-auto text-xs">{String(value[0])}</code>}
+          {Array.isArray(value) && <code className="ms-auto text-body-sm">{String(value[0])}</code>}
         </div>
         <p className="mt-1 text-body-sm text-foreground">
           {fields.length ? t("Edit field references here. All other logic stays in JSON.")
@@ -62,7 +62,7 @@ export function ExpressionFields({ value, layerFields, onChange }: {
           {fields.map(({ name, path, variable, priority }, index) => (
             <div key={path.join(".")} className="flex flex-col gap-1">
               {variable && variable !== fields[index - 1]?.variable && (
-                <code className="truncate text-xs text-muted-foreground" title={variable}>{variable}</code>
+                <code className="truncate text-body-sm text-muted-foreground" title={variable}>{variable}</code>
               )}
               <div className="flex items-center gap-2">
                 <span className="shrink-0 text-body-sm text-muted-foreground">

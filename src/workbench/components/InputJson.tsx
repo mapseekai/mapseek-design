@@ -16,7 +16,7 @@ const LazyJsonEditor = lazyPanel<JsonEditorProps>(
     return (
       <pre
         className={cn(
-          "m-0 h-90 max-h-full min-h-0 w-full overflow-auto border border-input bg-background p-2 font-mono text-body-md",
+          "m-0 h-90 max-h-full min-h-0 w-full overflow-auto rounded-lg border border-input bg-background p-2 font-mono text-body-md",
           withScroll && "h-full",
           editorClassName,
         )}

@@ -1,6 +1,7 @@
-import type { ReactNode } from "react"
 import { IconCurrentLocation, IconHome, IconMinus, IconPlus } from "@tabler/icons-react"
+import type { ReactNode } from "react"
 import { Button } from "../../components/button"
+import { Tooltip, TooltipContent, TooltipTrigger } from "../../components/tooltip"
 import { cn } from "../../lib/utils"
 import type { MapControlsProps } from "./types"
 
@@ -18,24 +19,26 @@ function MapControlButton({
   return (
     <span
       data-slot="map-control-item"
-      className={cn("group relative inline-flex", divider && "border-t border-border")}
+      className={cn("relative inline-flex", divider && "border-t border-border")}
     >
-      <Button
-        type="button"
-        variant="subtle"
-        size="icon"
-        aria-label={label}
-        onClick={onClick}
-        className="size-8"
-      >
-        {children}
-      </Button>
-      <span
-        role="tooltip"
-        className="pointer-events-none absolute top-1/2 right-full z-50 mr-1.5 -translate-y-1/2 rounded-md whitespace-nowrap bg-foreground px-2 py-1 text-body-md text-background opacity-0 transition-opacity after:absolute after:top-1/2 after:-right-1 after:size-2 after:-translate-y-1/2 after:rotate-45 after:bg-foreground group-hover:opacity-100 group-focus-within:opacity-100"
-      >
-        {label}
-      </span>
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Button
+              tone="muted"
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label={label}
+              onClick={onClick}
+              className="size-8"
+            >
+              {children}
+            </Button>
+          }
+        />
+        <TooltipContent side="left">{label}</TooltipContent>
+      </Tooltip>
     </span>
   )
 }
@@ -50,21 +53,27 @@ export function MapControls({
   className,
 }: MapControlsProps) {
   return (
-    <div className={cn("flex flex-col rounded-lg border border-border bg-card shadow-map-float", className)}>
+    <div
+      data-slot="map-controls"
+      className={cn(
+        "flex flex-col overflow-hidden rounded-md border border-border bg-card shadow-xs",
+        className,
+      )}
+    >
       <MapControlButton label={labels.zoomIn} onClick={onZoomIn}>
-        <IconPlus className="size-4" stroke={1.75} />
+        <IconPlus size={14} stroke={1.5} />
       </MapControlButton>
       <MapControlButton label={labels.zoomOut} onClick={onZoomOut} divider>
-        <IconMinus className="size-4" stroke={1.75} />
+        <IconMinus size={14} stroke={1.5} />
       </MapControlButton>
       {onLocate && (
         <MapControlButton label={labels.locate} onClick={onLocate} divider>
-          <IconCurrentLocation className="size-4" stroke={1.75} />
+          <IconCurrentLocation size={14} stroke={1.5} />
         </MapControlButton>
       )}
       {onHome && (
         <MapControlButton label={labels.home} onClick={onHome} divider>
-          <IconHome className="size-4" stroke={1.75} />
+          <IconHome size={14} stroke={1.5} />
         </MapControlButton>
       )}
     </div>

@@ -2,8 +2,6 @@ import React, { type PropsWithChildren, type ReactElement } from "react"
 import { Fieldset as UIFieldset } from "../ui/blocks/layout/index"
 import FieldDocLabel from "./FieldDocLabel"
 
-// Thin wrapper over the shared `Fieldset` layout block: injects the doc-aware
-// label when `fieldSpec` is present. See frontend/packages/ui/BLOCKS-EXTRACTION.md § layout.
 export type FieldsetProps = PropsWithChildren & {
   label?: string
   fieldSpec?: { doc?: string }

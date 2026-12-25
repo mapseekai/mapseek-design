@@ -1,10 +1,14 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
-import { afterEach, expect, it, vi } from "vitest"
+import { afterEach, beforeAll, expect, it, vi } from "vitest"
 import { createCartographySession } from "../lib/store/cartography-session"
 import { ConfirmProvider } from "../ui/components/confirm-dialog"
 import AICartographyPanel from "./AICartographyPanel"
 
+beforeAll(async () => {
+  // Keep cold module loading outside the DOM query timeout for formatted answers.
+  await import("react-markdown")
+})
 afterEach(cleanup)
 function setup() {
   const session = createCartographySession()

@@ -316,7 +316,7 @@ export default function AICartographyPanel(props: Props) {
           {error ? (
             <p
               role="alert"
-              className="max-h-20 overflow-auto bg-destructive/5 p-2 break-all text-destructive"
+              className="max-h-20 overflow-auto rounded-lg bg-destructive/5 p-2 break-all text-destructive"
             >
               {error}
             </p>
@@ -332,7 +332,7 @@ export default function AICartographyPanel(props: Props) {
             {(picked || images.length > 0) && (
               <InputGroupAddon align="block-start" className="flex-wrap">
                 {picked && (
-                  <span className="truncate bg-selection-bg px-2 py-1 text-body-sm text-primary">
+                  <span className="truncate rounded-sm bg-selection-bg px-2 py-1 text-body-sm text-primary">
                     点选范围 · {picked.target.layerId}
                   </span>
                 )}
@@ -512,7 +512,7 @@ const CartographyMessage = memo(function CartographyMessage({ message }: { messa
       </Message>
     )
   return (
-    <div className="text-body-sm leading-relaxed wrap-anywhere [&_code]:bg-muted [&_code]:px-1 [&_li]:my-1 [&_ol]:list-decimal [&_ol]:ps-5 [&_p]:my-1 [&_pre]:overflow-auto [&_pre]:bg-muted [&_pre]:p-2 [&_ul]:list-disc [&_ul]:ps-5">
+    <div className="text-body-sm leading-relaxed wrap-anywhere [&_code]:rounded-sm [&_code]:bg-muted [&_code]:px-1 [&_li]:my-1 [&_ol]:list-decimal [&_ol]:ps-5 [&_p]:my-1 [&_pre]:overflow-auto [&_pre]:rounded-md [&_pre]:bg-muted [&_pre]:p-2 [&_ul]:list-disc [&_ul]:ps-5">
       <Suspense fallback={<PlainAnswer>{message.content}</PlainAnswer>}>
         <Markdown skipHtml disallowedElements={["img", "a"]} unwrapDisallowed>
           {message.content}

@@ -116,7 +116,7 @@ describe("color edit lifecycle", () => {
       render(<Controlled />)
       const input = screen.getByLabelText<HTMLInputElement>("Layer color", { selector: "input" })
       fireEvent.focus(input)
-      const alpha = screen.getAllByRole("slider")[1]
+      const alpha = screen.getByRole("slider", { name: "Opacity" })
       fireEvent.keyDown(alpha, { key: "PageDown" })
       fireEvent.keyDown(alpha, { key: "PageDown" })
 
@@ -129,7 +129,7 @@ describe("color edit lifecycle", () => {
       ])
 
       fireEvent.focus(input)
-      expect(screen.getAllByRole("slider")[1].getAttribute("aria-valuenow")).toBe("80")
+      expect(screen.getByRole("slider", { name: "Opacity" }).getAttribute("aria-valuenow")).toBe("80")
     } finally {
       vi.useRealTimers()
     }

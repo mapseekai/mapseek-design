@@ -1,4 +1,11 @@
-import { convertFilter } from "@maplibre/maplibre-gl-style-spec"
+import { createExpression } from "@maplibre/maplibre-gl-style-spec"
+
+export function validateFilterExpression(next: unknown) {
+  const result = createExpression(next, "filter", {
+    type: "boolean", "property-type": "data-driven", transition: false,
+  })
+  return result.result === "error" ? result.value.map(error => error.message) : []
+}
 
 // Only flatten comparisons that the three inputs can represent losslessly.
 export function comparisonRows(filter: unknown[], source = false) {
@@ -27,7 +34,7 @@ export function comparisonRows(filter: unknown[], source = false) {
     const [op, get, value] = condition
     if (!["==", "!=", ">", ">=", "<", "<="].includes(op) ||
         !Array.isArray(get) || get.length !== 2 || get[0] !== "get" ||
-        typeof get[1] !== "string" || get[1].startsWith("$") ||
+        typeof get[1] !== "string" ||
         !["string", "number", "boolean"].includes(typeof value)) return
     rows.push([op, get[1], value])
   }
@@ -48,7 +55,7 @@ export function restoreComparisons(rows: unknown[]) {
       const expression = ["in", ["get", row[1]], ["literal", row.slice(2)]]
       return row[0] === "in" ? expression : ["!", expression]
     }
-    return convertFilter(row as Parameters<typeof convertFilter>[0])
+    return [row[0], ["get", row[1]], row[2]]
   })
   return op === "none" ? ["!", ["any", ...expressions]] : [op, ...expressions]
 }

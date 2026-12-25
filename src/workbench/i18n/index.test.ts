@@ -1,5 +1,9 @@
+import { latest } from "@maplibre/maplibre-gl-style-spec"
+import capitalize from "lodash.capitalize"
 import { describe, expect, it } from "vitest"
 
+import type { StyleFieldSpec } from "../../style-spec-types"
+import labelFromFieldName from "../lib/label-from-field-name"
 import de from "./locales/de.json"
 import fr from "./locales/fr.json"
 import he from "./locales/he.json"
@@ -74,6 +78,23 @@ const requiredPluralKeys: Record<string, readonly string[]> = {
   zh: ["Selected {{count}} source(s)_other"],
 }
 
+it("translates layer property labels and enum options into Chinese", () => {
+  const keys = new Set<string>()
+  for (const [group, fields] of Object.entries(latest)) {
+    if (!group.startsWith("paint_") && !group.startsWith("layout_")) continue
+    for (const [name, field] of Object.entries(fields as Record<string, StyleFieldSpec>)) {
+      keys.add(labelFromFieldName(name))
+      if (field.type === "enum") {
+        for (const value of Object.keys(field.values ?? {})) keys.add(capitalize(value))
+      }
+    }
+  }
+  expect(keys).toContain("Layer blend")
+  expect(keys).toContain("Rounded corner distance")
+  expect(keys).toContain("Normal")
+  expect([...keys].filter(key => !/\p{Script=Han}/u.test(locales.zh[key] ?? ""))).toEqual([])
+})
+
 describe("source link i18n coverage", () => {
   for (const [localeCode, dict] of Object.entries(locales)) {
     it(`contains required source-link keys for ${localeCode}`, () => {
@@ -85,5 +106,12 @@ describe("source link i18n coverage", () => {
         )
       }
     })
+  }
+})
+
+it("keeps the OpenStreetMap link in every debug dialog translation", () => {
+  const key = "<0>Open in OSM</0>. Opens the current view on openstreetmap.org"
+  for (const [locale, dict] of Object.entries(locales)) {
+    expect(dict[key], locale).toMatch(/<0>[^<]+<\/0>/)
   }
 })

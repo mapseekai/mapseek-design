@@ -217,10 +217,14 @@ describe("App toolbar wiring", () => {
     vi.spyOn(app, "setStateInUrl").mockImplementation(() => {})
     const controls = () => app.render().props.toolbar.props.children.props.children
     const inspect = () =>
-      controls().find(
-        (child: { props?: Record<string, unknown> }) =>
-          child?.props?.["aria-label"] === "Inspect properties",
-      )
+      controls()
+        .map((child: { props?: { children?: unknown; ["aria-label"]?: string } }) =>
+          child?.props?.["aria-label"] === "Inspect properties" ? child : child?.props?.children,
+        )
+        .find(
+          (child: { props?: Record<string, unknown> }) =>
+            child?.props?.["aria-label"] === "Inspect properties",
+        )
     expect(inspect().props["aria-pressed"]).toBe(false)
     inspect().props.onClick()
     expect(useEditorUiStore.getState().mapState).toBe("inspect")

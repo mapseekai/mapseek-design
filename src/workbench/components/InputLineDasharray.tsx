@@ -47,6 +47,7 @@ export const LineDasharrayRows: React.FC<LineDasharrayRowsProps> = ({
               <InputNumber
                 aria-label={rowLabel}
                 min={0}
+                rangeStep={0.5}
                 value={num}
                 onChange={(next) => {
                   const updated = [...value]

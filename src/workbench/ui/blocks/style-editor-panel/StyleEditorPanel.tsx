@@ -1,4 +1,5 @@
 import { IconChevronRight } from "@tabler/icons-react"
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "../../components/empty"
 import { cn } from "../../lib/utils"
 import { ScrollContainer } from "../layout"
 import type {
@@ -89,7 +90,7 @@ export function StyleEditorPanelCard({
   const heading = (
     <>
       {icon && (
-        <span aria-hidden="true" className="flex size-9 shrink-0 items-center justify-center rounded-none bg-primary/8 text-primary">
+        <span aria-hidden="true" className="flex size-9 shrink-0 items-center justify-center rounded-sm bg-primary/8 text-primary">
           {icon}
         </span>
       )}
@@ -106,12 +107,14 @@ export function StyleEditorPanelCard({
     </>
   )
   return (
-    <section className={cn(
-      "overflow-hidden rounded-none border border-border bg-card transition-colors",
-      (collapsible || onOpenDialog) && "hover:border-primary/40 focus-within:border-primary/50",
-      collapsible && expanded && "border-primary/40",
-      className,
-    )}>
+    <section
+      className={cn(
+        "overflow-hidden rounded-lg border border-border bg-card transition-colors",
+        (collapsible || onOpenDialog) && "hover:border-primary/40 focus-within:border-primary/50",
+        collapsible && expanded && "border-primary/40",
+        className,
+      )}
+    >
       <header className={cn(
         "flex items-center gap-2",
         onOpenDialog ? "pe-2" : "px-3",
@@ -124,7 +127,7 @@ export function StyleEditorPanelCard({
             aria-expanded={collapsible ? expanded : undefined}
             onClick={onOpenDialog ?? (() => onOpenChange?.(!expanded))}
             className={cn(
-              "flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 py-2.5 text-start outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring",
+              "flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-md py-2.5 text-start outline-none focus-visible:ring-(length:--focus-ring-width) focus-visible:ring-inset focus-visible:ring-ring/50",
               onOpenDialog && "ps-3",
             )}
           >
@@ -153,14 +156,14 @@ export function StyleEditorPanelCard({
 
 export function StyleEditorPanelEmpty({ icon, hint, children, className }: StyleEditorPanelEmptyProps) {
   return (
-    <output  className={cn("flex flex-col items-center gap-1.5 px-4 text-center", icon ? "pt-20" : "py-6", className)}>
-      {icon && (
-        <span aria-hidden="true" className="mb-3 flex size-14 items-center justify-center rounded-none border border-primary/10 bg-primary/5 text-primary">
-          {icon}
-        </span>
-      )}
-      <p className="m-0 text-body-md font-semibold text-foreground">{children}</p>
-      {hint && <p className="m-0 max-w-60 text-body-sm leading-relaxed text-muted-foreground">{hint}</p>}
+    <output className={cn("block w-full", icon ? "pt-12" : undefined, className)}>
+      <Empty variant="transparent" size={icon ? "default" : "sm"}>
+        <EmptyHeader>
+          {icon && <EmptyMedia variant="icon">{icon}</EmptyMedia>}
+          <EmptyTitle>{children}</EmptyTitle>
+          {hint && <EmptyDescription>{hint}</EmptyDescription>}
+        </EmptyHeader>
+      </Empty>
     </output>
   )
 }

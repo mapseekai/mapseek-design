@@ -1,4 +1,5 @@
 import { useCallback, useDeferredValue, useEffectEvent, useEffect, useMemo, useRef, useState } from "react"
+import { DisclosureSection } from "./DisclosureSection"
 import { MapToolLoading } from "./MapToolLoading"
 import { MapToolPopup } from "./MapToolPopup"
 import { PickedStyleFields } from "./PickedStyleFields"
@@ -9,8 +10,11 @@ import {
   type MapCommentTarget,
   type MapStyleEditChangeValue,
 } from "../../index"
+import { StyleEditorPanelEmpty } from "../ui/blocks/style-editor-panel"
+import { Alert } from "../ui/components/alert"
 import { Dialog, DialogContent, DialogFooter } from "../ui/components/dialog"
 import { Button } from "../ui/components/button"
+import { Tag } from "../ui/components/tag"
 import { Textarea } from "../ui/components/textarea"
 import { Select } from "../ui/components/select"
 import { Checkbox } from "../ui/components/checkbox"
@@ -305,8 +309,8 @@ export default function MapDesignTools(props: Props) {
       const element = document.createElement("button")
       element.textContent = String(index + 1)
       element.className =
-        "cursor-pointer rounded-full size-7 shadow-md border-2 border-white text-white font-mono " +
-        (note.resolved ? "bg-muted-foreground" : "bg-primary")
+        "cursor-pointer rounded-full size-7 shadow-map-float border-2 border-card font-mono text-body-sm-medium focus-visible:outline-ring " +
+        (note.resolved ? "bg-muted-foreground text-background" : "bg-primary text-primary-foreground")
       element.setAttribute("aria-label", `批注 ${index + 1}: ${note.text.slice(0, 80)}`)
       element.addEventListener("click", (event) => {
         event.stopPropagation()
@@ -320,7 +324,7 @@ export default function MapDesignTools(props: Props) {
     if (!map || !point || editing || pending || tab === "history") return
     const element = document.createElement("div")
     element.className =
-      "pointer-events-none size-4 rounded-full bg-primary border-2 border-white shadow-md ring-4 ring-primary/25"
+      "pointer-events-none size-4 rounded-full bg-primary border-2 border-card shadow-map-float ring-4 ring-primary/25"
     const marker = new Marker({ element }).setLngLat(point).addTo(map)
     return () => {
       marker.remove()
@@ -380,7 +384,7 @@ export default function MapDesignTools(props: Props) {
   }, [])
   const noteRows = useMemo(() => tab !== "notes" ? null :
     notes.map((note, index) => (
-      <div key={note.id} className="flex flex-col gap-1 border border-border p-2">
+      <div key={note.id} className="flex flex-col gap-1 rounded-lg border border-border p-2">
         <div className="flex gap-2">
           {props.onPrompt && (
             <Checkbox
@@ -673,19 +677,19 @@ export default function MapDesignTools(props: Props) {
         <>
           {tab === "pick" && (
             <>
-              <output className="flex gap-2 bg-selection-bg p-3 text-primary">
+              <Alert variant="primary">
                 <IconFocus2 size={16} className="shrink-0" />
-                <span>
+                <div>
                   {disabled
                     ? "地图暂不可用，请等待加载或检查样式。"
                     : location
                       ? "此处没有可拾取的要素，请点击其他位置。"
                       : "点击地图要素，选择作用范围后调整样式。"}
-                  <span className="mt-1 block text-muted-foreground">
+                  <span className="mt-1 block text-body-xs text-muted-foreground">
                     聚焦地图后按 Enter 选取中心 · Esc 退出
                   </span>
-                </span>
-              </output>
+                </div>
+              </Alert>
               {loadingFields ? <MapToolLoading /> : selectionFields}
             </>
           )}
@@ -746,9 +750,9 @@ export default function MapDesignTools(props: Props) {
             <>
               <p className="text-muted-foreground">批注 · {notes.length} / 50　仅保存在当前浏览器</p>
               {!notes.length && (
-                <p className="py-6 text-center text-muted-foreground">
+                <StyleEditorPanelEmpty icon={<IconMapPin aria-hidden stroke={1.5} />}>
                   {disabled ? "地图暂不可用，请等待加载或检查样式。" : "点击地图添加第一条批注"}
-                </p>
+                </StyleEditorPanelEmpty>
               )}
               {!props.noteKey && (
                 <OrphanNotes
@@ -785,21 +789,29 @@ export default function MapDesignTools(props: Props) {
             选择版本即可在地图上只读预览。
           </p>
           {props.history
-            .map((style, index) => (
-              <Button
-                key={index}
-                size="sm"
-                className="justify-between"
-                variant={(previewIndex ?? props.historyIndex) === index ? "secondary" : "ghost"}
-                aria-pressed={(previewIndex ?? props.historyIndex) === index}
-                disabled={busy}
-                onClick={() => props.onPreview(index === props.historyIndex ? null : index)}
-              >
-                草稿 {index + 1}{" "}
-                {index === props.historyIndex ? " · 当前" : index === previewIndex ? " · 预览中" : ""}
-                <span className="text-muted-foreground">{style.layers.length} 个图层</span>
-              </Button>
-            ))
+            .map((style, index) => {
+              const selected = (previewIndex ?? props.historyIndex) === index
+              return (
+                <Button
+                  key={index}
+                  size="sm"
+                  className="justify-between"
+                  variant="ghost"
+                  selected={selected}
+                  aria-pressed={selected}
+                  disabled={busy}
+                  onClick={() => props.onPreview(index === props.historyIndex ? null : index)}
+                >
+                  <span>
+                    草稿 {index + 1}{" "}
+                    {index === props.historyIndex ? " · 当前" : index === previewIndex ? " · 预览中" : ""}
+                  </span>
+                  <Tag color={selected ? "green" : "gray"} size="sm" numeric>
+                    {style.layers.length} 个图层
+                  </Tag>
+                </Button>
+              )
+            })
             .reverse()}
           {previewIndex !== null && (
             <div className="sticky bottom-0 mt-auto flex gap-2 border-t border-border bg-card pt-3">
@@ -834,16 +846,15 @@ function OrphanNotes({ mapUid, notes, disabled, saveNotes }: {
     const missing = group.notes.filter(item => !notes.some(note => note.id === item.id))
     if (!missing.length) return null
     return (
-      <details key={group.id}>
-        <summary className="cursor-pointer">找不到原地图的批注 · {missing.length} 条</summary>
+      <DisclosureSection key={group.id} title={`找不到原地图的批注 · ${missing.length} 条`}>
         {missing.map(note => (
-          <p className="break-words" key={note.id}>{note.target.anchor.join(", ")} · {note.text}</p>
+          <p className="m-0 break-words" key={note.id}>{note.target.anchor.join(", ")} · {note.text}</p>
         ))}
         <Button size="sm" variant="outline" disabled={disabled}
           onClick={() => saveNotes([...notes, ...missing])}>
           复制到当前地图
         </Button>
-      </details>
+      </DisclosureSection>
     )
   })
 }

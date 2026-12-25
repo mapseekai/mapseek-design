@@ -4,23 +4,30 @@ import React from "react"
 import { withTranslation, type WithTranslation } from "react-i18next"
 import { type StyleSpecification } from "maplibre-gl"
 import { type StyleSpecificationWithId } from "../lib/definitions"
+import {
+  StyleEditorPanelHeader,
+  StyleEditorPanelRoot,
+} from "../ui/blocks/style-editor-panel/index"
 
 export type CodeEditorProps = {
   value: StyleSpecification
   onChange: (value: StyleSpecificationWithId) => void
 } & WithTranslation
 
-const CodeEditorInternal: React.FC<CodeEditorProps> = (props) => {
+const CodeEditorInternal: React.FC<CodeEditorProps> = ({ value, onChange, t }) => {
   return (
-    <div className="h-full min-h-0 p-2">
-      <InputJson
-        lintType="style"
-        value={props.value}
-        onChange={props.onChange}
-        className={"maputnik-code-editor h-full"}
-        withScroll={true}
-      />
-    </div>
+    <StyleEditorPanelRoot>
+      <StyleEditorPanelHeader title={t("Code")} />
+      <div className="min-h-0 flex-1 p-2">
+        <InputJson
+          lintType="style"
+          value={value}
+          onChange={onChange}
+          className="maputnik-code-editor h-full"
+          withScroll={true}
+        />
+      </div>
+    </StyleEditorPanelRoot>
   )
 }
 

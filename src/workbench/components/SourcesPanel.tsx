@@ -13,6 +13,7 @@ import { useTranslation } from "react-i18next"
 
 import { Dialog, DialogBody, DialogContent, DialogFooter } from "../ui/components/dialog"
 import { Button } from "../ui/components/button"
+import { Tag } from "../ui/components/tag"
 import { useConfirm } from "../ui/components/confirm-dialog"
 import {
   StyleEditorPanelCard,
@@ -64,9 +65,9 @@ const ActiveModalSourcesTypeEditor: React.FC<ActiveModalSourcesTypeEditorProps> 
         subtitle={source.type === "geojson" ? "GeoJSON" : source.type.toUpperCase()}
         onOpenDialog={() => openEditor(false)}
         meta={
-          <span className="rounded-none bg-muted px-1.5 py-0.5 text-body-sm tabular-nums text-muted-foreground">
+          <Tag color="gray" size="sm" numeric>
             {t("{{count}} layers", { count: layerCount })}
-          </span>
+          </Tag>
         }
         action={
           <DropdownMenu>

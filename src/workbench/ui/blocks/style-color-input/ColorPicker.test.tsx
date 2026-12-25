@@ -29,6 +29,17 @@ afterEach(() => {
 })
 
 describe("ColorPicker regression", () => {
+  it("adjusts both axes of the color plane with the keyboard", () => {
+    const onChange = vi.fn()
+    render(<ColorPicker value="#ff0000" onChange={onChange}><ColorPickerSelection /></ColorPicker>)
+    const plane = screen.getByRole("slider", { name: "Color saturation and lightness" })
+    fireEvent.keyDown(plane, { key: "ArrowLeft", shiftKey: true })
+    expect(plane.getAttribute("aria-valuenow")).toBe("90")
+    fireEvent.keyDown(plane, { key: "ArrowDown" })
+    expect(plane.getAttribute("aria-valuetext")).toContain("lightness 49%")
+    expect(onChange).toHaveBeenCalledTimes(2)
+  })
+
   it("ignores a pending native color selection after the picker closes", async () => {
     let finish!: (result: { sRGBHex: string }) => void
     const result = new Promise<{ sRGBHex: string }>(resolve => { finish = resolve })

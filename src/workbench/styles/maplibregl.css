@@ -5,8 +5,8 @@
   background: color-mix(in oklch, var(--background) 82%, transparent);
   color: var(--foreground);
   font-family: var(--font-mono);
-  font-size: 11px;
-  line-height: 16px;
+  font-size: var(--body-xs-font-size);
+  line-height: var(--body-xs-line-height);
   padding: 0 4px;
 }
 

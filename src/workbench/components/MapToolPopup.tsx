@@ -60,7 +60,7 @@ export function MapToolPopup({ map, anchor, editing, saving, candidateCount, onC
       role="dialog"
       aria-label={title}
       data-wd-key={picking ? "map-pick-popup" : "map-note-popup"}
-      className="absolute top-0 left-0 z-20 flex flex-col overflow-hidden rounded-md border border-border bg-popover font-sans text-body-sm text-popover-foreground"
+      className="absolute top-0 left-0 z-20 flex flex-col overflow-hidden rounded-lg border border-border bg-popover font-sans text-body-sm text-popover-foreground shadow-(--elevation-popup)"
       onKeyDown={(e) => {
         if (
           e.key !== "Escape" ||

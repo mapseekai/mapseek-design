@@ -85,6 +85,8 @@ export const TransitionStylingSection: React.FC<TransitionStylingSectionProps> =
               aria-label={`${t("Duration")} · ${fieldName}`}
               min={durationMin}
               default={durationDefault}
+              rangeStep={50}
+              unit="ms"
               value={transitionValue?.duration}
               onChange={(next) => updateField("duration", next)}
             />
@@ -95,6 +97,8 @@ export const TransitionStylingSection: React.FC<TransitionStylingSectionProps> =
               aria-label={`${t("Delay")} · ${fieldName}`}
               min={delayMin}
               default={delayDefault}
+              rangeStep={50}
+              unit="ms"
               value={transitionValue?.delay}
               onChange={(next) => updateField("delay", next)}
             />

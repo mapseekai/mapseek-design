@@ -103,7 +103,7 @@ export function CartographyTrace({ messages }: { messages: AIMessage[] }) {
   }
   if (!steps.length) return null
   return (
-    <div className="min-w-0 border border-border bg-muted/30 p-2.5 text-body-sm">
+    <div className="min-w-0 rounded-lg border border-border bg-muted/30 p-2.5 text-body-sm">
       <Trace>
         <TraceCollapsible>
           <TraceCollapsibleTrigger>

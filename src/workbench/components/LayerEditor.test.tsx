@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 import { v8 } from "@maplibre/maplibre-gl-style-spec"
-import { cleanup, fireEvent, render, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, within } from "@testing-library/react"
 import type { TFunction } from "i18next"
 import type { LayerSpecification } from "maplibre-gl"
 import type { ComponentProps } from "react"
 import { afterEach, expect, test, vi } from "vitest"
 import type { StyleSpecRoot } from "../../style-spec-types"
 import LayerEditor, { getLayerPropertyGroups } from "./LayerEditor"
+import { useEditorUiStore } from "../lib/store/editor-ui-store"
 
 afterEach(cleanup)
 
@@ -31,6 +32,29 @@ const REQUIRED_PROPS = {
   onLayerCopy: vi.fn(),
   onLayerVisibilityToggle: vi.fn(),
 } satisfies Omit<ComponentProps<typeof LayerEditor>, "layer">
+
+test("updates the zoom warning without rereading the property definitions", () => {
+  const { mapView, setMapView } = useEditorUiStore.getState()
+  const readPaint = vi.fn(() => v8.paint_line)
+  const spec = { ...v8, get paint_line() { return readPaint() } }
+  const zoomTo = (zoom: number) => act(() => setMapView({ ...mapView, zoom }))
+  try {
+    zoomTo(8)
+    const view = render(<LayerEditor {...REQUIRED_PROPS} spec={spec} layer={{ ...LAYER, minzoom: 12, maxzoom: 16 }} />)
+    expect(readPaint).toHaveBeenCalled()
+    readPaint.mockClear()
+    for (let i = 1; i <= 20; i++) zoomTo(8 + i / 10)
+    expect(view.getByText("Zoom in to see this layer")).toBeTruthy()
+    expect(view.getByText("10", { selector: "b" })).toBeTruthy()
+    zoomTo(12)
+    expect(view.queryByText("Zoom in to see this layer")).toBeNull()
+    zoomTo(16)
+    expect(view.getByText("Zoom out to see this layer")).toBeTruthy()
+    expect(readPaint).not.toHaveBeenCalled()
+  } finally {
+    act(() => setMapView(mapView))
+  }
+})
 
 test("groups every style-spec property once and puts the common controls first", () => {
   const translate = ((key: string) => key) as unknown as TFunction
@@ -94,6 +118,16 @@ test("offers range shortcuts and numeric edits without color recommendations", (
     ...LAYER,
     paint: { ...LAYER.paint, "line-width": 32.125 },
   })
+})
+
+test("edits fill opacity directly without an inline slider", () => {
+  const layer = { id: "Land", type: "fill", source: "street-data" } as const
+  const onLayerChanged = vi.fn()
+  const view = render(<LayerEditor {...REQUIRED_PROPS} layer={layer} onLayerChanged={onLayerChanged} />)
+  const common = within(view.getByRole("region", { name: "Common styles" }))
+  expect(common.queryByRole("slider", { name: "Adjust Fill opacity" })).toBeNull()
+  fireEvent.change(common.getByRole("textbox", { name: "Fill opacity" }), { target: { value: "0.65" } })
+  expect(onLayerChanged).toHaveBeenLastCalledWith(0, { ...layer, paint: { "fill-opacity": 0.65 } })
 })
 
 test("opens hidden search results and finds transition-only properties with errors", () => {
@@ -253,18 +287,59 @@ test("edits zoom limits through one range and two numeric inputs", () => {
   const view = render(
     <LayerEditor {...REQUIRED_PROPS} layer={LAYER} onLayerChanged={onLayerChanged} onLayerPreview={onLayerPreview} />,
   )
-  const thumbs = view.getAllByRole("slider", { name: "Visibility zoom" })
-  expect(thumbs).toHaveLength(2)
-  const track = sliderTrack(thumbs[0])
-  fireEvent.pointerDown(track, { button: 0, clientX: 10, clientY: 5 })
+  const range = view.getByRole("group", { name: "Visibility zoom" })
+  const lower = view.getByRole("slider", { name: "Min Zoom" })
+  const upper = view.getByRole("slider", { name: "Max Zoom" })
+  expect(range.contains(lower) && range.contains(upper)).toBe(true)
+  const track = sliderTrack(lower)
+  fireEvent.pointerDown(track, { button: 0, clientX: 0, clientY: 5 })
   fireEvent.pointerMove(track, { buttons: 1, clientX: 50, clientY: 5 })
-  expect(view.getByLabelText("Min Zoom")).toHaveProperty("value", "12")
+  expect(view.getByRole("textbox", { name: "Min Zoom" })).toHaveProperty("value", "12")
   expect(onLayerPreview).toHaveBeenLastCalledWith(0, { ...LAYER, minzoom: 12 })
   expect(onLayerChanged).not.toHaveBeenCalled()
   fireEvent.pointerUp(track, { button: 0, clientX: 50, clientY: 5 })
   expect(onLayerChanged).toHaveBeenCalledExactlyOnceWith(0, { ...LAYER, minzoom: 12 })
-  fireEvent.change(view.getByLabelText("Max Zoom"), { target: { value: "18.5" } })
+  fireEvent.change(view.getByRole("textbox", { name: "Max Zoom" }), { target: { value: "18.5" } })
   expect(onLayerChanged).toHaveBeenLastCalledWith(0, { ...LAYER, maxzoom: 18.5 })
+})
+
+test("previews only zoom visibility changes and restores the original on cancel", () => {
+  const { mapView, setMapView } = useEditorUiStore.getState()
+  const zoomTo = (zoom: number) => act(() => setMapView({ ...mapView, zoom }))
+  const onLayerPreview = vi.fn()
+  const onLayerChanged = vi.fn()
+  try {
+    zoomTo(14.3)
+    const view = render(
+      <LayerEditor {...REQUIRED_PROPS} layer={LAYER} onLayerChanged={onLayerChanged} onLayerPreview={onLayerPreview} />,
+    )
+    const track = sliderTrack(view.getByRole("slider", { name: "Min Zoom" }))
+    const move = (clientX: number) => fireEvent.pointerMove(track, { buttons: 1, clientX, clientY: 5 })
+    fireEvent.pointerDown(track, { button: 0, clientX: 0, clientY: 5 })
+    for (let x = 1; x <= 50; x++) move(x)
+    expect(onLayerPreview).not.toHaveBeenCalled()
+    expect(view.getByRole("textbox", { name: "Min Zoom" })).toHaveProperty("value", "12")
+    move(75)
+    move(80)
+    expect(onLayerPreview).toHaveBeenCalledExactlyOnceWith(0, { ...LAYER, minzoom: 18 })
+    zoomTo(19.2)
+    expect(onLayerPreview).toHaveBeenLastCalledWith(0, undefined)
+    zoomTo(14.3)
+    expect(onLayerPreview).toHaveBeenLastCalledWith(0, { ...LAYER, minzoom: 19.2 })
+    move(50)
+    expect(onLayerPreview).toHaveBeenLastCalledWith(0, undefined)
+    move(75)
+    fireEvent.pointerCancel(track, { clientX: 75, clientY: 5 })
+    expect(onLayerPreview).toHaveBeenLastCalledWith(0, undefined)
+    expect(onLayerChanged).not.toHaveBeenCalled()
+    expect(view.getByRole("textbox", { name: "Min Zoom" })).toHaveProperty("value", "0")
+    fireEvent.pointerDown(track, { button: 0, clientX: 0, clientY: 5 })
+    move(50)
+    fireEvent.pointerUp(track, { button: 0, clientX: 50, clientY: 5 })
+    expect(onLayerChanged).toHaveBeenCalledExactlyOnceWith(0, { ...LAYER, minzoom: 12 })
+  } finally {
+    act(() => setMapView(mapView))
+  }
 })
 
 test("keeps partial names local until committing a layer rename", () => {

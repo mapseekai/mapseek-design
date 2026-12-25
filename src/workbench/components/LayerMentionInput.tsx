@@ -294,7 +294,7 @@ export function LayerMentionInput({
         container.current &&
         createPortal(
           <div
-            className="absolute inset-x-3 bottom-full z-20 overflow-hidden rounded-md border border-border bg-popover text-body-sm text-popover-foreground shadow-md"
+            className="absolute inset-x-3 bottom-full z-20 overflow-hidden rounded-lg border border-border bg-popover text-body-sm text-popover-foreground shadow-(--elevation-popup)"
             onMouseDown={(e) => e.preventDefault()}
           >
             <div className="flex items-center gap-2 border-b border-border px-3 py-2 text-body-md-strong">
@@ -330,7 +330,7 @@ export function LayerMentionInput({
                       aria-selected={i === active}
                       onClick={() => choose(layer.id)}
                       style={{ "--row-top": i * rowHeight + "px" } as CSSProperties}
-                      className="absolute inset-x-0 top-(--row-top) flex h-(--row-height) cursor-pointer items-center gap-2 px-2 hover:bg-muted aria-selected:bg-selection-bg aria-selected:text-primary"
+                      className="absolute inset-x-0 top-(--row-top) flex h-(--row-height) cursor-pointer items-center gap-2 rounded-sm px-2 hover:bg-accent/50 aria-selected:bg-selection-bg aria-selected:text-primary"
                     >
                       <IconLayer type={layer.type} />
                       <span title={layer.id} className="min-w-0 flex-1 truncate">

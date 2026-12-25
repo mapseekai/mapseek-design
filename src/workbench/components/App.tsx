@@ -8,6 +8,8 @@ import {
   IconListDetails,
 } from "@tabler/icons-react"
 import { Button } from "../ui/components/button"
+import { Separator } from "../ui/components/separator"
+import { Tooltip } from "../ui/components/tooltip"
 import { ToggleGroup, ToggleGroupItem } from "../ui/components/toggle-group"
 import { createCartographySession, emptyConversation } from "../lib/store/cartography-session"
 import type { MapTool, PickContext } from "./MapDesignTools"
@@ -512,7 +514,7 @@ export class App extends React.Component<AppProps, AppState> {
       // A popup may already have closed and restored focus since keydown.
       if (this.state.mapTool) return
       if (!(e.target instanceof HTMLElement) ||
-          e.target.closest('[role="dialog"], [aria-haspopup], [data-slot="popover-content"]')) return
+          e.target.closest('[role="dialog"], [role="alertdialog"], [aria-haspopup], [data-slot="popover-content"]')) return
       if (this.props.shortcutRoot) this.props.shortcutRoot.focus({ preventScroll: true })
       else e.target.blur()
       return
@@ -552,10 +554,10 @@ export class App extends React.Component<AppProps, AppState> {
     const escape = e.key === "Escape" && this.state.mapTool
     const key = e.key?.toLowerCase() || (e.keyCode === 90 ? "z" : e.keyCode === 89 ? "y" : "")
     if (!escape && (e.altKey || !(e.ctrlKey || e.metaKey) || (key !== "z" && key !== "y"))) return
-    const overlay = '[role="dialog"], [role="listbox"], [role="menu"], [data-slot="select-content"], [data-slot="popover-content"]'
+    const overlay = '[role="dialog"], [role="alertdialog"], [role="listbox"], [role="menu"], [data-slot="select-content"], [data-slot="popover-content"]'
     if (e.composedPath().some(node => node instanceof Element && node.matches(overlay))) return
     const root = this.props.shortcutRoot ?? document
-    if (root.querySelector('[aria-haspopup][aria-expanded="true"], [role="dialog"][data-open]')) return
+    if (root.querySelector('[aria-haspopup][aria-expanded="true"], [role="dialog"][data-open], [role="alertdialog"][data-open]')) return
     if (escape) {
       if (e.repeat) return
       e.preventDefault()
@@ -1487,7 +1489,7 @@ export class App extends React.Component<AppProps, AppState> {
       >
         {mapElement}
         {this.state.historyPreview && (
-          <div className="absolute top-3 left-1/2 z-10 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap border border-border bg-popover px-2 py-1 text-body-sm shadow-map-float">
+          <div className="absolute top-3 left-1/2 z-10 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-md border border-border bg-popover px-2 py-1 text-body-sm text-popover-foreground shadow-map-float">
             <IconHistory className="size-4 text-primary" />
             只读预览 · 草稿 {this.revisionStore.revisions.indexOf(this.state.historyPreview) + 1}
             <Button size="xs" variant="secondary" onClick={() => this.setState({ historyPreview: undefined })}>返回当前</Button>
@@ -1745,19 +1747,15 @@ export class App extends React.Component<AppProps, AppState> {
             }
             saveStatus={this.state.saveStatus}
             saveTime={this.state.saveTime}
-            sources={sources}
             inspectModeEnabled={mapState === "inspect"}
-            onStyleOpen={this.onStyleChanged}
-            onStyleChanged={this.onStyleChanged}
             onToggleModal={this.toggleModal}
-            mapState={mapState}
           >
             <div className="flex shrink-0 items-center gap-0 sm:mx-1 sm:gap-1 lg:mx-3">
               <ToggleGroup
                 aria-label="地图工具"
                 spacing={1}
                 surface="muted"
-                size="sm"
+                size="toolbar"
                 value={this.state.mapTool ? [this.state.mapTool] : []}
                 onValueChange={([next]) => this.setMapTool(mapTools.find(([key]) => key === next)?.[0] ?? null)}
               >
@@ -1768,7 +1766,7 @@ export class App extends React.Component<AppProps, AppState> {
                       title={label}
                       disabled={key !== this.state.mapTool && !!Object.keys(uiState.draftErrors).length}>
                       <Icon size={14} stroke={1.75} />
-                      <span className="hidden sm:inline">{label}</span>
+                      <span className="hidden xl:inline">{label}</span>
                     </ToggleGroupItem>
                   )
                 })}
@@ -1782,46 +1780,49 @@ export class App extends React.Component<AppProps, AppState> {
                   {host.toolsLabel}
                 </Button>
               )}
-              <Button
-                variant="subtle"
-                size="sm-compact"
-                aria-label={i18n.t("Inspect properties")}
-                aria-pressed={mapState === "inspect"}
-                title={`${i18n.t("Inspect properties")} (I)`}
-                onClick={this.toggleInspect}
-              >
-                <IconListDetails data-icon="inline-start" stroke={1.75} />
-                <span className="hidden lg:inline">{i18n.t("Inspect properties")}</span>
-              </Button>
-              <div className="mx-1 hidden h-4 w-px bg-border sm:block" />
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label="撤销样式修改"
-                title="撤销样式修改"
-                disabled={
-                  this.revisionStore.currentIdx <= 0 ||
-                  !!this.state.historyPreview || !!this.state.assistantBusy ||
-                  uiState.remoteSaving
-                }
-                onClick={this.onUndo}
-              >
-                <IconArrowBackUp size={14} stroke={1.75} />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label="重做样式修改"
-                title="重做样式修改"
-                disabled={
-                  this.revisionStore.currentIdx >= this.revisionStore.revisions.length - 1 ||
-                  !!this.state.historyPreview || !!this.state.assistantBusy ||
-                  uiState.remoteSaving
-                }
-                onClick={this.onRedo}
-              >
-                <IconArrowForwardUp size={14} stroke={1.75} />
-              </Button>
+              <Tooltip content={`${i18n.t("Inspect properties")} (I)`} side="bottom">
+                <Button
+                  variant="subtle"
+                  size="toolbar"
+                  aria-label={i18n.t("Inspect properties")}
+                  aria-pressed={mapState === "inspect"}
+                  onClick={this.toggleInspect}
+                >
+                  <IconListDetails data-icon="inline-start" stroke={1.75} />
+                  <span className="hidden xl:inline">{i18n.t("Inspect properties")}</span>
+                </Button>
+              </Tooltip>
+              <Separator orientation="vertical" className="mx-1 hidden h-4 sm:block" />
+              <Tooltip content="撤销样式修改" side="bottom">
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="撤销样式修改"
+                  disabled={
+                    this.revisionStore.currentIdx <= 0 ||
+                    !!this.state.historyPreview || !!this.state.assistantBusy ||
+                    uiState.remoteSaving
+                  }
+                  onClick={this.onUndo}
+                >
+                  <IconArrowBackUp size={14} stroke={1.75} />
+                </Button>
+              </Tooltip>
+              <Tooltip content="重做样式修改" side="bottom">
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="重做样式修改"
+                  disabled={
+                    this.revisionStore.currentIdx >= this.revisionStore.revisions.length - 1 ||
+                    !!this.state.historyPreview || !!this.state.assistantBusy ||
+                    uiState.remoteSaving
+                  }
+                  onClick={this.onRedo}
+                >
+                  <IconArrowForwardUp size={14} stroke={1.75} />
+                </Button>
+              </Tooltip>
             </div>
           </AppToolbar>
         }
@@ -1834,8 +1835,10 @@ export class App extends React.Component<AppProps, AppState> {
                 {React.createElement(currentTool[2], { size: 16, stroke: 1.75, className: "text-primary" })}
                 {currentTool[1]}
               </h2>
-              <Button size="icon-xs" variant="ghost" aria-label="关闭地图工具" title="关闭地图工具 (Esc)"
-                onClick={() => this.setMapTool(null)}><IconX /></Button>
+              <Tooltip content="关闭地图工具 (Esc)" side="left">
+                <Button size="icon-xs" variant="ghost" aria-label="关闭地图工具"
+                  onClick={() => this.setMapTool(null)}><IconX /></Button>
+              </Tooltip>
             </header>
             {currentTool[0] === "ai" ? (
               <AICartographyPanel

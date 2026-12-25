@@ -11,11 +11,14 @@
     "prefix": ""
   },
   "iconLibrary": "tabler",
+  "registries": {
+    "@mapseek": "https://mapseekai.github.io/mapseek-ui/r/{name}.json"
+  },
   "aliases": {
-    "components": "./src/workbench/ui/components",
-    "utils": "./src/workbench/ui/lib/utils",
-    "ui": "./src/workbench/ui/components",
-    "lib": "./src/workbench/ui/lib",
-    "hooks": "./src/workbench/hooks"
+    "components": "@/workbench/ui",
+    "utils": "@/workbench/ui/lib/utils",
+    "ui": "@/workbench/ui/components",
+    "lib": "@/workbench/ui/lib",
+    "hooks": "@/workbench/hooks"
   }
 }

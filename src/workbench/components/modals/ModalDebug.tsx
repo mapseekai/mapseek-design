@@ -1,5 +1,6 @@
 import React, { useMemo } from "react"
 import { Trans, useTranslation } from "react-i18next"
+import { Label } from "../../ui/components/label"
 import { Checkbox } from "../../ui/components/checkbox"
 import { StyleEditorModalSection } from "../../ui/blocks/style-editor-modal/index"
 
@@ -43,13 +44,13 @@ const ModalDebug: React.FC<ModalDebugProps> = ({
         <ul className="flex flex-col gap-2">
           {Object.entries(maplibreGlDebugOptions).map(([key, val]) => (
             <li key={key}>
-              <label className="flex cursor-pointer items-center gap-2 p-1 transition-colors hover:bg-accent/50">
+              <Label>
                 <Checkbox
                   checked={val}
                   onCheckedChange={(checked) => onChangeMaplibreGlDebug(key, checked === true)}
                 />
                 <span className="text-body-md-medium">{key}</span>
-              </label>
+              </Label>
             </li>
           ))}
         </ul>

@@ -74,7 +74,7 @@ const DraggableLabel: React.FC<DraggableLabelProps> = (props) => {
     <button
       type="button"
       onClick={props.onSelect}
-      className="flex min-w-0 flex-1 touch-none cursor-grab items-center gap-1.5 py-0.5 text-body-md active:cursor-grabbing focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+      className="flex min-w-0 flex-1 touch-none cursor-grab items-center gap-1.5 rounded-md py-0.5 text-body-md active:cursor-grabbing focus-visible:outline-none focus-visible:ring-(length:--focus-ring-width) focus-visible:ring-ring/50"
       ref={props.dragRef}
       aria-pressed={props.isSelected}
     >

@@ -228,6 +228,7 @@ describe("spec-alignment", () => {
     )
     expect(onChange).toHaveBeenLastCalledWith(["format", ["image", "other"], {}])
     onChange.mockClear()
+    fireEvent.click(screen.getByRole("button", { name: "Section fonts and options" }))
     await changeJson({
       "font-scale": "invalid",
     })
@@ -274,10 +275,7 @@ describe("spec-alignment", () => {
         }) as HTMLInputElement
       ).value,
     ).toBe(" suffix")
-    const details = screen.getByText("Text section 1 · 1 条条件规则").closest("details")
-    if (!details) throw new Error("Expected details element")
-    details.open = true
-    fireEvent(details, new Event("toggle"))
+    fireEvent.click(screen.getByRole("button", { name: "Text section 1 · 1 条条件规则" }))
     const output = await screen.findByRole("textbox", {
       name: "输出值 1",
     })

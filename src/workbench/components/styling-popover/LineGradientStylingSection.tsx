@@ -28,7 +28,7 @@ export const LineGradientStylingSection: React.FC<LineGradientStylingSectionProp
   return (
     <div className="flex flex-col gap-3">
       <div
-        className="bg-dynamic h-4 w-full border border-border"
+        className="bg-dynamic h-4 w-full rounded-sm border border-border"
         style={
           { "--bg-dynamic": `linear-gradient(to right, ${gradientCss})` } as React.CSSProperties
         }
@@ -60,6 +60,7 @@ export const LineGradientStylingSection: React.FC<LineGradientStylingSectionProp
               aria-label={`${t("Progress")} ${idx + 1}`}
               min={0}
               max={1}
+              rangeStep={0.05}
               value={stop.progress}
               onChange={(next) => {
                 const stops = model.stops.map((item, i) =>

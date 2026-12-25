@@ -1,6 +1,8 @@
-import React, { useState, useCallback } from "react"
-import { Input } from "../../components/input"
-import { cn } from "../../lib/utils"
+import React from "react"
+import {
+  InputNumber as BaseInputNumber,
+  type InputNumberControls,
+} from "../../components/input-number"
 import { NumberRangeInput } from "../number-range-input"
 
 export type InputNumberProps = {
@@ -19,12 +21,13 @@ export type InputNumberProps = {
   controlSize?: "sm" | "default" | "lg"
   density?: "default" | "compact" | "tight"
   adornment?: "start" | "end" | "both"
+  unit?: React.ReactNode
+  controls?: InputNumberControls
 }
 
 /**
- * Numeric input with commit-on-blur validation and an optional inline range
- * slider (when both `min` and `max` are set and `allowRange`). Domain-free.
- * See BLOCKS-EXTRACTION.md § form-inputs.
+ * Numeric input backed by Mapseek UI's standard InputNumber (with idle unit
+ * display, focus steppers, and optional inline range slider).
  */
 export const InputNumber: React.FC<InputNumberProps> = ({
   value: propsValue,
@@ -33,61 +36,18 @@ export const InputNumber: React.FC<InputNumberProps> = ({
   max,
   onChange,
   allowRange,
-  rangeStep = 1,
+  rangeStep,
   "data-wd-key": dataWdKey,
   required,
   "aria-label": ariaLabel,
   centered,
   className,
   controlSize = "sm",
-  density = "default",
-  adornment,
+  unit,
+  controls,
 }) => {
-  const [editing, setEditing] = useState(false)
-  const [value, setValue] = useState(propsValue)
-  const [dirtyValue, setDirtyValue] = useState<number | string | undefined>(propsValue)
-
-  const [prevProps, setPrevProps] = useState(propsValue)
-  const [prevEditing, setPrevEditing] = useState(editing)
-
-  // Adjust-during-render sync, equivalent to useEffect([propsValue, editing]).
-  if (propsValue !== prevProps || editing !== prevEditing) {
-    setPrevProps(propsValue)
-    setPrevEditing(editing)
-    if (!editing) {
-      setValue(propsValue)
-      setDirtyValue(propsValue)
-    }
-  }
-
-  const isValid = useCallback(
-    (v: number | string | undefined) => {
-      if (v === undefined || v === "") return true
-      const num = Number(v)
-      if (Number.isNaN(num)) return false
-      if (min !== undefined && num < min) return false
-      if (max !== undefined && num > max) return false
-      return true
-    },
-    [min, max],
-  )
-
-  const changeValue = useCallback(
-    (newValue: number | string | undefined) => {
-      const numValue = newValue === "" || newValue === undefined ? undefined : Number(newValue)
-      const hasChanged = propsValue !== numValue
-
-      if (isValid(numValue) && hasChanged) {
-        if (onChange) onChange(numValue)
-        setValue(numValue)
-      } else if (!isValid(numValue) && hasChanged) {
-        setValue(undefined)
-      }
-      setDirtyValue(newValue === "" ? undefined : newValue)
-    },
-    [propsValue, onChange, isValid],
-  )
-
+  const effectiveStep =
+    rangeStep ?? (min !== undefined && max !== undefined && max - min <= 2 ? 0.05 : 1)
   const isRangeMode = min !== undefined && max !== undefined && allowRange
 
   if (isRangeMode) {
@@ -101,33 +61,42 @@ export const InputNumber: React.FC<InputNumberProps> = ({
         max={max}
         min={min}
         required={required}
-        step={rangeStep}
+        step={effectiveStep}
+        unit={unit}
         value={propsValue}
         onChange={onChange}
       />
     )
   }
 
-  const displayValue = editing ? dirtyValue : value
-  const isInputInvalid = editing && !isValid(dirtyValue)
+  const isInRange = (num: number) =>
+    (min === undefined || num >= min) && (max === undefined || num <= max)
+
+  const handleValueChange = (next: number | null) => {
+    const resolved = next === null ? undefined : next
+    if (resolved === propsValue) return
+    if (resolved === undefined || isInRange(resolved)) {
+      onChange?.(resolved)
+    }
+  }
 
   return (
-    <Input
-      controlSize={controlSize}
-      density={density}
-      adornment={adornment}
+    <BaseInputNumber
       aria-label={ariaLabel}
-      aria-invalid={isInputInvalid ? true : undefined}
-      spellCheck="false"
+      allowOutOfRange
       centered={centered}
-      className={cn("w-full", className)}
-      placeholder={defaultValue?.toString()}
-      value={displayValue === undefined ? "" : displayValue}
-      onChange={(e) => changeValue(e.target.value)}
-      onFocus={() => setEditing(true)}
-      onBlur={() => setEditing(false)}
-      required={required}
+      className={className}
+      controlSize={controlSize}
+      controls={controls ?? (centered ? "none" : "auto")}
       data-wd-key={dataWdKey}
+      max={max}
+      min={min}
+      placeholder={defaultValue?.toString()}
+      required={required}
+      step={effectiveStep}
+      unit={unit}
+      value={propsValue ?? null}
+      onValueChange={handleValueChange}
     />
   )
 }

@@ -101,7 +101,7 @@ export default function FontsPanel({ mapStyle, onStyleChanged }: SourcesPanelPro
                 {matchingFonts.map(({ id, name }) => (
                   <li key={id}>
                     <StyleEditorPanelCard
-                      title={name}
+                      title={<span className="block wrap-anywhere whitespace-normal" title={name}>{name}</span>}
                       subtitle={name !== id ? id : undefined}
                       icon={<IconTypography size={19} stroke={1.7} />}
                     />

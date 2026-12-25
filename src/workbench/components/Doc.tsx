@@ -1,6 +1,7 @@
 import React from "react"
 import Markdown, { type Components } from "react-markdown"
 import { useTranslation } from "react-i18next"
+import { cn } from "../ui/lib/utils"
 
 type DocProps = {
   fieldSpec: {
@@ -26,11 +27,7 @@ const markdownComponents: Components = {
   code: ({ className, children, ...props }) => (
     <code
       {...props}
-      className={
-        className
-          ? `rounded-none bg-muted px-1 py-0.5 font-mono text-body-sm ${className}`
-          : "rounded-none bg-muted px-1 py-0.5 font-mono text-body-sm"
-      }
+      className={cn("rounded-sm bg-muted px-1 py-0.5 font-mono text-body-sm", className)}
     >
       {children}
     </code>
@@ -59,7 +56,7 @@ const Doc: React.FC<DocProps> = ({ fieldSpec }) => {
                 >,
               ).map(([key, value]) => (
                 <li key={key} className="flex flex-col gap-1">
-                  <code className="w-fit rounded-none bg-muted px-1.5 py-0.5 font-mono text-body-sm font-semibold">
+                  <code className="w-fit rounded-sm bg-muted px-1.5 py-0.5 font-mono text-body-sm font-semibold">
                     {JSON.stringify(key)}
                   </code>
                   <div className="border-l-2 border-muted pl-2">

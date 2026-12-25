@@ -4,6 +4,8 @@ import { IconAdjustmentsHorizontal, IconX } from "@tabler/icons-react"
 import { useTranslation } from "react-i18next"
 import { Button } from "../../ui/components/button"
 import { Popover, PopoverContent, PopoverTrigger } from "../../ui/components/popover"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "../../ui/components/tabs"
+import { Tooltip, TooltipContent, TooltipTrigger } from "../../ui/components/tooltip"
 import { type LayerFieldMetadata } from "../../hooks/use-layer-field-metadata"
 import labelFromFieldName from "../../lib/label-from-field-name"
 import { useEditorUiStore } from "../../lib/store/editor-ui-store"
@@ -20,7 +22,6 @@ import {
   type StyleModeId,
 } from "../../../style-property-mode"
 import type { StyleFieldSpec } from "../../../style-spec-types"
-import { cn } from "../../lib/utils"
 import { ExpressionFields } from "./ExpressionFields"
 import { ExpressionStylingSection } from "./ExpressionStylingSection"
 import { LineGradientStylingSection } from "./LineGradientStylingSection"
@@ -157,202 +158,200 @@ const PropertyStylingPopoverBody: React.FC<PropertyStylingPopoverBodyProps> = ({
   }
 
   const fieldTitle = t(labelFromFieldName(fieldName))
+  const canSwitchView = supported.expression && hasVisualModes
+  const currentView = isJsonTab ? "json" : "visual"
 
-  return (
-    <>
-      <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-border bg-popover px-3.5">
-        <h4 className="m-0 min-w-0 truncate font-sans text-body-md leading-none font-semibold text-foreground">
-          {t("{{field}} settings", { field: fieldTitle })}
-        </h4>
+  const header = (
+    <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-border bg-popover px-3.5">
+      <h4 className="m-0 min-w-0 truncate font-sans text-body-md leading-none font-semibold text-foreground">
+        {t("{{field}} settings", { field: fieldTitle })}
+      </h4>
 
-        <div className="flex shrink-0 items-center gap-2">
-          {supported.expression && hasVisualModes && (
-            <>
-              <div
-                role="tablist"
-                aria-label={t("Editor view")}
-                className="inline-flex h-7 items-center rounded-md bg-muted p-0.5"
-              >
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={!isJsonTab}
-                  disabled={invalidJson}
-                  title={invalidJson ? t("Fix JSON errors before switching to Visual.") : undefined}
-                  onClick={() => setView("visual")}
-                  className={cn(
-                    "inline-flex h-full cursor-pointer items-center rounded-sm border px-2 font-sans text-body-sm leading-none transition-colors",
-                    "disabled:cursor-not-allowed disabled:opacity-50",
-                    !isJsonTab
-                      ? "border-primary/35 bg-selection-bg font-medium text-primary"
-                      : "border-transparent text-muted-foreground hover:text-foreground",
-                  )}
-                >
-                  {t("Visual")}
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={isJsonTab}
-                  onClick={() => { setPendingMode(null); setView("json") }}
-                  className={cn(
-                    "inline-flex h-full cursor-pointer items-center rounded-sm border px-2 font-sans text-body-sm leading-none transition-colors",
-                    isJsonTab
-                      ? "border-primary/35 bg-selection-bg font-medium text-primary"
-                      : "border-transparent text-muted-foreground hover:text-foreground",
-                  )}
-                >
-                  JSON
-                </button>
-              </div>
-              <span aria-hidden="true" className="h-3.5 w-px bg-border" />
-            </>
-          )}
-
-          <Button
-            type="button"
-            size="icon-xs"
-            variant="subtle"
-            aria-label={t("Close")}
-            title={t("Close")}
-            onClick={onClose}
-          >
-            <IconX size={14} stroke={1.75} />
-          </Button>
-        </div>
-      </div>
-
-      <div className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto p-3.5">
-        {validationError && (
-          <p
-            role="alert"
-            className="border border-destructive/40 bg-destructive/5 p-2.5 text-body-sm text-destructive"
-          >
-            {validationError}
-          </p>
-        )}
-
-        {invalidJson && isJsonTab && (
-          <p className="text-body-sm text-destructive">{t("Fix JSON errors before switching to Visual.")}</p>
-        )}
-        {backup && !invalidJson && (
-          <div className="flex items-center justify-between gap-2 rounded-md bg-muted p-2 text-body-sm">
-            {t("Original kept until this panel closes")}
-            <Button type="button" size="xs" variant="outline" onClick={() => {
-              onChange(backup.raw)
-              setBackup(null)
-              setPendingMode(null)
-              setView("json")
-            }}>{t("Restore original")}</Button>
-          </div>
-        )}
-        {isJsonTab ? (
-          <ExpressionStylingSection
-            fieldName={fieldName}
-            fieldType={fieldType}
-            fieldSpec={fieldSpec}
-            value={jsonValue}
-            onInvalidChange={setInvalidJson}
-            onChange={(next) => {
-              setView("json")
-              const errors = validateSpecValue(next, fieldSpec, fieldName, fieldType)
-              if (errors.length > 0) {
-                setValidationError(errors.join("; "))
-                return
-              }
-              setValidationError("")
-              onChange(next)
-            }}
-          />
-        ) : (
+      <div className="flex shrink-0 items-center gap-2">
+        {canSwitchView && (
           <>
-            {hasVisualModes && (
-              <ModeSelectorCards
-                activeMode={custom ? "expression" : parsedModel.mode}
-                supported={supported}
-                onSelect={custom ? setPendingMode : switchToMode}
-              />
-            )}
-
-            {pendingMode && custom && (
-              <div className="rounded-md border border-warning/30 bg-warning/10 p-3 text-body-sm">
-                {t("Replacing this expression starts a new visual rule. You can restore the original until this panel closes.")}
-                <div className="mt-2 flex justify-end gap-2">
-                  <Button type="button" size="xs" variant="outline" onClick={() => setPendingMode(null)}>{t("Cancel")}</Button>
-                  <Button type="button" size="xs" onClick={() => switchToMode(pendingMode)}>{t("Replace expression")}</Button>
-                </div>
-              </div>
-            )}
-            {custom && (
-              <ExpressionFields value={effectiveInput} layerFields={layerFields} onChange={next => {
-                rememberExpression()
-                commitModel({ mode: "expression", raw: next })
-              }} />
-            )}
-            {parsedModel.mode === "fixed" && fixedEditor}
-
-            {parsedModel.mode === "zoom" && (
-              <div>
-                <ZoomStylingSection
-                  fieldName={fieldName}
-                  fieldSpec={fieldSpec}
-                  palette={palette}
-                  model={parsedModel}
-                  onChange={commitModel}
-                />
-              </div>
-            )}
-
-            {parsedModel.mode === "property" && (
-              <div>
-                <PropertyStylingSection
-                  fieldName={fieldName}
-                  fieldSpec={fieldSpec}
-                  palette={palette}
-                  layerFields={layerFields}
-                  model={parsedModel}
-                  onChange={commitModel}
-                />
-              </div>
-            )}
-
-            {parsedModel.mode === "zoom_property" && (
-              <div>
-                <ZoomPropertyStylingSection
-                  fieldName={fieldName}
-                  fieldSpec={fieldSpec}
-                  palette={palette}
-                  layerFields={layerFields}
-                  model={parsedModel}
-                  onChange={commitModel}
-                />
-              </div>
-            )}
-
-            {parsedModel.mode === "line_gradient" && (
-              <div>
-                <LineGradientStylingSection
-                  palette={palette}
-                  model={parsedModel}
-                  onChange={commitModel}
-                />
-              </div>
-            )}
+            <TabsList aria-label={t("Editor view")}>
+              <TabsTrigger
+                value="visual"
+                disabled={invalidJson}
+                title={invalidJson ? t("Fix JSON errors before switching to Visual.") : undefined}
+              >
+                {t("Visual")}
+              </TabsTrigger>
+              <TabsTrigger value="json">JSON</TabsTrigger>
+            </TabsList>
+            <span aria-hidden="true" className="h-3.5 w-px bg-border" />
           </>
         )}
 
-        {extraActions}
-
-        {supported.transition && onTransitionChange && (
-          <TransitionStylingSection
-            fieldName={fieldName}
-            transitionValue={transitionValue}
-            transitionSpec={transitionSpec}
-            onChange={onTransitionChange}
-          />
-        )}
+        <Button
+          type="button"
+          size="icon-xs"
+          variant="subtle"
+          aria-label={t("Close")}
+          title={t("Close")}
+          onClick={onClose}
+        >
+          <IconX size={14} stroke={1.75} />
+        </Button>
       </div>
-    </>
+    </div>
+  )
+
+  const content = (
+    <div className="flex min-h-0 flex-col gap-3.5 overflow-y-auto p-3.5">
+      {validationError && (
+        <p
+          role="alert"
+          className="rounded-lg border border-destructive/40 bg-destructive/5 p-2.5 text-body-sm text-destructive"
+        >
+          {validationError}
+        </p>
+      )}
+
+      {invalidJson && isJsonTab && (
+        <p className="text-body-sm text-destructive">{t("Fix JSON errors before switching to Visual.")}</p>
+      )}
+      {backup && !invalidJson && (
+        <div className="flex items-center justify-between gap-2 rounded-md bg-muted p-2 text-body-sm">
+          {t("Original kept until this panel closes")}
+          <Button type="button" size="xs" variant="outline" onClick={() => {
+            onChange(backup.raw)
+            setBackup(null)
+            setPendingMode(null)
+            setView("json")
+          }}>{t("Restore original")}</Button>
+        </div>
+      )}
+      {isJsonTab ? (
+        <ExpressionStylingSection
+          fieldName={fieldName}
+          fieldType={fieldType}
+          fieldSpec={fieldSpec}
+          value={jsonValue}
+          onInvalidChange={setInvalidJson}
+          onChange={(next) => {
+            setView("json")
+            const errors = validateSpecValue(next, fieldSpec, fieldName, fieldType)
+            if (errors.length > 0) {
+              setValidationError(errors.join("; "))
+              return
+            }
+            setValidationError("")
+            onChange(next)
+          }}
+        />
+      ) : (
+        <>
+          {hasVisualModes && (
+            <ModeSelectorCards
+              activeMode={custom ? "expression" : parsedModel.mode}
+              supported={supported}
+              onSelect={custom ? setPendingMode : switchToMode}
+            />
+          )}
+
+          {pendingMode && custom && (
+            <div className="rounded-lg border border-warning/30 bg-warning/10 p-3 text-body-sm">
+              {t("Replacing this expression starts a new visual rule. You can restore the original until this panel closes.")}
+              <div className="mt-2 flex justify-end gap-2">
+                <Button type="button" size="xs" variant="outline" onClick={() => setPendingMode(null)}>{t("Cancel")}</Button>
+                <Button type="button" size="xs" onClick={() => switchToMode(pendingMode)}>{t("Replace expression")}</Button>
+              </div>
+            </div>
+          )}
+          {custom && (
+            <ExpressionFields value={effectiveInput} layerFields={layerFields} onChange={next => {
+              rememberExpression()
+              commitModel({ mode: "expression", raw: next })
+            }} />
+          )}
+          {parsedModel.mode === "fixed" && fixedEditor}
+
+          {parsedModel.mode === "zoom" && (
+            <div>
+              <ZoomStylingSection
+                fieldName={fieldName}
+                fieldSpec={fieldSpec}
+                palette={palette}
+                model={parsedModel}
+                onChange={commitModel}
+              />
+            </div>
+          )}
+
+          {parsedModel.mode === "property" && (
+            <div>
+              <PropertyStylingSection
+                fieldName={fieldName}
+                fieldSpec={fieldSpec}
+                palette={palette}
+                layerFields={layerFields}
+                model={parsedModel}
+                onChange={commitModel}
+              />
+            </div>
+          )}
+
+          {parsedModel.mode === "zoom_property" && (
+            <div>
+              <ZoomPropertyStylingSection
+                fieldName={fieldName}
+                fieldSpec={fieldSpec}
+                palette={palette}
+                layerFields={layerFields}
+                model={parsedModel}
+                onChange={commitModel}
+              />
+            </div>
+          )}
+
+          {parsedModel.mode === "line_gradient" && (
+            <div>
+              <LineGradientStylingSection
+                palette={palette}
+                model={parsedModel}
+                onChange={commitModel}
+              />
+            </div>
+          )}
+        </>
+      )}
+
+      {extraActions}
+
+      {supported.transition && onTransitionChange && (
+        <TransitionStylingSection
+          fieldName={fieldName}
+          transitionValue={transitionValue}
+          transitionSpec={transitionSpec}
+          onChange={onTransitionChange}
+        />
+      )}
+    </div>
+  )
+
+  if (!canSwitchView) return <>{header}{content}</>
+
+  return (
+    <Tabs
+      variant="flush"
+      className="min-h-0"
+      value={currentView}
+      onValueChange={(next) => {
+        if (next === "json") {
+          setPendingMode(null)
+          setView("json")
+        } else if (next === "visual" && !invalidJson) {
+          setView("visual")
+        }
+      }}
+    >
+      {header}
+      <TabsContent value={currentView} className="flex min-h-0 flex-col">
+        {content}
+      </TabsContent>
+    </Tabs>
   )
 }
 
@@ -406,6 +405,8 @@ export const PropertyStylingPopover: React.FC<PropertyStylingPopoverProps> = ({
 
   const hasTransition = transitionValue !== undefined
 
+  const tooltipLabel = t("Open settings for {{field}}", { field: t(labelFromFieldName(fieldName)) })
+
   const defaultTrigger = (
     <Button
       type="button"
@@ -414,12 +415,11 @@ export const PropertyStylingPopover: React.FC<PropertyStylingPopoverProps> = ({
       data-active={hasDynamic || undefined}
       aria-label={t("Value options")}
       aria-description={t(labelFromFieldName(fieldName))}
-      title={t("Open settings for {{field}}", { field: t(labelFromFieldName(fieldName)) })}
       className="relative"
     >
       <IconAdjustmentsHorizontal size={14} stroke={1.75} />
       {hasTransition && !hasDynamic && (
-        <span className="absolute top-0.5 right-0.5 size-1.5 bg-primary" />
+          <span className="absolute top-0.5 right-0.5 size-1.5 rounded-full bg-primary" />
       )}
     </Button>
   )
@@ -443,7 +443,14 @@ export const PropertyStylingPopover: React.FC<PropertyStylingPopoverProps> = ({
         setOpen(nextOpen)
       }}
     >
-      <PopoverTrigger render={trigger ?? defaultTrigger} />
+      {trigger ? (
+        <PopoverTrigger render={trigger} />
+      ) : (
+        <Tooltip>
+          <TooltipTrigger render={<PopoverTrigger render={defaultTrigger} />} />
+          <TooltipContent side="top">{tooltipLabel}</TooltipContent>
+        </Tooltip>
+      )}
       <PopoverContent
         ref={contentRef}
         side="right"

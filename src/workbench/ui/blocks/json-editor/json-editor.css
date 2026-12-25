@@ -1,0 +1,59 @@
+[data-json-editor-theme="app"] {
+  --json-editor-background: var(--background);
+  --json-editor-foreground: var(--foreground);
+  --json-editor-muted: var(--muted);
+  --json-editor-muted-foreground: var(--muted-foreground);
+  --json-editor-shell-border: var(--input);
+  --json-editor-border: var(--border);
+  --json-editor-popover: var(--popover);
+  --json-editor-popover-foreground: var(--popover-foreground);
+  --json-editor-selection: var(--selection-bg);
+  --json-editor-selection-mid: var(--selection-bg-mid);
+  --json-editor-selection-deep: var(--selection-bg-deep);
+  --json-editor-primary: var(--primary);
+  --json-editor-destructive: var(--destructive);
+  --json-editor-cat-1: var(--primary);
+  --json-editor-cat-2: var(--json-string, var(--cat-2));
+  --json-editor-cat-3: var(--json-number, var(--cat-3));
+  --json-editor-cat-4: var(--cat-4);
+}
+
+[data-json-editor-theme="light"] {
+  --json-editor-background: #ffffff;
+  --json-editor-foreground: #24292f;
+  --json-editor-muted: #f6f8fa;
+  --json-editor-muted-foreground: #57606a;
+  --json-editor-shell-border: #afb8c1;
+  --json-editor-border: #d0d7de;
+  --json-editor-popover: #ffffff;
+  --json-editor-popover-foreground: #24292f;
+  --json-editor-selection: #ddf4ff;
+  --json-editor-selection-mid: #b6e3ff;
+  --json-editor-selection-deep: #80ccff;
+  --json-editor-primary: #0969da;
+  --json-editor-destructive: #cf222e;
+  --json-editor-cat-1: #953800;
+  --json-editor-cat-2: #116329;
+  --json-editor-cat-3: #0550ae;
+  --json-editor-cat-4: #8250df;
+}
+
+[data-json-editor-theme="dark"] {
+  --json-editor-background: #0d1117;
+  --json-editor-foreground: #e6edf3;
+  --json-editor-muted: #161b22;
+  --json-editor-muted-foreground: #8b949e;
+  --json-editor-shell-border: #484f58;
+  --json-editor-border: #30363d;
+  --json-editor-popover: #161b22;
+  --json-editor-popover-foreground: #e6edf3;
+  --json-editor-selection: #1f3b57;
+  --json-editor-selection-mid: #264f78;
+  --json-editor-selection-deep: #315f89;
+  --json-editor-primary: #58a6ff;
+  --json-editor-destructive: #f85149;
+  --json-editor-cat-1: #ffa657;
+  --json-editor-cat-2: #7ee787;
+  --json-editor-cat-3: #79c0ff;
+  --json-editor-cat-4: #d2a8ff;
+}

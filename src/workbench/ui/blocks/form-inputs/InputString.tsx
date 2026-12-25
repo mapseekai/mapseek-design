@@ -22,7 +22,7 @@ export type InputStringProps = {
 /**
  * Text input with commit-on-blur / commit-on-Enter semantics: edits are local
  * until blur (or Enter for single-line), then flushed via `onChange`; `onInput`
- * fires on every keystroke. Domain-free. See BLOCKS-EXTRACTION.md § form-inputs.
+ * fires on every keystroke. Domain-free.
  */
 export const InputString: React.FC<InputStringProps> = ({
   "aria-label": ariaLabel,

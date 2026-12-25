@@ -3,6 +3,7 @@ import entrySource from "./index.tsx?raw"
 // Vitest resolves this app's `*.css?raw` imports to an empty string, so read
 // the file directly for static stylesheet assertions.
 import { readFileSync } from "node:fs"
+import { cn } from "./lib/utils"
 
 const editorOverrides = readFileSync(
   new URL("./styles/editor-overrides.css", import.meta.url),
@@ -38,6 +39,16 @@ const forbiddenSharedTokenDefinitions = [
 ]
 
 describe("style editor style entry", () => {
+  test("keeps theme font sizes independent from foreground colors when combining classes", () => {
+    const theme = readFileSync(new URL("./ui/styles/globals.css", import.meta.url), "utf8")
+    const sizes = Array.from(theme.matchAll(/^\s*--(text-[a-z0-9]+(?:-[a-z0-9]+)*):/gm), match => match[1])
+    expect(sizes).toContain("text-body-md")
+    for (const size of sizes) {
+      expect(cn("text-body-sm", "text-primary", size)).toBe(`text-primary ${size}`)
+      expect(cn(size, "text-muted-foreground")).toBe(`${size} text-muted-foreground`)
+    }
+  })
+
   test("loads shared UI globals before local editor overrides", () => {
     const sharedIndex = entrySource.indexOf('import "./ui/styles/globals.css"')
     const overridesIndex = entrySource.indexOf('import "./styles/editor-overrides.css"')
@@ -63,6 +74,7 @@ describe("style editor style entry", () => {
     expect(editorOverridesWithoutComments).not.toContain("@theme")
     expect(editorOverridesWithoutComments).not.toContain(":root")
     expect(editorOverridesWithoutComments).not.toContain(".dark {")
+    expect(editorOverridesWithoutComments).not.toMatch(/border-radius:\s*\d+(?:\.\d+)?(?:px|rem|em)\b/)
     for (const tokenDefinition of forbiddenSharedTokenDefinitions) {
       expect(editorOverridesWithoutComments).not.toMatch(tokenDefinition)
     }

@@ -70,6 +70,38 @@ describe("LayerList selected item scroll and IntersectionObserver cleanup", () =
     expect(change).toHaveBeenCalledWith([layers[1], layers[3]], [])
   })
 
+  it.each(["hover", "focus"])("shows the layer type on %s and keeps filtering clickable", async (interaction) => {
+    const view = render(
+      <LayerList
+        layers={[{ id: "base", type: "background" }, { id: "water", type: "fill", source: "test" }]}
+        selectedLayerIndex={-1}
+        onLayerFile={vi.fn()}
+        onLayersChange={vi.fn()}
+        onLayerSelect={vi.fn()}
+        onLayerCopy={vi.fn()}
+        onLayerVisibilityToggle={vi.fn()}
+        onMoveLayer={vi.fn()}
+        sources={{}}
+        errors={[]}
+      />,
+    )
+    const fill = view.getByRole("button", { name: "Fill" })
+    expect(fill.hasAttribute("title")).toBe(false)
+    if (interaction === "hover") {
+      fireEvent.pointerEnter(fill, { pointerType: "mouse" })
+      fireEvent.mouseEnter(fill)
+      fireEvent.mouseMove(fill)
+    } else {
+      fireEvent.focus(fill)
+    }
+    expect(await view.findByText("Fill", { selector: "[data-slot=tooltip-content]" })).toBeTruthy()
+    fireEvent.click(fill)
+    expect(fill.getAttribute("aria-pressed")).toBe("true")
+    expect(view.queryByText("base")).toBeNull()
+    fireEvent.click(fill)
+    expect(view.getByText("base")).toBeTruthy()
+  })
+
   it("shows layers without a color filter", () => {
     const onLayerSelect = vi.fn()
     const view = render(

@@ -1,7 +1,7 @@
-import React, { useId } from "react"
+import type React from "react"
 import latest from "../../style-spec"
 import { useTranslation } from "react-i18next"
-import { Input } from "../ui/components/input"
+import { InputAutocomplete } from "../ui/blocks/form-inputs"
 import Block from "./Block"
 
 type FieldSourceLayerProps = {
@@ -20,7 +20,6 @@ const FieldSourceLayer: React.FC<FieldSourceLayerProps> = ({
   wideMode,
 }) => {
   const { t } = useTranslation()
-  const listId = useId()
   return (
     <Block
       wideMode={wideMode}
@@ -30,19 +29,15 @@ const FieldSourceLayer: React.FC<FieldSourceLayerProps> = ({
       error={error}
     >
       <div className="min-w-0">
-        <Input
+        <InputAutocomplete
+          live
           aria-label={t("Source Layer")}
-          list={listId}
-          value={value ?? ""}
-          onChange={(event) => onChange?.(event.target.value || undefined)}
+          options={sourceLayerIds?.map((id) => [id, id])}
+          value={value}
+          onChange={onChange}
           placeholder={t("Source Layer")}
           data-wd-key="layer-source-layer.input"
         />
-        <datalist id={listId}>
-          {sourceLayerIds?.map((id) => (
-            <option key={id} value={id}>{id}</option>
-          ))}
-        </datalist>
       </div>
     </Block>
   )

@@ -1,5 +1,6 @@
 import React from "react"
 import MapPopupHeading from "./MapPopupHeading"
+import { Table, TableBody, TableCell, TableRow } from "../ui/components/table"
 import type { GeoJSONFeatureWithSourceLayer } from "@maplibre/maplibre-gl-inspect"
 
 export type InspectFeature = GeoJSONFeatureWithSourceLayer & {
@@ -16,10 +17,10 @@ function displayValue(value: unknown) {
 
 function renderKeyValueTableRow(key: string, value: string | undefined) {
   return (
-    <tr key={key} className="border-b border-border/60 last:border-b-0">
-      <td className="px-3 py-1.5 align-top text-muted-foreground">{key}</td>
-      <td className="py-1.5 pe-3 ps-1 align-top font-mono tabular-nums">{value ?? "—"}</td>
-    </tr>
+    <TableRow key={key}>
+      <TableCell className="align-top whitespace-normal">{key}</TableCell>
+      <TableCell className="align-top whitespace-normal">{value ?? "—"}</TableCell>
+    </TableRow>
   )
 }
 
@@ -30,17 +31,17 @@ function renderFeature({ feature, count }: FeatureGroup, idx: number) {
       <MapPopupHeading title={title} count={count} />
       {/* Only headings contribute to intrinsic width. Long values wrap in the table. */}
       <div className="contain-inline-size">
-        <table aria-label={title} className="w-full table-fixed border-collapse wrap-anywhere">
+        <Table aria-label={title} className="w-full table-fixed border-collapse wrap-anywhere">
           <colgroup><col className="w-2/5" /><col /></colgroup>
-          <tbody>
+          <TableBody>
             {renderKeyValueTableRow("$type", feature.geometry.type)}
             {renderKeyValueTableRow("$id", displayValue(feature.id))}
             {Object.keys(feature.properties).map((propertyName) => {
               const property = feature.properties[propertyName]
               return renderKeyValueTableRow(propertyName, displayValue(property))
             })}
-          </tbody>
-        </table>
+          </TableBody>
+        </Table>
       </div>
     </section>
   )

@@ -1,4 +1,5 @@
 import { IconDatabase, IconSortDescending, IconWand } from "@tabler/icons-react"
+import { getNumberStep, getNumberUnit } from "../lib/number-step"
 import type { StyleFieldSpec } from "../../style-spec-types"
 import { InputLineChoice } from "../../InputLineChoice"
 import "../../line-choice.css"
@@ -62,8 +63,10 @@ const InputSpec: React.FC<InputSpecProps> = ({
   const { t } = useTranslation()
   const enumOptions = React.useMemo(
     () =>
-      Object.keys(fieldSpec?.values || {}).map((v) => [v, t(capitalize(v))] as [string, string]),
-    [fieldSpec?.values, t],
+      Object.keys(fieldSpec?.values || {}).map(
+        (v) => [v, t(capitalize(v), { context: fieldName })] as [string, string],
+      ),
+    [fieldName, fieldSpec?.values, t],
   )
   const values = fieldSpec?.values
   const autocompleteOptions = React.useMemo(
@@ -97,27 +100,34 @@ const InputSpec: React.FC<InputSpecProps> = ({
   const renderInput = () => {
     if (!fieldSpec) return null
 
+    // The style spec models icon-text-fit-padding as a fixed array.
+    if (
+      fieldSpec.type === "padding" ||
+      (fieldSpec.type === "array" && fieldName === "icon-text-fit-padding")
+    ) {
+      return (
+        <InputArray
+          {...(commonProps as InputArrayProps)}
+          type="number"
+          value={expandPadding(value)}
+          default={expandPadding(fieldSpec.default)}
+          length={4}
+          itemLabels={[t("Top"), t("Right"), t("Bottom"), t("Left")]}
+        />
+      )
+    }
+
     switch (fieldSpec.type) {
       case "number": {
-        const input = (
+        return (
           <InputNumber
             {...(commonProps as InputNumberProps)}
             min={fieldSpec.minimum}
             max={fieldSpec.maximum}
-            adornment={fieldSpec.units === "pixels" ? "end" : undefined}
+            rangeStep={getNumberStep(fieldSpec, fieldName)}
+            unit={getNumberUnit(fieldSpec)}
           />
         )
-        if (fieldSpec.units === "pixels") {
-          return (
-            <div className="relative flex items-center">
-              {input}
-              <span className="pointer-events-none absolute right-2 text-body-sm text-muted-foreground">
-                px
-              </span>
-            </div>
-          )
-        }
-        return input
       }
       case "enum": {
         if (fieldName === "symbol-z-order") {
@@ -272,17 +282,6 @@ const InputSpec: React.FC<InputSpecProps> = ({
                   ? fieldSpec.default
                   : ([fieldSpec.default] as InputDynamicArrayProps["default"])
             }
-          />
-        )
-      case "padding":
-        return (
-          <InputArray
-            {...(commonProps as InputArrayProps)}
-            type="number"
-            value={expandPadding(value)}
-            default={expandPadding(fieldSpec.default)}
-            length={4}
-            itemLabels={[t("Top"), t("Right"), t("Bottom"), t("Left")]}
           />
         )
       case "projectionDefinition":

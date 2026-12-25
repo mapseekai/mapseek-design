@@ -1,5 +1,5 @@
 import { FieldAccessibilityContext, useFieldIds } from "../../lib/field-accessibility"
-import React, { useRef, type PropsWithChildren, type ReactNode } from "react"
+import React, { type PropsWithChildren, type ReactNode } from "react"
 import { cn } from "../../lib/utils"
 import { Label } from "../../components/label"
 
@@ -21,11 +21,9 @@ export type BlockProps = PropsWithChildren & {
  * Wrap a control with a label, action, and content area. Three layouts:
  * `wideMode` (label+action header above content), `inline`, or default
  * three-column. Label rendering is slot-driven (`labelSlot`) so callers can
- * inject a doc-aware label without coupling this block. See BLOCKS-EXTRACTION.md § layout.
+ * inject a doc-aware label without coupling this block.
  */
 export const Block: React.FC<BlockProps> = (props) => {
-  const blockElRef = useRef<HTMLDivElement>(null)
-
   const trailing = props.actionPosition === "after" && !props.wideMode
   const containerClasses = cn(
     "w-full",
@@ -79,7 +77,6 @@ export const Block: React.FC<BlockProps> = (props) => {
               <div
                 data-slot="input-block-content"
                 className="w-full min-w-0 flex-1"
-                ref={blockElRef}
               >
                 {props.children}
               </div>
@@ -91,7 +88,7 @@ export const Block: React.FC<BlockProps> = (props) => {
                 id={labelId}
                 data-slot="input-block-label"
                 className={cn("shrink-0 select-none self-center text-body-md-medium text-foreground", {
-                  "w-25 leading-tight": trailing,
+                  "w-28 leading-tight": trailing,
                   "w-auto min-w-18": props.inline && !trailing,
                   "w-24 pt-0.5": !props.inline && !trailing,
                 })}
@@ -117,7 +114,6 @@ export const Block: React.FC<BlockProps> = (props) => {
               <div
                 data-slot="input-block-content"
                 className="w-auto min-w-0 flex-1"
-                ref={blockElRef}
               >
                 {props.children}
               </div>

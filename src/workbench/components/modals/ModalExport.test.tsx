@@ -56,7 +56,7 @@ it("downloads the style using a JSON filename", () => {
 
 it("keeps JSON available and disables PNG while the map is unavailable", () => {
   view({ getMap: () => null })
-  const png = screen.getByRole("button", { name: "Map image (PNG)" })
+  const png = screen.getByRole("tab", { name: "Map image (PNG)" })
   expect(png.hasAttribute("disabled") || png.getAttribute("aria-disabled") === "true").toBe(true)
   fireEvent.click(png)
   expect(screen.getByRole("button", { name: "Download JSON" })).toBeTruthy()
@@ -71,7 +71,7 @@ it("cancels a capture when its MapLibre renderer is removed before rendering", a
     triggerRepaint: repaint,
   } as unknown as MapLibreMap
   view({ getMap: () => map })
-  fireEvent.click(screen.getByRole("button", { name: "Map image (PNG)" }))
+  fireEvent.click(screen.getByRole("tab", { name: "Map image (PNG)" }))
   const download = screen.getByRole<HTMLButtonElement>("button", { name: "Download PNG" })
   fireEvent.click(download)
   expect(repaint).toHaveBeenCalledOnce()

@@ -149,7 +149,7 @@ export const Surface2DPreview: React.FC<Surface2DPreviewProps> = ({
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <div
             className={cn(
-              "relative h-35 w-full overflow-hidden border border-border bg-muted/30",
+              "relative h-35 w-full overflow-hidden rounded-md border border-border bg-muted/30",
               fallbackGradient && "bg-dynamic",
             )}
             style={
@@ -196,7 +196,7 @@ export const Surface2DPreview: React.FC<Surface2DPreviewProps> = ({
                         )}
                       >
                         <span
-                          className="shadow-cell-dynamic bg-primary/20 px-1.5 py-0.5 text-foreground"
+                          className="shadow-cell-dynamic rounded-sm bg-primary/20 px-1.5 py-0.5 text-foreground"
                           style={
                             { "--cell-mix": `${Math.round(ratio * 70)}%` } as React.CSSProperties
                           }
@@ -241,7 +241,7 @@ export const Surface2DPreview: React.FC<Surface2DPreviewProps> = ({
                       title={`Z${z} · ${label}`}
                       onClick={() => setSelected({ zIdx, pIdx })}
                       className={cn(
-                        "top-(--cell-top) left-(--cell-left) bg-(--cell-bg) absolute size-3 cursor-pointer border-2 border-white shadow-sm transition-transform hover:scale-125 focus-visible:outline-none",
+                        "top-(--cell-top) left-(--cell-left) bg-(--cell-bg) absolute size-3 cursor-pointer rounded-sm border-2 border-card shadow-sm transition-transform hover:scale-125 focus-visible:ring-(length:--focus-ring-width) focus-visible:ring-ring focus-visible:outline-none",
                         edgeShiftX,
                         edgeShiftY,
                         isActive && "z-10 scale-125 ring-2 ring-primary",
@@ -273,7 +273,7 @@ export const Surface2DPreview: React.FC<Surface2DPreviewProps> = ({
       </div>
 
       {safeSelected && (
-        <div className="flex items-center gap-2 border border-border bg-muted/30 px-2.5 py-2">
+        <div className="flex items-center gap-2 rounded-md border border-border bg-muted/30 px-2.5 py-2">
           <span className="shrink-0 font-mono text-body-sm font-medium text-foreground">
             Z{zoomLevels[safeSelected.zIdx]} · {xLabels[safeSelected.pIdx]}
           </span>

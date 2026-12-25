@@ -1,5 +1,6 @@
-import { IconPhoto } from "@tabler/icons-react"
+import { IconCheck, IconPhoto } from "@tabler/icons-react"
 import { useEffect, useRef } from "react"
+import { cn } from "../ui/lib/utils"
 import type { SpritePreview } from "../lib/metadata"
 
 type Atlas = { image: HTMLImageElement; ready: boolean; users: number }
@@ -58,8 +59,40 @@ export default function SpriteThumbnail({ preview, compact = false }: { preview?
 
   return preview ? (
     <canvas ref={ref} aria-hidden="true" width={preview.width} height={preview.height}
-      className={compact ? "size-5 shrink-0 object-contain" : "size-6 shrink-0 object-contain"} />
+      className={cn("sprite-preview shrink-0 rounded-sm object-contain", compact ? "size-5" : "size-6")} />
   ) : (
     <IconPhoto aria-hidden="true" size={compact ? 20 : 24} />
+  )
+}
+
+export function SpriteTileContent({ name, source, preview, selected }: {
+  name: string
+  source?: string | null
+  preview?: SpritePreview
+  selected?: boolean
+}) {
+  const label = source && source !== "default" ? name.slice(source.length + 1) : name
+  const separator = source ? -1 : label.indexOf(":")
+  const localName = label.slice(separator + 1)
+  // Keep numbered variants distinguishable even when their common prefix is clipped.
+  const suffix = localName.match(/[-_]\d+$/)?.[0] ?? ""
+  return (
+    <span className="flex w-full min-w-0 flex-col items-center gap-1">
+      <SpriteThumbnail preview={preview} />
+      {selected && <IconCheck aria-hidden className="absolute end-1 top-1 size-3 text-primary" />}
+      {separator > 0 ? (
+        <span className="w-full text-center text-body-sm">
+          <span className="block truncate text-muted-foreground">{label.slice(0, separator + 1)}</span>
+          <span className="flex justify-center">
+            <span className="truncate">{localName.slice(0, localName.length - suffix.length)}</span>
+            {suffix && <span className="shrink-0 tabular-nums">{suffix}</span>}
+          </span>
+        </span>
+      ) : (
+        <span className="line-clamp-2 h-9 w-full text-center text-body-sm wrap-anywhere whitespace-normal">
+          {label}
+        </span>
+      )}
+    </span>
   )
 }

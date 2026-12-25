@@ -1,6 +1,7 @@
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Button } from "../ui/components/button"
+import { Textarea } from "../ui/components/textarea"
 import { StyleEditorModalAlert } from "../ui/blocks/style-editor-modal/index"
 import { useEditorUiStore } from "../lib/store/editor-ui-store"
 
@@ -26,10 +27,10 @@ export default function EditorFeedback({
   const details = messages[0].length > 180 ? messages : messages.slice(1)
   return (
     <aside
-      className="max-h-35vh w-feedback-toast fixed left-20 top-16 z-40 overflow-auto bg-card"
+      className="max-h-35vh w-feedback-toast fixed left-20 top-16 z-40 overflow-auto rounded-lg bg-card shadow-(--elevation-popup)"
       aria-live="polite"
     >
-      <StyleEditorModalAlert dismissLabel={t("Dismiss")} onDismiss={() => setDismissed(signature)}>
+      <StyleEditorModalAlert className="mb-0" dismissLabel={t("Dismiss")} onDismiss={() => setDismissed(signature)}>
         <div className="flex flex-col gap-2">
           <p className="line-clamp-3 break-words">{messages[0]}</p>
           {details.length > 0 && (
@@ -45,8 +46,10 @@ export default function EditorFeedback({
           {recoveryText !== undefined && (
             <details>
               <summary className="cursor-pointer text-body-sm">{t("Recover original draft")}</summary>
-              <textarea
-                className="mt-1 w-full font-mono text-body-sm"
+              <Textarea
+                className="mt-1 max-h-48 w-full"
+                font="mono"
+                density="compact"
                 readOnly
                 aria-label={t("Original draft")}
                 value={recoveryText}

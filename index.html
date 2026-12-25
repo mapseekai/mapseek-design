@@ -8,8 +8,15 @@
   <link rel="icon" href="/src/workbench/assets/mapseek-mark.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="/src/workbench/assets/mapseek-loading.css" />
   <style>
-    html { background: #f7fbfa; }
-    html.dark { background: #101b1b; }
+    html {
+      --splash-bg: var(--background, oklch(0.976 0.003 149));
+      --splash-fg: var(--foreground, oklch(0.22 0.012 149));
+      background: var(--splash-bg);
+    }
+    html.dark {
+      --splash-bg: var(--background, oklch(0.145 0.01 149));
+      --splash-fg: var(--foreground, oklch(0.955 0.005 149));
+    }
     .loading {
       position: fixed;
       inset: 0;
@@ -19,16 +26,15 @@
       align-items: center;
       justify-content: center;
       gap: 12px;
-      background: #f7fbfa;
-      color: #122e30;
+      background: var(--splash-bg);
+      color: var(--splash-fg);
       transition: opacity 180ms ease-out;
     }
-    .dark .loading { background: #101b1b; color: #ecf9f6; }
     .loading [data-mapseek-loading] { width: 80px; height: 80px; }
     .loading__title {
       margin: 0;
-      font: 650 18px/1.3 system-ui, sans-serif;
-      letter-spacing: -.035em;
+      font: var(--headline-lg-font-weight, 600) var(--headline-lg-font-size, 18px)/var(--headline-lg-line-height, 1.2) var(--font-sans, system-ui, sans-serif);
+      letter-spacing: var(--headline-lg-letter-spacing, -0.02em);
     }
     .loading.is-ready { opacity: 0; pointer-events: none; }
     @media (prefers-reduced-motion: reduce) {

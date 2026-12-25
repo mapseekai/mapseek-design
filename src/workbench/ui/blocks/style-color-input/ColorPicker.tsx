@@ -227,7 +227,35 @@ export const ColorPickerSelection = memo(({ className, ...props }: ColorPickerSe
 
   return (
     <div
-      className={cn("bg-dynamic relative size-full cursor-crosshair touch-none select-none", className)}
+      role="slider"
+      tabIndex={0}
+      aria-label="Color saturation and lightness"
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={Math.round(saturation)}
+      aria-valuetext={`Saturation ${Math.round(saturation)}%, lightness ${Math.round(lightness)}%`}
+      className={cn("bg-dynamic relative size-full cursor-crosshair touch-none rounded-md select-none focus-visible:ring-(length:--focus-ring-width) focus-visible:ring-ring/20 focus-visible:outline-none", className)}
+      onKeyDown={(event) => {
+        const step = event.shiftKey ? 10 : 1
+        switch (event.key) {
+          case "ArrowLeft":
+            updateColor({ saturation: Math.max(0, saturation - step) })
+            break
+          case "ArrowRight":
+            updateColor({ saturation: Math.min(100, saturation + step) })
+            break
+          case "ArrowUp":
+            updateColor({ lightness: Math.min(topLightnessForDisplay, lightness + step) })
+            break
+          case "ArrowDown":
+            updateColor({ lightness: Math.max(0, lightness - step) })
+            break
+          default:
+            return
+        }
+        event.preventDefault()
+        event.stopPropagation()
+      }}
       onPointerDown={(e) => {
         e.preventDefault()
         setIsDragging(true)
@@ -239,7 +267,7 @@ export const ColorPickerSelection = memo(({ className, ...props }: ColorPickerSe
       {...props}
     >
       <div
-        className="top-(--picker-y) left-(--picker-x) pointer-events-none absolute size-4 -translate-x-1/2 -translate-y-1/2 border-2 border-white ring-1 ring-black/50"
+        className="top-(--picker-y) left-(--picker-x) pointer-events-none absolute size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border border-primary outline-2 -outline-offset-3 outline-white"
         style={
           {
             "--picker-x": `${positionX * 100}%`,
@@ -255,7 +283,7 @@ ColorPickerSelection.displayName = "ColorPickerSelection"
 
 export type ColorPickerHueProps = ComponentProps<typeof SliderPrimitive.Root>
 
-export const ColorPickerHue = ({ className, ...props }: ColorPickerHueProps) => {
+export const ColorPickerHue = ({ className, "aria-label": label = "Hue", ...props }: ColorPickerHueProps) => {
   const { hue, updateColor } = useColorPicker()
 
   return (
@@ -271,12 +299,13 @@ export const ColorPickerHue = ({ className, ...props }: ColorPickerHueProps) => 
       {...props}
     >
       <SliderPrimitive.Control className="relative flex size-full touch-none items-center">
-        <SliderPrimitive.Track className="bg-hue-spectrum relative my-0.5 h-3 w-full grow">
+        <SliderPrimitive.Track className="bg-hue-spectrum relative my-0.5 h-3 w-full grow rounded-sm">
           <SliderPrimitive.Indicator className="absolute h-full" />
         </SliderPrimitive.Track>
         <SliderPrimitive.Thumb
+          getAriaLabel={() => label}
           index={0}
-          className="block size-4 border border-primary/50 bg-background transition-colors focus-visible:ring-3 focus-visible:ring-ring/20 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50"
+          className="block size-4 rounded-sm border border-primary bg-background shadow-xs transition-colors has-[:focus-visible]:ring-(length:--focus-ring-width) has-[:focus-visible]:ring-ring/20 disabled:pointer-events-none disabled:opacity-50"
         />
       </SliderPrimitive.Control>
     </SliderPrimitive.Root>
@@ -285,7 +314,7 @@ export const ColorPickerHue = ({ className, ...props }: ColorPickerHueProps) => 
 
 export type ColorPickerAlphaProps = ComponentProps<typeof SliderPrimitive.Root>
 
-export const ColorPickerAlpha = ({ className, ...props }: ColorPickerAlphaProps) => {
+export const ColorPickerAlpha = ({ className, "aria-label": label = "Opacity", ...props }: ColorPickerAlphaProps) => {
   const { alpha, updateColor } = useColorPicker()
 
   return (
@@ -302,13 +331,14 @@ export const ColorPickerAlpha = ({ className, ...props }: ColorPickerAlphaProps)
       <SliderPrimitive.Control
         className={cn("relative flex h-4 w-full touch-none items-center", className)}
       >
-        <SliderPrimitive.Track className="bg-checkerboard dark:bg-checkerboard-dark relative my-0.5 h-3 w-full grow bg-center bg-repeat-x">
+        <SliderPrimitive.Track className="bg-checkerboard dark:bg-checkerboard-dark relative my-0.5 h-3 w-full grow overflow-hidden rounded-sm bg-center bg-repeat-x">
           <div className="absolute inset-0 bg-gradient-to-r from-transparent to-black/50 dark:to-white/50" />
           <SliderPrimitive.Indicator className="absolute h-full bg-transparent" />
         </SliderPrimitive.Track>
         <SliderPrimitive.Thumb
+          getAriaLabel={() => label}
           index={0}
-          className="block size-4 border border-primary/50 bg-background transition-colors focus-visible:ring-3 focus-visible:ring-ring/20 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50"
+          className="block size-4 rounded-sm border border-primary bg-background shadow-xs transition-colors has-[:focus-visible]:ring-(length:--focus-ring-width) has-[:focus-visible]:ring-ring/20 disabled:pointer-events-none disabled:opacity-50"
         />
       </SliderPrimitive.Control>
     </SliderPrimitive.Root>
@@ -397,6 +427,7 @@ export const ColorPickerOutput = ({ className }: ColorPickerOutputProps) => {
 
   return (
     <Select
+      aria-label="Color format"
       onValueChange={setMode}
       value={mode}
       placeholder="Mode"
@@ -415,9 +446,9 @@ type PercentageInputProps = ComponentProps<typeof Input>
 
 const PercentageInput = ({ className, ...props }: PercentageInputProps) => {
   return (
-    <div className="relative">
-      <Input readOnly type="text" {...props} className={cn("h-8 w-13", className)} />
-      <span className="absolute top-1/2 right-2 -translate-y-1/2 text-body-md text-muted-foreground">
+    <div className="relative shrink-0">
+      <Input readOnly type="text" tone="percentage" {...props} className={className} />
+      <span className="pointer-events-none absolute top-1/2 end-2 -translate-y-1/2 font-mono text-body-md text-muted-foreground">
         %
       </span>
     </div>
@@ -434,8 +465,8 @@ export const ColorPickerFormat = ({ className, ...props }: ColorPickerFormatProp
     const hex = color.hex()
 
     return (
-      <div className={cn("relative flex w-full items-center -space-x-px", className)} {...props}>
-        <Input className="h-8" readOnly type="text" value={hex} />
+      <div className={cn("flex w-full items-center [&>*:not(:first-child)]:-ms-px", className)} {...props}>
+        <Input tone="channel" readOnly type="text" value={hex} />
         <PercentageInput value={alpha} />
       </div>
     )
@@ -449,9 +480,15 @@ export const ColorPickerFormat = ({ className, ...props }: ColorPickerFormatProp
       .map((val) => Math.round(val))
 
     return (
-      <div className={cn("flex items-center -space-x-px", className)} {...props}>
+      <div className={cn("flex w-full items-center [&>*:not(:first-child)]:-ms-px", className)} {...props}>
         {rgb.map((val, index) => (
-          <Input className="h-8" key={index} readOnly type="text" value={val} />
+          <Input
+            key={index}
+            tone="channel"
+            readOnly
+            type="text"
+            value={val}
+          />
         ))}
         <PercentageInput value={alpha} />
       </div>
@@ -468,7 +505,7 @@ export const ColorPickerFormat = ({ className, ...props }: ColorPickerFormatProp
     return (
       <div className={cn("w-full", className)} {...props}>
         <Input
-          className="h-8 w-full"
+          tone="channel"
           readOnly
           type="text"
           value={`rgba(${rgb.join(", ")}, ${alpha}%)`}
@@ -485,9 +522,15 @@ export const ColorPickerFormat = ({ className, ...props }: ColorPickerFormatProp
       .map((val) => Math.round(val))
 
     return (
-      <div className={cn("flex items-center -space-x-px", className)} {...props}>
+      <div className={cn("flex w-full items-center [&>*:not(:first-child)]:-ms-px", className)} {...props}>
         {hsl.map((val, index) => (
-          <Input className="h-8" key={index} readOnly type="text" value={val} />
+          <Input
+            key={index}
+            tone="channel"
+            readOnly
+            type="text"
+            value={val}
+          />
         ))}
         <PercentageInput value={alpha} />
       </div>

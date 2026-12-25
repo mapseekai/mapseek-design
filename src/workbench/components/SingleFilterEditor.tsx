@@ -1,4 +1,7 @@
 import React from "react"
+import { IconX } from "@tabler/icons-react"
+import { Tag } from "../ui/components/tag"
+import { operators } from "../lib/filter-display"
 
 import { InputAutocomplete, InputNumber, InputString } from "../ui/blocks/form-inputs/index"
 import { StyleFilterEditorSingle } from "../ui/blocks/style-filter-editor/index"
@@ -21,9 +24,12 @@ type SingleFilterEditorProps = {
   filter: unknown[]
   onChange(filter: unknown[]): unknown
   compact?: boolean
+  inline?: boolean
+  comparisonsOnly?: boolean
 }
 
 export default class SingleFilterEditor extends React.Component<SingleFilterEditorProps> {
+  state = { selected: -1 }
   static contextType = FilterFieldOptions
   declare context: React.ContextType<typeof FilterFieldOptions>
 
@@ -52,39 +58,50 @@ export default class SingleFilterEditor extends React.Component<SingleFilterEdit
         typeof arg === "number" || typeof arg === "boolean" ? arg : String(arg ?? ""),
       )
 
+    const { inline, compact } = this.props
+    const availableOps = this.props.comparisonsOnly ? Array.from(operators.keys()) : otherFilterOps
+    const multiple = filterOp === "in" || filterOp === "!in"
+    const valueLabel = inline && !multiple ? propertyName + " " + operators.get(filterOp) : i18n.t("Value")
+    const remove = (index: number) => {
+      this.setState({ selected: -1 })
+      this.onFilterPartChanged(filterOp, propertyName, filterArgs.filter((_, i) => i !== index))
+    }
     return (
       <StyleFilterEditorSingle
         className={
-          this.props.compact
+          compact || (inline && (multiple || filterOp.endsWith("has")))
             ? "grid-cols-filter-compact! [&>div:nth-child(3)]:col-span-2"
             : undefined
         }
         property={
           <InputAutocomplete
-              emptyText={i18n.t("No results found.")}
-            aria-label={this.props.compact ? "字段" : "key"}
+            controlSize="sm"
+            emptyText={i18n.t("No results found.")}
+            aria-label={compact || inline ? "字段" : "key"}
             value={propertyName}
             options={this.context}
-            onChange={(newPropertyName: string) =>
+            onChange={(newPropertyName = "") =>
               this.onFilterPartChanged(filterOp, newPropertyName, filterArgs)
             }
           />
         }
         operator={
           <InputSelect
-            aria-label={this.props.compact ? "判断" : "function"}
+            aria-label={compact || inline ? "判断" : "function"}
             value={filterOp}
             onChange={(newFilterOp: string) =>
               this.onFilterPartChanged(newFilterOp, propertyName, filterArgs)
             }
             options={
-              this.props.compact
-                ? otherFilterOps.map((op): [string, string] => [
+              compact || inline
+                ? availableOps.map((op): [string, string] => [
                     op,
                     (
                       {
                         "==": "等于",
                         "!=": "不等",
+                        "<=": "≤",
+                        ">=": "≥",
                         has: "存在",
                         "!has": "缺失",
                         in: "属于",
@@ -99,7 +116,25 @@ export default class SingleFilterEditor extends React.Component<SingleFilterEdit
         value={
           !["has", "!has"].includes(filterOp) ? (
             <div className="flex flex-col gap-2">
+              {inline && multiple && <div className="flex min-w-0 flex-wrap items-center gap-1">
+                {filterArgs.map((v, index) => (
+                  <Tag key={index} size="xl" className="max-w-full" color={index === this.state.selected ? "green" : "gray"}>
+                    <Button type="button" variant="ghost" size="xs" className="min-w-0"
+                      aria-expanded={this.state.selected === index}
+                      onClick={() => this.setState({ selected: index === this.state.selected ? -1 : index })}>
+                      <span className="truncate">{v === "" ? '""' : String(v)}</span>
+                    </Button>
+                    <Button type="button" variant="ghost" size="icon-xs" aria-label={i18n.t("Remove array item") + " " + v}
+                      onClick={() => remove(index)}><IconX /></Button>
+                  </Tag>
+                ))}
+                <Button type="button" size="xs" variant="outline" onClick={() => {
+                  this.setState({ selected: filterArgs.length })
+                  this.onFilterPartChanged(filterOp, propertyName, [...filterArgs, ""])
+                }}>{i18n.t("Add value")}</Button>
+              </div>}
               {filterArgs.map((value, index) => {
+                if (inline && multiple && this.state.selected !== index) return null
                 const update = (next: string | number | boolean) => {
                   const args = [...filterArgs]
                   args[index] = next
@@ -152,8 +187,8 @@ export default class SingleFilterEditor extends React.Component<SingleFilterEdit
                     </DropdownMenu>
                     {typeof value === "number" ? (
                       <InputNumber
-                        className="h-8"
-                        aria-label={i18n.t("Value")}
+                        controls={inline ? "compact" : "auto"}
+                        aria-label={valueLabel}
                         value={value}
                         onChange={(next) => {
                           if (next !== undefined) update(next)
@@ -161,29 +196,23 @@ export default class SingleFilterEditor extends React.Component<SingleFilterEdit
                       />
                     ) : typeof value === "boolean" ? (
                       <Switch
-                        aria-label={i18n.t("Value")}
+                        aria-label={valueLabel}
                         checked={value}
                         onCheckedChange={(next) => update(next)}
                       />
                     ) : (
                       <InputString
-                        aria-label={i18n.t("Value")}
+                        aria-label={valueLabel}
                         value={value}
                         onChange={(next) => update(next ?? "")}
                       />
                     )}
-                    {["in", "!in"].includes(filterOp) && (
+                    {!inline && multiple && (
                       <Button
                         size="icon-xs"
                         variant="ghost"
                         aria-label={i18n.t("Remove array item")}
-                        onClick={() =>
-                          this.onFilterPartChanged(
-                            filterOp,
-                            propertyName,
-                            filterArgs.filter((_, i) => i !== index),
-                          )
-                        }
+                        onClick={() => remove(index)}
                       >
                         −
                       </Button>
@@ -191,7 +220,7 @@ export default class SingleFilterEditor extends React.Component<SingleFilterEdit
                   </div>
                 )
               })}
-              {["in", "!in"].includes(filterOp) && (
+              {!inline && multiple && (
                 <Button
                   size="sm"
                   variant="outline"

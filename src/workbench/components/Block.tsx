@@ -2,9 +2,6 @@ import React, { type CSSProperties, type PropsWithChildren } from "react"
 import { Block as UIBlock } from "../ui/blocks/layout/index"
 import FieldDocLabel from "./FieldDocLabel"
 
-// Thin wrapper over the shared `Block` layout block: injects the i18n + spec
-// aware doc label when `fieldSpec` is present, otherwise lets the block render
-// a plain label. See frontend/packages/ui/BLOCKS-EXTRACTION.md § layout.
 export type BlockProps = PropsWithChildren & {
   "data-wd-key"?: string
   label?: string

@@ -1,5 +1,6 @@
 import type { StyleFieldSpec } from "../../style-spec-types"
 import SourcePropertyEditor from "./SourcePropertyEditor"
+import { DisclosureSection } from "./DisclosureSection"
 import { useTranslation } from "react-i18next"
 import { validateStyleMin } from "@maplibre/maplibre-gl-style-spec"
 import latest from "../../style-spec"
@@ -181,10 +182,7 @@ export default function SpecObjectEditor({
                 />
               )}
               {fieldSpec.transition && (
-                <details>
-                  <summary>
-                    {t("Transition")} · {key}
-                  </summary>
+                <DisclosureSection title={`${t("Transition")} · ${key}`}>
                   <SpecObjectEditor
                     spec={latest.transition as Record<string, StyleFieldSpec>}
                     value={
@@ -198,7 +196,7 @@ export default function SpecObjectEditor({
                       change(`${key}-transition`, Object.keys(next).length ? next : undefined)
                     }
                   />
-                </details>
+                </DisclosureSection>
               )}
             </div>
           )

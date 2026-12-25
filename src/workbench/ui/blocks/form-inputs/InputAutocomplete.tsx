@@ -9,6 +9,11 @@ import {
 } from "../../components/combobox"
 
 export type InputAutocompleteProps = {
+  id?: string
+  placeholder?: string
+  "data-wd-key"?: string
+  /** Report free-form input immediately instead of waiting for blur. */
+  live?: boolean
   emptyText?: string
   controlSize?: "sm" | "default"
   value?: string
@@ -21,6 +26,10 @@ const EMPTY_OPTIONS: string[][] = []
 const NOOP = () => {}
 
 export function InputAutocomplete({
+  id,
+  placeholder = "",
+  "data-wd-key": dataWdKey,
+  live = false,
   value,
   emptyText,
   controlSize,
@@ -51,6 +60,8 @@ export function InputAutocomplete({
   }
 
   const handleValueChange = (val: string | null) => {
+    // Clearing the text also clears the selection; live inputs already reported it.
+    if (live && val === null) return
     const resolvedValue = val || ""
     setInputValue(resolvedValue)
     onChange(resolvedValue === "" ? undefined : resolvedValue)
@@ -69,15 +80,21 @@ export function InputAutocomplete({
     <div className="w-full" data-slot="input-autocomplete">
       <Combobox items={items} value={inputValue} onValueChange={handleValueChange}>
         <ComboboxInput
+          id={id}
+          data-wd-key={dataWdKey}
           controlSize={controlSize}
           ref={inputRef}
           value={inputValue}
-          onChange={(event) => setInputValue(event.currentTarget.value)}
+          onChange={(event) => {
+            const next = event.currentTarget.value
+            setInputValue(next)
+            if (live) onChange(next || undefined)
+          }}
           onBlur={(event) => {
             const next = event.currentTarget.value
-            if (next !== (value ?? "")) onChange(next || undefined)
+            if (!live && next !== (value ?? "")) onChange(next || undefined)
           }}
-          placeholder=""
+          placeholder={placeholder}
           aria-label={ariaLabel}
           className="w-full"
           showTrigger={false}

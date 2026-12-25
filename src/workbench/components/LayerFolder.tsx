@@ -4,6 +4,7 @@ import React from "react"
 import { useDraggable } from "@dnd-kit/react"
 import { IconGripVertical, IconChevronDown, IconChevronRight, IconFolder, IconFolderOpen, IconDots, IconEye, IconEyeOff, IconArrowUp, IconArrowDown, IconPencil, IconTrash, IconFolderMinus } from "@tabler/icons-react"
 import { Button } from "../ui/components/button"
+import { Input } from "../ui/components/input"
 import { Dialog, DialogContent, DialogBody, DialogFooter } from "../ui/components/dialog"
 import { DropdownMenuSeparator, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../ui/components/dropdown-menu"
 import { cn } from "../lib/utils"
@@ -25,10 +26,10 @@ export function FolderName({ name = "", names, onClose, ...aria }: ListPosition 
         if (trimmed && !duplicate) onClose(trimmed)
       }}>
         <IconFolder className="size-4 shrink-0 text-primary" />
-        <input ref={input} aria-label="分组名称" placeholder="输入分组名称" value={value}
+        <Input ref={input} controlSize="sm" aria-label="分组名称" placeholder="输入分组名称" value={value}
           onFocus={e => e.target.select()} onChange={e => setValue(e.target.value)}
           onKeyDown={e => { if (e.key === "Escape") onClose() }}
-          className="h-7 min-w-0 flex-1 border border-input px-1 text-body-md focus:border-primary focus:outline-none" />
+          className="min-w-0 flex-1" />
         <Button type="submit" size="xs" disabled={!trimmed || duplicate}>确定</Button>
         <Button type="button" size="xs" variant="ghost" onClick={() => onClose()}>取消</Button>
       </form>
@@ -62,7 +63,7 @@ export function LayerFolder({ icon, onIcon, name, count, collapsed, hidden, posi
   const Folder = selected?.[2] ?? (collapsed ? IconFolder : IconFolderOpen)
   const Eye = hidden ? IconEyeOff : IconEye
   return (
-    <li {...aria} data-group-name={name} data-position={position} className={cn("mx-1.5 border border-transparent bg-muted/50 px-1 text-body-md",
+    <li {...aria} data-group-name={name} data-position={position} className={cn("mx-1.5 rounded-md border border-transparent px-1 text-body-md hover:bg-accent/50",
       drag.isDragSource && "opacity-50")}>
       <div className="flex h-8 items-center">
         <button type="button" ref={drag.ref}
@@ -70,13 +71,13 @@ export function LayerFolder({ icon, onIcon, name, count, collapsed, hidden, posi
           className="flex h-full w-4 shrink-0 touch-none cursor-grab items-center text-muted-foreground hover:text-primary active:cursor-grabbing">
           <IconGripVertical className="size-3.5" />
         </button>
-        <button type="button" data-wd-key={`layer-list-group:${name}`} aria-expanded={!collapsed} title={name} onClick={onCollapse}
-          className="flex min-w-0 flex-1 cursor-pointer items-center gap-1 text-left">
+        <Button variant="plain" size="inline" type="button" data-wd-key={`layer-list-group:${name}`} aria-expanded={!collapsed} title={name} onClick={onCollapse}
+          className="min-w-0 flex-1 justify-start">
           <Chevron className="size-3 shrink-0" />
           <Folder aria-label={selected?.[1]} className="size-4 shrink-0 text-primary" />
           <span className="truncate font-medium">{name}</span>
           <span className="text-body-sm text-muted-foreground">{count}</span>
-        </button>
+        </Button>
         <DropdownMenu>
           <DropdownMenuTrigger render={<Button size="icon-xs" variant="ghost" aria-label="更多分组操作" />}>
             <IconDots />

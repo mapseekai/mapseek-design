@@ -22,14 +22,3 @@ export type StyleFilterEditorInlineErrorProps = {
   children: React.ReactNode
   className?: string
 }
-
-export type StyleFilterEditorUnsupportedProps = {
-  children: React.ReactNode
-  action?: React.ReactNode
-  className?: string
-}
-
-export type StyleFilterEditorInfoProps = {
-  children: React.ReactNode
-  className?: string
-}

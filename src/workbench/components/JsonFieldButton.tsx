@@ -25,16 +25,18 @@ export default function JsonFieldButton({ label, value, onChange, visual, compac
       : JSON.stringify(value)
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <button type="button" title={compact ? label + " · JSON" : label}
-        className={compact ? "flex h-6 cursor-pointer items-center gap-1 px-1 text-body-sm hover:text-primary" : "flex h-7 w-full min-w-0 cursor-pointer items-center gap-2 border border-input bg-card px-2 text-body-sm hover:border-primary hover:text-primary"}
+      <Button type="button" title={compact ? label + " · JSON" : label}
+        variant={compact ? "ghost" : "field"}
+        size={compact ? "xs" : "sm-compact"}
+        className={compact ? undefined : "w-full min-w-0 justify-start"}
         onClick={() => { setDraft(value)
           setInvalid(false)
           setError("")
           setJson(!visual || (visual === "fonts" && validateSpecValue(value, props.spec, props.propertyKey).length > 0))
           setOpen(true) }}>
-        <Icon size={visual === "variable" ? 12 : 14} className="shrink-0 text-primary" />
-        <span className="truncate">{compact ? "JSON" : summary || (visual === "fonts" ? t("Add font") : t("Edit JSON"))}</span>
-      </button>
+        <Icon data-icon="inline-start" className="text-primary" />
+        <span className="truncate text-body-sm">{compact ? "JSON" : summary || (visual === "fonts" ? t("Add font") : t("Edit JSON"))}</span>
+      </Button>
       {open && (
         <DialogContent width="42rem" title={visual ? (
           <div className="flex items-center justify-between gap-2 pe-8">

@@ -8,7 +8,7 @@ export type StyleFunctionStopsTableColumn = {
 }
 
 export type StyleFunctionStopsTableProps = {
-  caption: React.ReactNode
+  label: string
   columns: StyleFunctionStopsTableColumn[]
   children: React.ReactNode
   className?: string

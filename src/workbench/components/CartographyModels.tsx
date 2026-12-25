@@ -244,7 +244,7 @@ export function ModelSettings({ session }: Props) {
       ) : (
         <div className="grid gap-2">
           {profiles.map((p) => (
-            <div key={p.id} className="flex min-w-0 items-center gap-1 border border-border p-2">
+            <div key={p.id} className="flex min-w-0 items-center gap-1 rounded-lg border border-border p-2">
               <Button
                 variant="ghost"
                 size="item"
@@ -287,7 +287,7 @@ export function ModelSettings({ session }: Props) {
           ))}
         </div>
       )}
-      <div className="flex items-start gap-2 bg-muted p-3 text-muted-foreground">
+      <div className="flex items-start gap-2 rounded-md bg-muted p-3 text-muted-foreground">
         <IconLock className="size-4 shrink-0" />
         <span>
           {temporary ? "当前浏览器无法保存配置。" : "配置保存在当前浏览器。"}

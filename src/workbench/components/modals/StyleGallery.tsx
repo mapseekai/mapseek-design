@@ -2,6 +2,9 @@ import { useState } from "react"
 import { IconArrowUpRight, IconChevronLeft, IconChevronRight, IconMap, IconPlus } from "@tabler/icons-react"
 import { useTranslation } from "react-i18next"
 import publicStyles from "../../config/styles.json"
+import { Button } from "../../ui/components/button"
+import { ButtonGroup } from "../../ui/components/button-group"
+import { Tag } from "../../ui/components/tag"
 
 // Keep the existing gallery thumbnails available when their external hosts are slow.
 const thumbnails = import.meta.glob<string>("../../config/style-previews/*.{jpg,png}", {
@@ -65,27 +68,44 @@ export default function StyleGallery({ onSample, onSelect }: {
   }
   const pages = Math.ceil(items.length / pageSize)
   const current = Math.min(page, pages - 1)
-  const nav = "grid size-7 cursor-pointer place-items-center rounded-md border border-border hover:bg-muted disabled:cursor-default disabled:opacity-35 rtl:rotate-180"
   return (
     <section className="border-t border-border pt-4">
       <div className="mb-3 flex items-center gap-2">
         <h3 className="text-body-lg/relaxed font-semibold">{t("Style library")}</h3>
-        <span className="text-xs text-muted-foreground">{items.length}</span>
-        <span aria-live="polite" className="ms-auto me-1 text-xs text-muted-foreground tabular-nums">
+        <Tag color="gray" size="sm" numeric>{items.length}</Tag>
+        <span aria-live="polite" className="ms-auto me-1 text-body-xs text-muted-foreground tabular-nums">
           {current + 1} / {pages}
         </span>
-        <button type="button" className={nav} aria-label={t("Previous page")} disabled={!current} onClick={() => setPage(current - 1)}>
-          <IconChevronLeft size={16} />
-        </button>
-        <button type="button" className={nav} aria-label={t("Next page")} disabled={current + 1 === pages} onClick={() => setPage(current + 1)}>
-          <IconChevronRight size={16} />
-        </button>
+        <ButtonGroup>
+          <Button
+            type="button"
+            variant="outline"
+            size="icon-xs"
+            className="rtl:rotate-180"
+            aria-label={t("Previous page")}
+            disabled={!current}
+            onClick={() => setPage(current - 1)}
+          >
+            <IconChevronLeft size={15} />
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="icon-xs"
+            className="rtl:rotate-180"
+            aria-label={t("Next page")}
+            disabled={current + 1 === pages}
+            onClick={() => setPage(current + 1)}
+          >
+            <IconChevronRight size={15} />
+          </Button>
+        </ButtonGroup>
       </div>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         {items.slice(current * pageSize, (current + 1) * pageSize).map(item => (
-          <button key={item.id} type="button" onClick={item.open}
+          <Button key={item.id} type="button" onClick={item.open}
             aria-label={item.id === "sample" ? t("Open sample") : item.title}
-            className="group cursor-pointer overflow-hidden rounded-md border border-border text-start transition hover:border-primary hover:shadow-sm focus-visible:outline-primary">
+            variant="card" size="content" className="group min-w-0 flex-col items-stretch overflow-hidden">
             <span className="grid aspect-map-preview grid-cols-1 grid-rows-1 place-items-center overflow-hidden border-b border-border bg-muted">
               {item.preview}
             </span>
@@ -93,7 +113,7 @@ export default function StyleGallery({ onSample, onSelect }: {
               <span className="truncate">{item.title}</span>
               <IconArrowUpRight aria-hidden size={15} className="ms-auto shrink-0 text-muted-foreground group-hover:text-primary" />
             </span>
-          </button>
+          </Button>
         ))}
       </div>
     </section>

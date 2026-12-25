@@ -1,12 +1,14 @@
 import { useId, useMemo } from "react"
-import { Input } from "../ui/components/input"
 import { extractLayerFieldMetadata } from "../hooks/use-layer-field-metadata"
 import SourceFilter from "./SourceFilter"
-import { IconChevronDown, IconX, IconId, IconLayersIntersect, IconRoute, IconAdjustmentsHorizontal, IconDatabase } from "@tabler/icons-react"
+import { IconX, IconId, IconLayersIntersect, IconRoute, IconAdjustmentsHorizontal, IconDatabase } from "@tabler/icons-react"
 import { useTranslation } from "react-i18next"
 import type { StyleFieldSpec } from "../../style-spec-types"
-import { InputNumber, InputString } from "../ui/blocks/form-inputs"
+import { InputAutocomplete, InputNumber, InputString } from "../ui/blocks/form-inputs"
+import { Button } from "../ui/components/button"
 import { Switch } from "../ui/components/switch"
+import { Tag } from "../ui/components/tag"
+import { DisclosureSection } from "./DisclosureSection"
 import FieldDocLabel from "./FieldDocLabel"
 import SpecObjectEditor from "./SpecObjectEditor"
 
@@ -39,7 +41,7 @@ type Props = {
 
 export default function GeoJsonSettings({ value, schema, onChange, onInvalid }: Props) {
   const { t } = useTranslation()
-  const fieldList = useId()
+  const fieldId = useId()
   const fields = useMemo(() => extractLayerFieldMetadata(undefined, { type: "geojson", data: value.data })
     .map(({ name }) => [name, name]), [value.data])
   function change(key: string, next: unknown) {
@@ -79,37 +81,36 @@ export default function GeoJsonSettings({ value, schema, onChange, onInvalid }: 
   }
 
   function complex(key: string, label: string, Icon: typeof IconId) {
+    const configured = value[key] !== undefined
     return (
-      <details className="group min-w-0 border border-border">
-        <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-body-md hover:bg-muted/50 group-open:bg-muted/50">
-          <Icon size={16} stroke={1.7} className="text-muted-foreground" />
-          {label}
-          <span className="ms-auto text-body-sm text-muted-foreground">
-            {value[key] === undefined ? t("Not configured") : t("Configured")}
-          </span>
-          <IconChevronDown size={14} className="group-open:rotate-180" />
-        </summary>
-        <div className="border-t border-border p-3">
-          <SpecObjectEditor
-            value={value}
-            spec={{ type: schema.type, [key]: schema[key] }}
-            exclude={["type"]}
-            onChange={onChange}
-          />
-          {value[key] !== undefined && (
-            <button type="button" className="mt-2 text-body-sm text-primary hover:underline" onClick={() => change(key, undefined)}>
-              {t("Reset")}
-            </button>
-          )}
-        </div>
-      </details>
+      <DisclosureSection
+        title={label}
+        icon={<Icon size={16} stroke={1.7} className="shrink-0 text-muted-foreground" />}
+        meta={
+          <Tag color={configured ? "green" : "gray"} size="sm">
+            {configured ? t("Configured") : t("Not configured")}
+          </Tag>
+        }
+      >
+        <SpecObjectEditor
+          value={value}
+          spec={{ type: schema.type, [key]: schema[key] }}
+          exclude={["type"]}
+          onChange={onChange}
+        />
+        {configured && (
+          <Button type="button" variant="link" size="xs" className="self-start" onClick={() => change(key, undefined)}>
+            {t("Reset")}
+          </Button>
+        )}
+      </DisclosureSection>
     )
   }
 
   const heading = "mb-3 flex items-center gap-2 text-body-md font-semibold"
   return (
     <div className="flex flex-col gap-4">
-      <section className="border border-border">
+      <section className="overflow-hidden rounded-lg border border-border">
         <div className="flex items-center gap-4 bg-primary/5 px-4 py-3">
           <ClusterDiagram />
           <div className="flex-1">
@@ -148,16 +149,22 @@ export default function GeoJsonSettings({ value, schema, onChange, onInvalid }: 
             complex("promoteId", t("Feature ID property"), IconId) : (
             <div className="flex items-center gap-3 pb-2">
               <IconId size={17} stroke={1.7} className="text-muted-foreground" />
-              <label htmlFor={fieldList + "-input"} className="flex-1 text-body-md">{t("Feature ID property")}</label>
-              <div className="flex w-1/2 items-center gap-1">
-                <Input id={fieldList + "-input"} list={fieldList} value={value.promoteId ?? ""}
+              <label htmlFor={fieldId} className="flex-1 text-body-md">{t("Feature ID property")}</label>
+              <div className="flex w-1/2 min-w-0 items-center gap-1">
+                <InputAutocomplete
+                  live
+                  id={fieldId}
+                  options={fields}
+                  value={value.promoteId}
                   placeholder={t("Select or enter a field name")}
-                  onChange={event => change("promoteId", event.target.value || undefined)} />
-                <datalist id={fieldList}>
-                  {fields.map(([name]) => <option key={name} value={name}>{name}</option>)}
-                </datalist>
-                {value.promoteId && <button type="button" aria-label={t("Reset")} className="p-1 text-muted-foreground hover:text-primary"
-                  onClick={() => change("promoteId", undefined)}><IconX size={15} /></button>}
+                  onChange={(next) => change("promoteId", next)}
+                />
+                {value.promoteId && (
+                  <Button type="button" size="icon-xs" variant="subtle" aria-label={t("Reset")}
+                    onClick={() => change("promoteId", undefined)}>
+                    <IconX />
+                  </Button>
+                )}
               </div>
             </div>
           )}

@@ -1,5 +1,3 @@
-// Promoted to the shared UI package as a domain-free block.
-// See frontend/packages/ui/BLOCKS-EXTRACTION.md § form-inputs.
 import {
   InputSelect as BaseInputSelect,
   type InputSelectProps,

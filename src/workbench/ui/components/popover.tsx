@@ -1,8 +1,8 @@
-import * as React from "react"
-import { usePortalTheme } from "./theme-provider"
 import { Popover as PopoverPrimitive } from "@base-ui/react/popover"
+import type * as React from "react"
 
 import { cn } from "../lib/utils"
+import { usePortalTheme } from "./theme-provider"
 
 function Popover({ ...props }: PopoverPrimitive.Root.Props) {
   return <PopoverPrimitive.Root data-slot="popover" {...props} />
@@ -20,26 +20,48 @@ function PopoverTrigger({ ...props }: PopoverPrimitive.Trigger.Props) {
 export function PickerTrigger({ variant, ...props }: Omit<PopoverPrimitive.Trigger.Props, "className"> & {
   variant: keyof typeof triggerVariants
 }) {
-  return <PopoverPrimitive.Trigger data-slot="popover-trigger" className={triggerVariants[variant]} {...props} />
+  return (
+    <PopoverPrimitive.Trigger
+      data-slot="popover-trigger"
+      className={cn("rounded-md", triggerVariants[variant])}
+      {...props}
+    />
+  )
 }
 
 function PopoverContent({
+  variant = "default",
   className,
-  padding = "default",
-  surface = "default",
   align = "center",
   alignOffset = 0,
   side = "bottom",
   sideOffset = 4,
+  positionMethod,
   collisionAvoidance,
+  padding,
+  surface,
   ...props
-}: PopoverPrimitive.Popup.Props & {
-  padding?: "default" | "none" | "comfortable"
-  surface?: "default" | "panel"
-} & Pick<
+}: PopoverPrimitive.Popup.Props &
+  Pick<
     PopoverPrimitive.Positioner.Props,
-    "align" | "alignOffset" | "side" | "sideOffset" | "collisionAvoidance"
-  >) {
+    "align" | "alignOffset" | "side" | "sideOffset" | "positionMethod" | "collisionAvoidance"
+  > & {
+    variant?: "default" | "flush" | "bare" | "compact"
+    padding?: "default" | "none" | "comfortable"
+    surface?: "default" | "panel"
+  }) {
+  const classes = (extra?: string) =>
+    cn(
+      "shadow-(--elevation-popup)",
+      "z-50 flex w-72 origin-(--transform-origin) flex-col gap-2.5 rounded-lg bg-popover p-3 text-body-md text-popover-foreground border border-border outline-hidden duration-100 data-[side=bottom]:slide-in-from-top-2 data-[side=inline-end]:slide-in-from-start-2 data-[side=inline-start]:slide-in-from-end-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 motion-reduce:data-open:animate-none motion-reduce:data-closed:animate-none motion-reduce:transition-none",
+      variant === "flush" && "gap-0 p-0",
+      variant === "bare" && "gap-0 border-0 p-0 shadow-none",
+      variant === "compact" && "gap-0 p-3",
+      padding === "none" && "gap-0 p-0",
+      padding === "comfortable" && "p-4",
+      surface === "panel" && "rounded-none font-sans shadow-map-float",
+      extra,
+    )
   return (
     <PopoverPrimitive.Portal className={usePortalTheme()}>
       <PopoverPrimitive.Positioner
@@ -47,18 +69,17 @@ function PopoverContent({
         alignOffset={alignOffset}
         side={side}
         sideOffset={sideOffset}
+        positionMethod={positionMethod}
         collisionAvoidance={collisionAvoidance}
         className="isolate z-50"
       >
         <PopoverPrimitive.Popup
           data-slot="popover-content"
-          className={cn(
-            "flex w-72 origin-(--transform-origin) flex-col gap-2.5 rounded-md border border-border bg-popover p-2.5 text-body-md text-popover-foreground shadow-md outline-hidden duration-100 data-[side=bottom]:slide-in-from-top-2 data-[side=inline-end]:slide-in-from-start-2 data-[side=inline-start]:slide-in-from-end-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
-            padding === "none" && "gap-0 p-0",
-            padding === "comfortable" && "p-4",
-            surface === "panel" && "rounded-none font-sans shadow-map-float",
-            className,
-          )}
+          className={
+            typeof className === "function"
+              ? (state) => classes(className(state))
+              : classes(className)
+          }
           {...props}
         />
       </PopoverPrimitive.Positioner>
@@ -76,21 +97,33 @@ function PopoverHeader({ className, ...props }: React.ComponentProps<"div">) {
   )
 }
 
-function PopoverTitle({ className, ...props }: PopoverPrimitive.Title.Props) {
+function PopoverTitle({
+  truncate = false,
+  className,
+  ...props
+}: PopoverPrimitive.Title.Props & { truncate?: boolean }) {
   return (
     <PopoverPrimitive.Title
       data-slot="popover-title"
-      className={cn("text-body-md-medium", className)}
+      className={cn("text-headline-sm", truncate && "truncate", className)}
       {...props}
     />
   )
 }
 
-function PopoverDescription({ className, ...props }: PopoverPrimitive.Description.Props) {
+function PopoverDescription({
+  numeric = false,
+  className,
+  ...props
+}: PopoverPrimitive.Description.Props & { numeric?: boolean }) {
   return (
     <PopoverPrimitive.Description
       data-slot="popover-description"
-      className={cn("text-body-md/relaxed text-muted-foreground", className)}
+      className={cn(
+        "text-body-md/relaxed text-muted-foreground",
+        numeric && "tabular-nums",
+        className,
+      )}
       {...props}
     />
   )

@@ -162,7 +162,7 @@ const ModalOpen: React.FC<ModalOpenProps> = ({
       >
         {error && (
           <StyleEditorModalAlert onDismiss={clearError} dismissLabel={t("Dismiss")}>
-            <span role="alert">{t("Failed to open style. {{message}}", { message: error })}</span>
+            {t("Failed to open style. {{message}}", { message: error })}
           </StyleEditorModalAlert>
         )}
         <button
@@ -187,8 +187,8 @@ const ModalOpen: React.FC<ModalOpenProps> = ({
         >
           <IconFileUpload stroke={1.6} className="size-10 rounded-md hidden bg-primary/10 p-2 text-primary sm:block" />
           <span className="flex min-w-32 flex-1 flex-col gap-1">
-            <strong className="text-sm/relaxed font-semibold">{t("Local file")}</strong>
-            <span className="text-xs text-muted-foreground">{t("Drop a JSON style file here")}</span>
+            <strong className="text-body-md-strong/relaxed">{t("Local file")}</strong>
+            <span className="text-body-sm text-muted-foreground">{t("Drop a JSON style file here")}</span>
           </span>
           <span className="rounded-md bg-primary px-4 py-2 text-body-md-medium/relaxed text-primary-foreground">{t("Choose file")}</span>
         </button>
@@ -227,7 +227,7 @@ const ModalOpen: React.FC<ModalOpenProps> = ({
               {t("Load")} <IconArrowRight size={16} />
             </Button>
           </div>
-          <p className="mt-1.5 text-xs text-muted-foreground">
+          <p className="mt-1.5 text-body-sm text-muted-foreground">
             {t("The server must allow cross-origin requests")}{" "}
             <a href="https://enable-cors.org" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">CORS</a>
           </p>

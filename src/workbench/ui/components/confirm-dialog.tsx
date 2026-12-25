@@ -1,15 +1,15 @@
 import * as React from "react"
-import { IconAlertTriangle } from "@tabler/icons-react"
-import { Button } from "./button"
+import { IconAlertTriangle, IconTrash } from "@tabler/icons-react"
 import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogFooter,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "./dialog"
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "./alert-dialog"
 
 export interface ConfirmOptions {
   title: React.ReactNode
@@ -113,40 +113,40 @@ function ConfirmDialog({
 }: ConfirmDialogProps) {
   const destructive = variant === "destructive"
   return (
-    <Dialog
+    <AlertDialog
       open={open}
       onOpenChange={(value) => {
         if (!pending) onOpenChange(value)
       }}
     >
-      <DialogContent width={420} hideClose={pending}>
-        <DialogHeader>
-          <DialogTitle className="flex items-start gap-2">
+      <AlertDialogContent data-slot="confirm-dialog-content">
+        <AlertDialogHeader>
+          <AlertDialogTitle className="flex items-center gap-2">
             {destructive && (
-              <IconAlertTriangle className="size-4 shrink-0 text-destructive" aria-hidden="true" />
+              <IconAlertTriangle size={16} stroke={1.8} className="shrink-0 text-destructive" aria-hidden="true" />
             )}
             <span>{title}</span>
-          </DialogTitle>
-        </DialogHeader>
-        {description && (
-          <DialogBody>
-            <DialogDescription render={<div />}>{description}</DialogDescription>
-          </DialogBody>
-        )}
-        <DialogFooter>
-          <Button variant="outline" disabled={pending} onClick={() => onOpenChange(false)}>
+          </AlertDialogTitle>
+          {description && (
+            <AlertDialogDescription render={<div />}>{description}</AlertDialogDescription>
+          )}
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel size="sm" disabled={pending}>
             {cancelText ?? "取消"}
-          </Button>
-          <Button
-            variant={destructive ? "destructive-solid" : "default"}
+          </AlertDialogCancel>
+          <AlertDialogAction
+            variant={destructive ? "destructive" : "default"}
+            size="sm"
             disabled={pending}
             onClick={onConfirm}
           >
+            {destructive && <IconTrash data-icon="inline-start" stroke={1.8} aria-hidden="true" />}
             {confirmText ?? (destructive ? "删除" : "确认")}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   )
 }
 

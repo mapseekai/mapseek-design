@@ -94,7 +94,7 @@ export function CartographySuggestions({ onSelect }: { onSelect: (text: string) 
             <IconSparkles className="size-6" stroke={1.6} />
           </span>
         </div>
-        <h3 className="m-0! text-headline-dialog">想怎样调整地图？</h3>
+        <h3 className="m-0! text-headline-lg">想怎样调整地图？</h3>
         <p className="text-body-sm text-muted-foreground">选择一个起点，或直接描述你的想法</p>
       </div>
       {suggestions.map(({ title, detail, prompt }, i) => (

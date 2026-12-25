@@ -4,9 +4,7 @@
   "jsPlugins": ["@shadcn/lint"],
   "settings": {
     "shadcn": {
-      "componentImports": ["/(?:^|\\/)ui\\/components(?:\\/|$)/"],
-      "mergeFunctions": ["cn"],
-      "variantFunctions": ["cva"]
+      "componentImports": ["(?:^|\\/)ui\\/components(?:\\/|$)"]
     }
   },
   "ignorePatterns": [

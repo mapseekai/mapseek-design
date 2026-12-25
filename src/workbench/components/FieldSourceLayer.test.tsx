@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import type { ComponentType, ReactNode } from "react"
+import { type ComponentType, type ReactNode, useState } from "react"
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { useEditorUiStore } from "../lib/store/editor-ui-store"
@@ -43,5 +43,33 @@ describe("spec-alignment", () => {
       },
     )
     expect(onChange).toHaveBeenCalledWith("roads")
+  })
+
+  it("filters source layers and accepts both a suggestion and a custom name", async () => {
+    const onChange = vi.fn()
+    function Field() {
+      const [value, setValue] = useState<string>()
+      return (
+        <FieldSourceLayer sourceLayerIds={["roads", "water"]} value={value} onChange={(next: string | undefined) => {
+          setValue(next)
+          onChange(next)
+        }} />
+      )
+    }
+    render(<Field />)
+    const input = screen.getByRole("combobox", { name: "Source Layer" })
+    expect(input.hasAttribute("list")).toBe(false)
+    expect(input.getAttribute("data-wd-key")).toBe("layer-source-layer.input")
+    fireEvent.focus(input)
+    fireEvent.input(input, { inputType: "insertText", target: { value: "ro" } })
+    const roads = await screen.findByRole("option", { name: "roads" })
+    expect(screen.queryByRole("option", { name: "water" })).toBeNull()
+    fireEvent.click(roads)
+    expect(input).toHaveProperty("value", "roads")
+    fireEvent.change(input, { target: { value: "custom_layer" } })
+    fireEvent.blur(input)
+    expect(input).toHaveProperty("value", "custom_layer")
+    fireEvent.change(input, { target: { value: "" } })
+    expect(onChange.mock.calls).toEqual([["ro"], ["roads"], ["custom_layer"], [undefined]])
   })
 })

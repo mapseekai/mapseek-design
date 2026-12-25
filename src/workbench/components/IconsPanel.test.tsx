@@ -98,6 +98,7 @@ describe("Icons panel", () => {
     expect(screen.queryByText("bus")).toBeNull()
     const icon = screen.getByRole("listitem")
     expect(icon.textContent).toBe("poi:pin")
+    expect(icon.classList.contains("rounded-lg")).toBe(true)
     expect(icon.querySelector("canvas")?.width).toBe(16)
     expect(icon.querySelector("canvas")?.height).toBe(24)
 

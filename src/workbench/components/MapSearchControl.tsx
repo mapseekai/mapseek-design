@@ -225,7 +225,7 @@ export function MapSearchControl({ map, placeholder, className }: MapSearchContr
         }
       }}
     >
-      <div className="bg-card">
+      <div className="rounded-md bg-card shadow-map-float">
         <InputGroup>
           <InputGroupAddon>
             {loading ? (
@@ -272,7 +272,7 @@ export function MapSearchControl({ map, placeholder, className }: MapSearchContr
       </div>
 
       {showResults && (
-        <div className="mt-1 border border-border bg-popover text-popover-foreground">
+        <div className="mt-1 overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-(--elevation-popup)">
           {error ? (
             <div role="alert" className="flex flex-col gap-2 p-3">
               <p>{t("Search failed. Check your connection and retry.")}</p>
@@ -281,7 +281,7 @@ export function MapSearchControl({ map, placeholder, className }: MapSearchContr
               </Button>
             </div>
           ) : (
-            <ul className="max-h-64 overflow-auto py-1">
+            <ul className="max-h-64 overflow-auto p-1">
               {results.length === 0 && (
                 <li aria-live="polite" className="p-3">
                   {t("No results found.")}
@@ -289,13 +289,13 @@ export function MapSearchControl({ map, placeholder, className }: MapSearchContr
               )}
               {results.map((feature, index) => (
                 <li key={`${getFeatureLabel(feature)}-${index}`}>
-                  <button
-                    type="button"
-                    className="block w-full px-3 py-2 text-left text-body-md-medium leading-4 text-foreground transition-colors hover:bg-accent/50 focus:bg-muted focus:outline-none"
+                  <Button
+                    type="button" variant="ghost" size="item"
+                    className="w-full justify-start"
                     onClick={() => selectResult(feature)}
                   >
                     {getFeatureLabel(feature)}
-                  </button>
+                  </Button>
                 </li>
               ))}
             </ul>

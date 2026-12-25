@@ -1,6 +1,7 @@
 import { IconIcons } from "@tabler/icons-react"
 import { useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
+import { sortedSpriteNames } from "../lib/sprite-names"
 import { useEditorUiStore } from "../lib/store/editor-ui-store"
 import {
   StyleEditorPanelContent,
@@ -14,7 +15,7 @@ import { Input } from "../ui/components/input"
 import ResourceDialog from "./ResourceDialog"
 import type { SourcesPanelProps } from "./SourcesPanel"
 import SpriteEditor, { spriteEntries } from "./SpriteEditor"
-import SpriteThumbnail from "./SpriteThumbnail"
+import { SpriteTileContent } from "./SpriteThumbnail"
 
 export default function IconsPanel({ mapStyle, onStyleChanged }: SourcesPanelProps) {
   const { t } = useTranslation()
@@ -33,8 +34,7 @@ export default function IconsPanel({ mapStyle, onStyleChanged }: SourcesPanelPro
         if (typeof name === "string") names.add(name)
       }
     }
-    return [...names]
-      .sort((first, second) => first.localeCompare(second))
+    return sortedSpriteNames(names)
       .map((name) => ({ name, searchableName: name.toLowerCase() }))
   }, [previews, spriteNames])
   const query = search.trim().toLowerCase()
@@ -89,13 +89,8 @@ export default function IconsPanel({ mapStyle, onStyleChanged }: SourcesPanelPro
               <ul className="m-0 grid list-none grid-cols-icons gap-1.5 p-0">
                 {matches.map(({ name }) => (
                   <li key={name} title={name}
-                    className="icon-list-item flex min-w-0 flex-col items-center justify-center gap-1 border border-border bg-card px-1 py-2 hover:border-primary hover:bg-accent/50">
-                    <span className="flex size-6 items-center justify-center">
-                      <SpriteThumbnail preview={previews[name]} />
-                    </span>
-                    <span className="w-full truncate text-center text-body-sm">
-                      {selected && selected !== "default" ? name.slice(selected.length + 1) : name}
-                    </span>
+                    className="icon-list-item min-w-0 rounded-lg border border-border bg-card px-1 py-2 text-card-foreground transition-colors hover:border-border-strong motion-reduce:transition-none">
+                    <SpriteTileContent name={name} source={selected} preview={previews[name]} />
                   </li>
                 ))}
               </ul>

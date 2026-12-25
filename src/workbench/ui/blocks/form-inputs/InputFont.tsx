@@ -13,7 +13,7 @@ export type InputFontProps = {
 
 /**
  * Font-stack editor: a column of autocomplete rows, always trailing one empty
- * row so the user can append. Domain-free. See BLOCKS-EXTRACTION.md § form-inputs.
+ * row so the user can append. Domain-free.
  */
 const EMPTY_FONTS: string[] = []
 

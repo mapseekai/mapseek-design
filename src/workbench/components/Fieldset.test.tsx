@@ -24,11 +24,12 @@ describe("Fieldset", () => {
     expect(fallbackMarkup).not.toContain("uppercase")
     expect(fallbackMarkup).not.toContain("font-bold")
 
+    expect(fallbackMarkup).not.toContain("rounded")
+
     expect(markup).not.toContain("mb-4")
     expect(markup).toContain("flex flex-col gap-2")
     expect(markup).toContain("border-t")
     expect(markup).not.toContain("uppercase")
     expect(markup).not.toContain("font-bold")
-    expect(markup).not.toContain("rounded")
   })
 })

@@ -1,4 +1,4 @@
-import * as React from "react"
+import type * as React from "react"
 
 import { cn } from "../lib/utils"
 
@@ -20,7 +20,7 @@ function Table({
       data-slot="table-container"
       className={cn(
         "relative w-full overflow-x-auto bg-background",
-        bordered && "border border-border",
+        bordered && "rounded-lg border border-border",
         containerClassName,
       )}
     >
@@ -75,7 +75,7 @@ function TableRow({ className, ...props }: React.ComponentProps<"tr">) {
     <tr
       data-slot="table-row"
       className={cn(
-        "border-b transition-colors hover:bg-accent/50 has-aria-expanded:bg-accent/50 data-[state=selected]:bg-selection-bg data-[state=selected]:text-primary data-[state=selected]:hover:bg-selection-bg",
+        "border-b transition-colors [tbody_&]:hover:bg-accent/50 has-aria-expanded:bg-accent/50 has-aria-expanded:text-foreground data-[state=selected]:bg-selection-bg data-[state=selected]:text-primary data-[state=selected]:hover:bg-selection-bg",
         className,
       )}
       {...props}

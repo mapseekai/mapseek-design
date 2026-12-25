@@ -52,7 +52,7 @@ export const ExpressionStylingSection: React.FC<ExpressionStylingSectionProps> =
   return (
     <div className="flex flex-col gap-3">
       {detectedVisualMode && onSwitchVisualMode && (
-        <div className="flex items-center justify-between gap-2 border border-border bg-muted/30 px-2.5 py-1.5">
+        <div className="flex items-center justify-between gap-2 rounded-md border border-border bg-muted/30 px-2.5 py-1.5">
           <span className="text-body-sm text-muted-foreground">
             {t("Compatible with visual editor")}
           </span>

@@ -1,7 +1,6 @@
 import { Accordion as AccordionPrimitive } from "@base-ui/react/accordion"
-
-import { cn } from "../lib/utils"
 import { IconChevronDown, IconChevronUp } from "@tabler/icons-react"
+import { cn } from "../lib/utils"
 
 function Accordion({ className, ...props }: AccordionPrimitive.Root.Props) {
   return (
@@ -14,23 +13,28 @@ function Accordion({ className, ...props }: AccordionPrimitive.Root.Props) {
 }
 
 function AccordionItem({
+  variant = "default",
+  bordered = variant !== "panel",
   className,
-  bordered = true,
   ...props
-}: AccordionPrimitive.Item.Props & { bordered?: boolean }) {
+}: AccordionPrimitive.Item.Props & { variant?: "default" | "panel"; bordered?: boolean }) {
   return (
     <AccordionPrimitive.Item
       data-slot="accordion-item"
-      className={cn(bordered && "not-last:border-b", className)}
+      className={cn(
+        bordered && "not-last:border-b",
+        variant === "panel" && "overflow-hidden rounded-lg border-0 bg-card text-card-foreground",
+        className,
+      )}
       {...props}
     />
   )
 }
 
 function AccordionTrigger({
+  variant = "default",
   className,
   children,
-  variant = "default",
   ...props
 }: AccordionPrimitive.Trigger.Props & { variant?: "default" | "panel" }) {
   return (
@@ -38,20 +42,26 @@ function AccordionTrigger({
       <AccordionPrimitive.Trigger
         data-slot="accordion-trigger"
         className={cn(
-          "group/accordion-trigger relative flex flex-1 items-start justify-between rounded-md border border-transparent py-2.5 text-start text-body-md-medium transition-all outline-none hover:underline focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/20 focus-visible:after:border-ring aria-disabled:pointer-events-none aria-disabled:opacity-50 **:data-[slot=accordion-trigger-icon]:ms-auto **:data-[slot=accordion-trigger-icon]:size-4 **:data-[slot=accordion-trigger-icon]:text-muted-foreground",
+          "group/accordion-trigger relative flex flex-1 items-start justify-between rounded-md border border-transparent py-2.5 text-start text-body-md-medium transition-colors outline-none motion-reduce:transition-none hover:underline focus-visible:border-ring focus-visible:ring-(length:--focus-ring-width) focus-visible:ring-ring/20 focus-visible:after:border-ring aria-disabled:pointer-events-none aria-disabled:opacity-50 **:data-[slot=accordion-trigger-icon]:ms-auto **:data-[slot=accordion-trigger-icon]:size-3.5 **:data-[slot=accordion-trigger-icon]:text-muted-foreground",
           variant === "panel" &&
-            "items-center gap-2 rounded-md px-3 py-0 text-body-md font-medium text-muted-foreground hover:bg-accent/50 hover:text-foreground hover:no-underline",
+            "items-center border-0 px-3 py-0 text-headline-sm hover:bg-accent/50 hover:text-foreground hover:no-underline aria-expanded:bg-accent/50 aria-expanded:text-foreground",
           className,
         )}
         {...props}
       >
         {children}
         <IconChevronDown
+          aria-hidden="true"
           data-slot="accordion-trigger-icon"
+          size={14}
+          stroke={1.5}
           className="pointer-events-none shrink-0 group-aria-expanded/accordion-trigger:hidden"
         />
         <IconChevronUp
+          aria-hidden="true"
           data-slot="accordion-trigger-icon"
+          size={14}
+          stroke={1.5}
           className="pointer-events-none hidden shrink-0 group-aria-expanded/accordion-trigger:inline"
         />
       </AccordionPrimitive.Trigger>
@@ -60,21 +70,26 @@ function AccordionTrigger({
 }
 
 function AccordionContent({
+  padding,
+  variant = padding === "none" ? "flush" : "default",
   className,
   children,
-  padding = "default",
   ...props
-}: AccordionPrimitive.Panel.Props & { padding?: "default" | "none" }) {
+}: AccordionPrimitive.Panel.Props & {
+  variant?: "default" | "flush"
+  /** @deprecated Use variant="flush" to remove the padding. */
+  padding?: "default" | "none"
+}) {
   return (
     <AccordionPrimitive.Panel
       data-slot="accordion-content"
-      className="transition-height-opacity overflow-hidden text-body-md opacity-100 duration-200 ease-out data-ending-style:h-0 data-ending-style:opacity-0 data-starting-style:h-0 data-starting-style:opacity-0"
+      className="overflow-hidden text-body-md opacity-100 transition-height-opacity duration-200 ease-out motion-reduce:transition-none data-ending-style:h-0 data-ending-style:opacity-0 data-starting-style:h-0 data-starting-style:opacity-0"
       {...props}
     >
       <div
         className={cn(
           "pt-0 pb-2.5 [&_a]:underline [&_a]:underline-offset-3 [&_a]:hover:text-foreground [&_p:not(:last-child)]:mb-4",
-          padding === "none" && "pb-0",
+          variant === "flush" && "p-0",
           className,
         )}
       >
@@ -84,4 +99,4 @@ function AccordionContent({
   )
 }
 
-export { Accordion, AccordionItem, AccordionTrigger, AccordionContent }
+export { Accordion, AccordionContent, AccordionItem, AccordionTrigger }

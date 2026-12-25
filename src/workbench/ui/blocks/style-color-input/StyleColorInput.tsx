@@ -2,6 +2,7 @@ import { formatPickerValue } from "./format-picker-value"
 import Color from "color"
 import { useId, useRef, useState } from "react"
 
+import { Input } from "../../components/input"
 import { Popover, PopoverContent, PopoverTrigger } from "../../components/popover"
 import { cn } from "../../lib/utils"
 
@@ -58,8 +59,6 @@ export function StyleColorInput({
 }: StyleColorInputProps) {
   const swatchSizeClass =
     controlSize === "lg" ? "size-9" : controlSize === "default" ? "size-8" : "size-7"
-  const inputSizeClass =
-    controlSize === "lg" ? "h-9 px-3" : controlSize === "default" ? "h-8 px-2.5" : "h-7 px-2"
   const reactId = useId()
   const inputRef = useRef<HTMLInputElement>(null)
   const [uncontrolledOpen, setUncontrolledOpen] = useState(false)
@@ -76,7 +75,7 @@ export function StyleColorInput({
         ? compactHex(displayValue)
         : toHexDisplay(displayValue)
   const isControlled = open !== undefined
-  const isOpen = open ?? uncontrolledOpen
+  const isOpen = !disabled && (open ?? uncontrolledOpen)
   const hasButton = mode === "button" || mode === "button-input"
   const hasInput = mode === "input" || mode === "button-input"
 
@@ -113,7 +112,7 @@ export function StyleColorInput({
         close: () => updateOpen(false),
       }) ?? (
         <div className="flex flex-col gap-3">
-          <ColorPicker value={displayValue} onChange={handlePickerChange} className="w-64">
+          <ColorPicker value={displayValue} onChange={handlePickerChange} className="h-auto w-64 shrink-0">
             <ColorPickerSelection className="h-48 w-full" />
             <div className="flex flex-col gap-2">
               <ColorPickerHue />
@@ -173,18 +172,14 @@ export function StyleColorInput({
   ) : null
 
   const renderInput = (openPickerOnInteract: boolean) => (
-    <input
+    <Input
       id={reactId}
       ref={inputRef}
+      controlSize={controlSize}
       disabled={disabled}
       aria-label={ariaLabel}
       spellCheck="false"
       autoComplete="off"
-      className={cn(
-        "w-full rounded-md bg-input-surface text-body-sm transition-colors outline-none disabled:cursor-not-allowed disabled:opacity-50",
-        inputSizeClass,
-        "border border-input hover:border-border-strong focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/20",
-      )}
       style={style}
       name={name}
       placeholder={inputPlaceholder ?? defaultValue}
@@ -211,6 +206,16 @@ export function StyleColorInput({
     />
   )
 
+  const pickerContent = (
+    <PopoverContent
+      padding="comfortable"
+      className="max-h-(--available-height) w-auto overflow-y-auto overscroll-contain"
+      align="start"
+    >
+      {picker}
+    </PopoverContent>
+  )
+
   if (mode === "input") {
     return (
       <div className="flex w-full items-center">
@@ -228,39 +233,23 @@ export function StyleColorInput({
             />
             {renderInput(true)}
           </div>
-          <PopoverContent padding="comfortable" className="w-auto" align="start">
-            {picker}
-          </PopoverContent>
+          {pickerContent}
         </Popover>
       </div>
     )
   }
 
   const input = hasInput ? renderInput(mode === "button-input") : null
-  const controls =
-    layout === "input-swatch" ? (
-      <>
-        {input}
-        <Popover open={isOpen} onOpenChange={setOpen}>
-          {swatch}
-          <PopoverContent padding="comfortable" className="w-auto" align="start">
-            {picker}
-          </PopoverContent>
-        </Popover>
-      </>
-    ) : (
-      <>
-        <Popover open={isOpen} onOpenChange={setOpen}>
-          {swatch}
-          <PopoverContent padding="comfortable" className="w-auto" align="start">
-            {picker}
-          </PopoverContent>
-        </Popover>
-        {input}
-      </>
-    )
-
-  return <div className="flex w-full items-center gap-2">{controls}</div>
+  return (
+    <div className="flex w-full items-center gap-2">
+      {layout === "input-swatch" && input}
+      <Popover open={isOpen} onOpenChange={setOpen}>
+        {swatch}
+        {pickerContent}
+      </Popover>
+      {layout === "swatch-input" && input}
+    </div>
+  )
 }
 
 const COLOR_FUNCTION_RE = /^\s*(rgba?|hsla?)\(/i

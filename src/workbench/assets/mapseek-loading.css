@@ -1,12 +1,12 @@
 [data-mapseek-loading] {
   display: block;
-  background: #3fb572;
+  background: var(--primary, oklch(0.535 0.168 149));
   mask: url("./mapseek-loading.svg?inline") center / auto 93% no-repeat;
 }
 
 @media (prefers-reduced-motion: no-preference) {
   [data-mapseek-loading] {
-    background-image: linear-gradient(90deg, #3fb572 47.5%, #bbc2c0 52.5%);
+    background-image: linear-gradient(90deg, var(--primary, oklch(0.535 0.168 149)) 47.5%, var(--border-strong, oklch(0.765 0.012 149)) 52.5%);
     background-size: 200% 100%;
     animation: mapseek-reveal 1.2s cubic-bezier(.34, 0, .66, 1) both;
   }

@@ -9,6 +9,8 @@ import { StyleFunctionIconButton } from "../ui/blocks/style-function-editor/inde
 
 import Block from "./Block"
 import labelFromFieldName from "../lib/label-from-field-name"
+import { Alert, AlertDescription } from "../ui/components/alert"
+import { DisclosureSection } from "./DisclosureSection"
 import FieldJson from "./FieldJson"
 import type { StyleFieldSpec } from "../../style-spec-types"
 import type { MappedLayerErrors } from "../lib/definitions"
@@ -91,14 +93,14 @@ const ExpressionProperty: React.FC<ExpressionPropertyProps> = ({
           <IconArrowBackUp stroke={1.75} />
         </StyleFunctionIconButton>
       )}
-      <StyleFunctionIconButton
+      {onDelete && <StyleFunctionIconButton
         onClick={onDelete}
         variant="destructive"
         title={t("Delete expression")}
         aria-label={t("Delete expression")}
       >
         <IconTrash stroke={1.75} />
-      </StyleFunctionIconButton>
+      </StyleFunctionIconButton>}
     </div>
   )
 
@@ -119,23 +121,24 @@ const ExpressionProperty: React.FC<ExpressionPropertyProps> = ({
         <ExpressionForm value={draft} spec={fieldSpec} label="设置规则" onChange={changeForm} />
       )}
       {editError && (
-        <p role="alert" className="text-body-sm text-destructive">
-          {editError}
-        </p>
+        <Alert variant="destructive">
+          <AlertDescription>{editError}</AlertDescription>
+        </Alert>
       )}
-      {fieldName !== "filter" && <details>
-        <summary className="cursor-pointer text-body-sm text-muted-foreground">高级表达式</summary>
-        <FieldJson
-          lintType="expression"
-          spec={fieldSpec}
-          propertyKey={fieldName}
-          propertyType={fieldType}
-          onFocus={onFocus}
-          onBlur={onBlur}
-          value={value}
-          onChange={onChange}
-        />
-      </details>}
+      {fieldName !== "filter" && (
+        <DisclosureSection title="高级表达式">
+          <FieldJson
+            lintType="expression"
+            spec={fieldSpec}
+            propertyKey={fieldName}
+            propertyType={fieldType}
+            onFocus={onFocus}
+            onBlur={onBlur}
+            value={value}
+            onChange={onChange}
+          />
+        </DisclosureSection>
+      )}
     </Block>
   )
 }

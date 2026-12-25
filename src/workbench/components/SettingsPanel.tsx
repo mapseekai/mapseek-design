@@ -10,6 +10,7 @@ import FieldFunction from "./FieldFunction"
 import Block from "./Block"
 import JsonFieldButton from "./JsonFieldButton"
 import { Button } from "../ui/components/button"
+import { Tooltip } from "../ui/components/tooltip"
 import FieldArray from "./FieldArray"
 import FieldNumber from "./FieldNumber"
 import FieldString from "./FieldString"
@@ -82,16 +83,17 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
           <div className="flex items-center justify-between">
             <h3 className="m-0 text-body-md-strong">{t("Map view")}</h3>
             {onUseCurrentView && (
-              <Button
-                type="button"
-                size="xs"
-                variant="secondary"
-                title={t("Use the center, zoom, bearing and pitch shown on the map")}
-                onClick={onUseCurrentView}
-              >
-                <IconCurrentLocation data-icon="inline-start" stroke={1.75} />
-                {t("Use current view")}
-              </Button>
+              <Tooltip content={t("Use the center, zoom, bearing and pitch shown on the map")}>
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  onClick={onUseCurrentView}
+                >
+                  <IconCurrentLocation data-icon="inline-start" stroke={1.75} />
+                  {t("Use current view")}
+                </Button>
+              </Tooltip>
             )}
           </div>
           <FieldArray
@@ -99,6 +101,7 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
             fieldSpec={latest.$root.center}
             length={2}
             type="number"
+            rangeStep={0.01}
             value={mapStyle.center || []}
             default={[0, 0]}
             itemLabels={[t("Longitude"), t("Latitude")]}
@@ -110,6 +113,7 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
             fieldSpec={latest.$root.zoom}
             value={mapStyle.zoom}
             default={0}
+            rangeStep={0.5}
             onChange={(value) => changeStyleProperty("zoom", value)}
           />
 
@@ -118,6 +122,7 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
             fieldSpec={latest.$root.bearing}
             value={mapStyle.bearing}
             default={latest.$root.bearing.default}
+            unit="°"
             onChange={(value) => changeStyleProperty("bearing", value)}
           />
 
@@ -126,6 +131,7 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
             fieldSpec={latest.$root.pitch}
             value={mapStyle.pitch}
             default={latest.$root.pitch.default}
+            unit="°"
             onChange={(value) => changeStyleProperty("pitch", value)}
           />
 
@@ -285,6 +291,7 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
               children: (
                 <div className="flex flex-col gap-2 px-3 py-2">
                   <FieldString
+                    wideMode
                     label={fsa.maputnik.maptiler_access_token.label}
                     fieldSpec={fsa.maputnik.maptiler_access_token}
                     data-wd-key="modal:settings.maputnik:openmaptiles_access_token"
@@ -297,6 +304,7 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
                     return (
                       <FieldString
                         key={key}
+                        wideMode
                         label={fsa.maputnik[key].label}
                         fieldSpec={fsa.maputnik[key]}
                         value={getMetaString(metadataKey)}

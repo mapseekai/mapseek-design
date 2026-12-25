@@ -71,26 +71,23 @@ export function FolderIcons({ name, value, onChoose, onClose }: {
           <fieldset aria-label="图标分类"
             className="grid shrink-0 grid-cols-3 gap-1 border-b border-border bg-muted/50 p-2 sm:flex sm:w-33 sm:flex-col sm:border-r sm:border-b-0 sm:py-4">
             {filters.map(([label, icons], index) => (
-              <button key={label} type="button" aria-pressed={category === index}
+              <Button key={label} type="button" aria-pressed={category === index}
                 onClick={() => setCategory(index)}
-                className="flex h-9 cursor-pointer items-center justify-center gap-1 px-1 text-body-sm text-muted-foreground hover:bg-accent focus-visible:outline-primary aria-pressed:bg-selection-bg aria-pressed:font-medium aria-pressed:text-primary sm:justify-between sm:px-3">
+                variant="ghost" size="lg" tone="muted" selected={category === index} className="min-w-0 sm:justify-between">
                 {label}
                 <span aria-hidden className="text-body-xs tabular-nums opacity-80">{icons.length}</span>
-              </button>
+              </Button>
             ))}
           </fieldset>
           <fieldset key={category} aria-label={filters[category][0]}
             className="grid min-w-0 flex-1 grid-cols-icons-sm content-start gap-1 overflow-y-auto p-3 sm:h-88 sm:grid-cols-7">
             {filters[category][1].map(([id, text, Icon]) => (
-              <button key={id} type="button" aria-pressed={value === id} onClick={() => onChoose(id)}
-                className={cn(
-                  "relative flex h-15 cursor-pointer flex-col items-center justify-center gap-1.5 border border-transparent text-body-sm text-muted-foreground transition-colors focus-visible:outline-primary",
-                  value === id ? "border-primary bg-selection-bg text-primary" : "hover:border-primary/30 hover:bg-accent hover:text-primary",
-                )}>
+              <Button key={id} type="button" aria-pressed={value === id} onClick={() => onChoose(id)}
+                variant="card" size="tile" selected={value === id} className="relative min-w-0">
                 <Icon className={cn("size-5.5", value !== id && "text-foreground")} stroke={1.65} aria-hidden />
                 {text}
                 {value === id && <IconCheck className="absolute top-1 right-1 size-3" stroke={2.5} aria-hidden />}
-              </button>
+              </Button>
             ))}
           </fieldset>
         </DialogBody>

@@ -261,7 +261,7 @@ export const PropertyStylingSection: React.FC<PropertyStylingSectionProps> = ({
             <div className="flex flex-col gap-1.5">
               {model.stops.every((s) => typeof s.value === "string") && (
                 <div
-                  className="bg-dynamic h-6 w-full border border-border/70"
+                  className="bg-dynamic h-6 w-full rounded-sm border border-border/70"
                   style={
                     {
                       "--bg-dynamic": `linear-gradient(to right, ${model.stops
@@ -278,7 +278,7 @@ export const PropertyStylingSection: React.FC<PropertyStylingSectionProps> = ({
                     type="button"
                     aria-label={ramp.label} title={ramp.label}
                     onClick={() => applySequentialRamp(ramp.colors)}
-                    className="bg-dynamic h-4 w-12 cursor-pointer border border-border"
+                    className="bg-dynamic h-4 w-12 cursor-pointer rounded-sm border border-border focus-visible:outline-ring"
                     style={
                       {
                         "--bg-dynamic": `linear-gradient(to right, ${ramp.colors.join(", ")})`,
@@ -346,7 +346,7 @@ export const PropertyStylingSection: React.FC<PropertyStylingSectionProps> = ({
           )}
 
           {model.strategy === "step" && (
-            <div className="flex items-center gap-2 border border-border bg-muted/30 p-2">
+            <div className="flex items-center gap-2 rounded-md border border-border bg-muted/30 p-2">
               <span className="w-24 shrink-0 font-mono text-body-sm text-muted-foreground">
                 &lt; {model.stops[0]?.input ?? 0}
               </span>

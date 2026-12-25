@@ -9,10 +9,11 @@ import {
   PopoverTitle,
   PopoverTrigger,
 } from "../ui/components/popover"
-import { type CSSProperties, useRef, useState } from "react"
+import { type CSSProperties, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
+import { sortedSpriteNames } from "../lib/sprite-names"
 import { useEditorUiStore } from "../lib/store/editor-ui-store"
-import SpriteThumbnail from "./SpriteThumbnail"
+import SpriteThumbnail, { SpriteTileContent } from "./SpriteThumbnail"
 
 export default function InputSprite({
   value,
@@ -33,9 +34,12 @@ export default function InputSprite({
   const [sourceId, setSourceId] = useState<string | null>(null)
   const sources = useEditorUiStore((state) => state.spriteSources)
   const selected = sources.find(source => source.id === sourceId)
-  const icons = selected?.icons ?? names
   const query = search.trim().toLowerCase()
-  const filtered = open && query ? icons.filter(name => name.toLowerCase().includes(query)) : icons
+  const sorted = useMemo(
+    () => open ? sortedSpriteNames(selected?.icons ?? names) : [],
+    [open, selected, names],
+  )
+  const filtered = query ? sorted.filter(name => name.toLowerCase().includes(query)) : sorted
   return (
     <div className="flex min-w-0 items-center gap-2">
       {preview && <SpriteThumbnail compact preview={preview} />}
@@ -77,10 +81,10 @@ export default function InputSprite({
               }}
             />
           )}
-          {!filtered.length && (
+          {open && !filtered.length && (
             <p className="text-body-sm text-muted-foreground">
               {t(!sources.length && !names.length ? "Add a sprite source to choose icons." :
-                !icons.length ? "No icons available." : "No matching icons.")}
+                !sorted.length ? "No icons available." : "No matching icons.")}
             </p>
           )}
           {!names.length && (
@@ -103,7 +107,8 @@ export default function InputSprite({
 }
 
 const columns = 3
-const rowHeight = 80
+const rowHeight = 96
+const rowGap = 8
 const overscan = 2
 
 function SpriteGrid({ icons, source, value, onSelect }: {
@@ -117,8 +122,8 @@ function SpriteGrid({ icons, source, value, onSelect }: {
   const [focused, setFocused] = useState<number | null>(null)
   const count = Math.ceil(icons.length / columns)
   const start = Math.max(0, Math.min(first, count - 1) - overscan)
-  // A partial row can be visible at both edges of the 288px viewport.
-  const end = Math.min(count, first + 5 + overscan)
+  // The 288px viewport can show three full rows or parts of four.
+  const end = Math.min(count, first + 4 + overscan)
   const rows = Array.from({ length: end - start }, (_, offset) => start + offset)
   // Keep keyboard focus attached even when scrolling with the mouse.
   if (focused !== null && focused < count && !rows.includes(focused)) {
@@ -127,11 +132,13 @@ function SpriteGrid({ icons, source, value, onSelect }: {
   }
 
   return (
-    <div className="max-h-72 overflow-y-auto"
-      onScroll={event => setFirst(Math.max(0, Math.floor(event.currentTarget.scrollTop / rowHeight)))}>
+    <div
+      className="scrollbar-gutter-stable -me-1.5 max-h-72 overflow-x-hidden overflow-y-auto overscroll-y-contain pe-1.5"
+      onScroll={event => setFirst(Math.max(0, Math.floor(event.currentTarget.scrollTop / rowHeight)))}
+    >
       <div className="relative h-(--grid-height)" style={{
-        "--grid-height": count * rowHeight - 8 + "px",
-        "--tile-height": rowHeight - 8 + "px",
+        "--grid-height": count * rowHeight - rowGap + "px",
+        "--tile-height": rowHeight - rowGap + "px",
       } as CSSProperties}>
         {rows.map(row => (
           <div key={row} className="absolute inset-x-0 top-(--row-top) grid grid-cols-3 gap-2"
@@ -141,16 +148,16 @@ function SpriteGrid({ icons, source, value, onSelect }: {
             {icons.slice(row * columns, (row + 1) * columns).map(name => (
               <Button
                 key={name}
-                variant="outline"
+                variant="card"
+                selected={value === name}
                 aria-label={name}
                 aria-pressed={value === name}
                 title={name}
                 size="tile"
-                className="h-(--tile-height) min-w-0"
+                className="relative h-(--tile-height) min-w-0"
                 onClick={() => onSelect(name)}
               >
-                <SpriteThumbnail preview={previews[name]} />
-                <span className="w-full truncate text-body-sm">{source && source !== "default" ? name.slice(source.length + 1) : name}</span>
+                <SpriteTileContent name={name} source={source} preview={previews[name]} selected={value === name} />
               </Button>
             ))}
           </div>

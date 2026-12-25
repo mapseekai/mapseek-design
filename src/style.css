@@ -2,17 +2,20 @@
   display: grid;
   grid-template-columns: minmax(12rem, 17rem) minmax(0, 1fr);
   min-height: 28rem;
-  color: var(--foreground, #162333);
-  background: var(--muted, #f4f6f9);
-  border: 1px solid var(--border, #c4ceda);
-  border-radius: 0;
+  color: var(--foreground, oklch(0.22 0.012 149));
+  background: var(--muted, oklch(0.942 0.005 149));
+  border: 1px solid var(--border, oklch(0.885 0.008 149));
+  border-radius: calc(var(--radius, 0.25rem) * 1.5);
+  font-family: var(--font-sans, system-ui, sans-serif);
+  font-size: var(--body-md-font-size, 14px);
+  line-height: var(--body-md-line-height, 1.3333);
   overflow: hidden;
 }
 
 .design-editor__controls {
   padding: 1rem;
   background: var(--card, #fff);
-  border-inline-end: 1px solid var(--border, #c4ceda);
+  border-inline-end: 1px solid var(--border, oklch(0.885 0.008 149));
 }
 
 .design-editor__controls label,
@@ -30,22 +33,33 @@
 }
 
 .design-editor__controls select,
-.design-editor__controls input,
+.design-editor__controls input:not([type="radio"]),
 .design-editor__controls form button {
   box-sizing: border-box;
   width: 100%;
-  padding: 0.55rem 0.65rem;
-  border: 1px solid var(--border-strong, #8795a7);
-  border-radius: 0;
+  min-height: 2rem;
+  padding: 0.25rem 0.625rem;
+  border: 1px solid var(--input, oklch(0.825 0.011 149));
+  border-radius: var(--radius, 0.25rem);
   color: inherit;
   background: var(--card, #fff);
   font: inherit;
 }
 
 .design-editor__controls form button {
-  border-color: var(--primary, #164c4e);
-  background: var(--primary, #164c4e);
+  border-color: transparent;
+  background: var(--primary, oklch(0.535 0.168 149));
   color: var(--primary-foreground, #fff);
+  font-weight: var(--body-md-medium-font-weight, 500);
+}
+
+.design-editor__controls form button:hover:not(:disabled) {
+  background: color-mix(in oklab, var(--primary, oklch(0.535 0.168 149)) 80%, transparent);
+}
+
+.design-editor__controls :is(input:not([type="radio"]), select, button):focus-visible {
+  border-color: var(--ring, oklch(0.535 0.168 149));
+  outline: var(--focus-ring-width, 3px) solid color-mix(in oklab, var(--ring, oklch(0.535 0.168 149)) 20%, transparent);
 }
 
 .design-editor__preview {
@@ -61,7 +75,7 @@
 .design-editor__status {
   margin: 0;
   padding: 0.4rem 0.65rem;
-  border-top: 1px solid var(--border, #c4ceda);
+  border-top: 1px solid var(--border, oklch(0.885 0.008 149));
   background: var(--card, #fff);
   font-size: 0.875rem;
 }
@@ -73,6 +87,6 @@
 
   .design-editor__controls {
     border-inline-end: 0;
-    border-block-end: 1px solid var(--border, #c4ceda);
+    border-block-end: 1px solid var(--border, oklch(0.885 0.008 149));
   }
 }

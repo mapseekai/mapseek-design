@@ -1,3 +1,4 @@
+import { IconLoader2 } from "@tabler/icons-react"
 import { Component, lazy, Suspense, type ComponentType } from "react"
 import { useTranslation } from "react-i18next"
 import Modal from "./modals/Modal"
@@ -5,9 +6,16 @@ import { Button } from "../ui/components/button"
 
 function PanelMessage({ message, retry }: { message: string; retry?: () => void }) {
   const { t } = useTranslation()
-  if (!retry) return <output >{t(message)}</output>
+  if (!retry) {
+    return (
+      <output className="flex min-h-24 items-center justify-center gap-2 p-4 text-body-sm text-muted-foreground">
+        <IconLoader2 aria-hidden className="size-4 motion-safe:animate-spin" />
+        {t(message)}
+      </output>
+    )
+  }
   return (
-    <div className="flex items-center gap-2 p-2 text-body-sm">
+    <div className="flex flex-wrap items-center gap-2 p-4 text-body-sm text-destructive">
       <span role="alert">{t(message)}</span>
       <Button type="button" size="sm" variant="outline" onClick={retry}>
         {t("Retry")}

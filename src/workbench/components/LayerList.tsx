@@ -2,6 +2,8 @@ import React from "react"
 import { LayerWindow, type LayerRow, type ListPosition } from "./LayerWindow"
 import { Button } from "../ui/components/button"
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "../ui/components/input-group"
+import { Tag } from "../ui/components/tag"
+import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/components/tooltip"
 import { IconFolder, IconGripVertical, IconFolderPlus, IconStackPlus, IconFold, IconArrowsVertical, IconSearch, IconX } from "@tabler/icons-react"
 import { DragDropProvider, DragOverlay, PointerSensor } from "@dnd-kit/react"
 import { AutoScroller, PointerActivationConstraints } from "@dnd-kit/dom"
@@ -323,45 +325,49 @@ const LayerListContainerInternal: React.FC<LayerListContainerInternalProps> = ({
         data-wd-key="layer-list.header"
       >
         <span className="shrink-0 whitespace-nowrap text-body-md-strong leading-none text-card-foreground">{t("Layers")}</span>
-        <span className="ms-1.5 min-w-0 truncate text-body-sm tabular-nums text-muted-foreground">
+        <Tag color="gray" size="sm" numeric className="ms-1.5">
           {filtering ? `${listItems.length} / ` : ""}{layers.length}
-        </span>
+        </Tag>
         <div className="grow" />
         <div className="flex items-center gap-1">
           {!filtering && groupNames.length > 0 && (
+            <Tooltip content={areAllGroupsExpanded ? t("Collapse") : t("Expand")}>
+              <Button
+                type="button"
+                variant="subtle"
+                size="icon-sm"
+                aria-label={areAllGroupsExpanded ? t("Collapse") : t("Expand")}
+                id="skip-target-layer-list"
+                data-wd-key="skip-target-layer-list"
+                onClick={toggleLayers}
+              >
+                {areAllGroupsExpanded ? <IconFold className="size-4" /> : <IconArrowsVertical className="size-4" />}
+              </Button>
+            </Tooltip>
+          )}
+          <Tooltip content="新建分组">
+            <Button type="button" variant="ghost-primary" size="icon-sm" aria-label="新建分组"
+              onClick={() => {
+                setTypeFilter(null)
+                clearSearch()
+                setEditing("")
+                if (scrollContainerRef.current) scrollContainerRef.current.scrollTop = 0
+              }}>
+              <IconFolderPlus className="size-4" />
+            </Button>
+          </Tooltip>
+          <Tooltip content={t("Add Layer")}>
             <Button
               type="button"
-              variant="subtle"
+              variant="highlight"
               size="icon-sm"
-              title={areAllGroupsExpanded ? t("Collapse") : t("Expand")}
-              aria-label={areAllGroupsExpanded ? t("Collapse") : t("Expand")}
-              id="skip-target-layer-list"
-              data-wd-key="skip-target-layer-list"
-              onClick={toggleLayers}
+              aria-label={t("Add Layer")}
+              onClick={() => toggleModal("add")}
+              data-wd-key="layer-list:add-layer"
             >
-              {areAllGroupsExpanded ? <IconFold className="size-4" /> : <IconArrowsVertical className="size-4" />}
+              <IconStackPlus className="size-4.5" stroke={1.9} aria-hidden />
             </Button>
-          )}
-          <Button type="button" variant="ghost-primary" size="icon-sm" title="新建分组" aria-label="新建分组"
-            onClick={() => {
-              setTypeFilter(null)
-              clearSearch()
-              setEditing("")
-              if (scrollContainerRef.current) scrollContainerRef.current.scrollTop = 0
-            }}>
-            <IconFolderPlus className="size-4" />
-          </Button>
-          <Button
-            type="button"
-            variant="highlight"
-            size="icon-sm"
-            aria-label={t("Add Layer")}
-            title={t("Add Layer")}
-            onClick={() => toggleModal("add")}
-            data-wd-key="layer-list:add-layer"
-          >
-            <IconStackPlus className="size-4.5" stroke={1.9} aria-hidden />
-          </Button>
+          </Tooltip>
         </div>
       </header>
       <div className="shrink-0 border-b border-border bg-card px-3 pb-2">
@@ -380,20 +386,29 @@ const LayerListContainerInternal: React.FC<LayerListContainerInternalProps> = ({
             >
               {t("All")}
             </Button>
-            {layerTypes.map((type) => (
-              <Button
-                key={type}
-                type="button"
-                size="icon-xs"
-                variant={activeType === type ? "secondary" : "ghost"}
-                aria-pressed={activeType === type}
-                aria-label={t(layerTypeLabelKey(type))}
-                title={t(layerTypeLabelKey(type))}
-                onClick={() => setTypeFilter(activeType === type ? null : type)}
-              >
-                <IconLayer type={type} />
-              </Button>
-            ))}
+            {layerTypes.map((type) => {
+              const label = t(layerTypeLabelKey(type))
+              const selected = activeType === type
+              return (
+                <Tooltip key={type}>
+                  <TooltipTrigger
+                    render={
+                      <Button
+                        type="button"
+                        size="icon-xs"
+                        variant={selected ? "secondary" : "ghost"}
+                        aria-pressed={selected}
+                        aria-label={label}
+                        onClick={() => setTypeFilter(selected ? null : type)}
+                      >
+                        <IconLayer type={type} />
+                      </Button>
+                    }
+                  />
+                  <TooltipContent>{label}</TooltipContent>
+                </Tooltip>
+              )
+            })}
           </fieldset>
         )}
       </div>
@@ -465,7 +480,7 @@ const LayerList: React.FC<LayerListProps> = React.memo((props) => {
       <LayerListContainer {...props} />
       <DragOverlay dropAnimation={null} className="pointer-events-none">
         {source => (
-          <div className="flex h-8 w-max max-w-60 -translate-y-full items-center gap-2 border border-primary/50 bg-popover px-2 text-body-sm text-primary shadow-map-float">
+          <div className="flex h-8 w-max max-w-60 -translate-y-full items-center gap-2 rounded-md border border-primary/50 bg-popover px-2 text-body-sm text-primary shadow-map-float">
             {typeof source.id === "number" ? <IconFolder className="size-4 shrink-0" /> : <IconGripVertical className="size-4 shrink-0" />}
             <span className="truncate">{String(source.data.name ?? source.id)}</span>
             {typeof source.id === "number" && <span className="text-muted-foreground">{String(source.data.count)}</span>}
