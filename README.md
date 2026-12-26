@@ -38,7 +38,7 @@ Design 保留了嵌入式主题与浮层归属、字段无障碍关联、坐标�
 
 ## 在宿主应用中使用编辑器
 
-从本仓库的私有 GitHub Release 下载 `mapseekai-mapseek-design-0.1.0.tgz` 和 `SHA256SUMS`，在下载目录运行 `shasum -a 256 -c SHA256SUMS`。校验通过后，在宿主应用中安装该归档。宿主需要提供 React、React DOM 和 MapLibre GL，版本范围见 [package.json](package.json)。
+从本仓库的私有 GitHub Release 下载 `mapseekai-mapseek-design-0.2.0.tgz` 和 `SHA256SUMS`，在下载目录运行 `shasum -a 256 -c SHA256SUMS`。校验通过后，在宿主应用中安装该归档。宿主需要提供 React、React DOM 和 MapLibre GL，版本范围见 [package.json](package.json)。
 
 ```ts
 import { mountDesignWorkbench } from "@mapseekai/mapseek-design/workbench"
