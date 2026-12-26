@@ -21,12 +21,12 @@ React 规则覆盖 Vercel React Best Practices 中可静态判断的部分。请
 
 - 图层列表支持搜索、按类型筛选、排序、显隐、复制和新增。图层面板包含属性、筛选条件和 JSON 编辑。
 - 数据源面板支持自定义 GeoJSON、TileJSON、瓦片 URL、PMTiles、影像和视频，以及精灵图和字体 URL。
-- 顶部可直接打开 **AI 配图**、**点选要素改样式**、**地图批注** 和 **历史**。在地图上点选要素调整样式，或点击任意位置添加本地批注。选择历史版本只会预览，点击「恢复为新草稿」才会应用。再次点击工具或按 Esc 退出。
+- 顶部可直接打开 **AI 配图**、**点选要素改样式**、**批注历史** 和 **版本历史**。在地图上点选要素调整样式，或点击任意位置添加本地批注。选择历史版本只会预览，点击「恢复为新草稿」才会应用。再次点击工具或按 Esc 退出。
 - **保存**把样式保存在当前浏览器。**导出**可以下载 Style JSON 或地图 PNG。要在另一台电脑继续编辑，可以打开已下载的 JSON 文件。
 
 ## 工作台 UI
 
-`src/workbench/ui` 的共享组件和主题基于 [Mapseek UI v0.1.3](https://github.com/mapseekai/mapseek-ui/releases/tag/v0.1.3)（`af52f71f`），通过 [shadcn 注册表](https://mapseekai.github.io/mapseek-ui/r/registry.json) 分发源码，不依赖同名 npm 包。注册表地址会随发布更新，升级时先用 `bunx --no-install --bun shadcn add @mapseek/button --diff` 等命令比较，再合并差异。源码分发给宿主时保留相对导入。
+`src/workbench/ui` 的共享组件和主题基于 [Mapseek UI v0.1.3](https://github.com/mapseekai/mapseek-ui/releases/tag/v0.1.3)（`af52f71f`），时间线组件来自 [Mapseek UI v0.1.5](https://github.com/mapseekai/mapseek-ui/blob/eb61eaeab466e88555666b429e834de5d1306dd7/registry/ui/timeline.tsx)。组件通过 [shadcn 注册表](https://mapseekai.github.io/mapseek-ui/r/registry.json) 分发源码，不依赖同名 npm 包。注册表地址会随发布更新，升级时先用 `bunx --no-install --bun shadcn add @mapseek/button --diff` 等命令比较，再合并差异。源码分发给宿主时保留相对导入。
 
 Design 保留了嵌入式主题与浮层归属、字段无障碍关联、坐标系键盘导航，以及上游已移除的图层、颜色、范围、筛选和函数编辑器。编辑器数字草稿需要支持无效值回退，不能直接替换成会自动截断输入的控件。
 
@@ -34,11 +34,11 @@ Design 保留了嵌入式主题与浮层归属、字段无障碍关联、坐标�
 
 从顶部「AI 配图」或左侧「设置」进入模型设置。支持添加多套 OpenAI Chat Completions 和 Anthropic Messages 配置，输入区可切换模型。填写服务地址（如 `https://api.anthropic.com/v1`）和支持工具调用的模型名称。跨域服务需要允许浏览器请求。配置保存在当前浏览器，API Key 仅保留在当前页面内存中。历史对话按地图和模型配置保存在当前浏览器，可从「新对话」旁的历史按钮继续或删除。图片附件不存入历史。
 
-在「地图批注」勾选批注后加入对话，或在「点选要素改样式」选择范围后点击「交给 AI」。可以先检查输入内容，再发送给可信服务。模型可读取地图视图和图层信息，获取要素属性或请求地图截图时需再次确认。修改会先校验，确认后写入草稿，可撤销。停止请求不会撤回已确认的修改。
+在「AI 配图」输入框底部点击「添加批注」，点选地图并填写批注后点击「提交到对话」。也可以在「批注历史」勾选已有批注加入对话，或在「点选要素改样式」选择范围后点击「交给 AI」。批注历史按创建时间倒序显示，已加入当前输入框的批注显示「已添加」。AI 成功应用地图修改并完成对话后，对应批注保留并标为「已处理」。批注仅保存在当前浏览器。可以先检查输入内容，再发送给可信服务。模型可读取地图视图和图层信息，获取要素属性或请求地图截图时需再次确认。修改会先校验，确认后写入草稿，可撤销。停止请求不会撤回已确认的修改。
 
 ## 在宿主应用中使用编辑器
 
-从本仓库的私有 GitHub Release 下载 `mapseekai-mapseek-design-0.2.0.tgz` 和 `SHA256SUMS`，在下载目录运行 `shasum -a 256 -c SHA256SUMS`。校验通过后，在宿主应用中安装该归档。宿主需要提供 React、React DOM 和 MapLibre GL，版本范围见 [package.json](package.json)。
+从本仓库的 GitHub Release 下载 `mapseekai-mapseek-design-0.3.0.tgz` 和 `SHA256SUMS`，在下载目录运行 `shasum -a 256 -c SHA256SUMS`。校验通过后，在宿主应用中安装该归档。宿主需要提供 React、React DOM 和 MapLibre GL，版本范围见 [package.json](package.json)。
 
 ```ts
 import { mountDesignWorkbench } from "@mapseekai/mapseek-design/workbench"

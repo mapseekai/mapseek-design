@@ -234,7 +234,7 @@
     box-shadow: none;
   }
   .cm-scroller {
-    min-height: 72px;
+    min-height: 48px;
     max-height: 144px;
     font: inherit;
     line-height: 28px;

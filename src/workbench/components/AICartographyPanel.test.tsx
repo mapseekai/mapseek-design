@@ -1,16 +1,33 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
+import * as client from "../lib/ai-client"
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react"
 import { afterEach, beforeAll, expect, it, vi } from "vitest"
 import { createCartographySession } from "../lib/store/cartography-session"
 import { ConfirmProvider } from "../ui/components/confirm-dialog"
 import AICartographyPanel from "./AICartographyPanel"
+
+vi.mock("maplibre-gl", () => ({
+  Marker: class {
+    element: HTMLElement
+    constructor({ element }: { element: HTMLElement }) { this.element = element }
+    setLngLat(anchor: number[]) {
+      this.element.dataset.anchor = anchor.join(",")
+      return this
+    }
+    addTo(map: { getContainer(): HTMLElement }) {
+      map.getContainer().append(this.element)
+      return this
+    }
+    remove() { this.element.remove() }
+  },
+}))
 
 beforeAll(async () => {
   // Keep cold module loading outside the DOM query timeout for formatted answers.
   await import("react-markdown")
 })
 afterEach(cleanup)
-function setup() {
+function setup(map: import("maplibre-gl").Map | null = null) {
   const session = createCartographySession()
   const show = () =>
     render(
@@ -18,7 +35,7 @@ function setup() {
         <AICartographyPanel
           session={session}
           ready
-          map={null}
+          map={map}
           getSnapshot={() => ({
             revision: 1,
             style: { id: "test", name: "街区", version: 8, sources: {}, layers: [] },
@@ -177,3 +194,222 @@ it("keeps earlier answers rendered while typing and appending a new turn", async
   expect((await screen.findByText("之后")).tagName).toBe("STRONG")
   expect(read).not.toHaveBeenCalled()
 })
+
+it("previews map context separately from the editable prompt and removes tags independently", async () => {
+  const { session, show } = setup()
+  session.setState({
+    prompt: "颜色淡一些",
+    picked: {
+      revision: 1,
+      scope: "feature",
+      target: {
+        layerId: "roads", sourceId: "city", anchor: [1, 2], geometryType: "LineString",
+        featureId: 12, properties: { name: "滨江路" },
+      },
+    },
+    notes: [{ id: "a", text: "调整标注", scope: "location", target: { anchor: [3, 4] }, resolved: false }],
+  })
+  show()
+  expect(screen.getByLabelText("配图要求").textContent).toBe("颜色淡一些")
+  expect(document.querySelector('[data-slot="hover-card-content"]')).toBeNull()
+  const tag = screen.getByRole("button", { name: "单个要素 · roads" })
+  fireEvent.pointerEnter(tag, { pointerType: "mouse" })
+  fireEvent.mouseEnter(tag)
+  fireEvent.mouseMove(tag)
+  fireEvent.pointerMove(tag, { pointerType: "mouse" })
+  expect((await screen.findByText(/滨江路/)).closest('[data-slot="hover-card-content"]')).toBeTruthy()
+  fireEvent.click(screen.getByLabelText("移除单个要素 · roads"))
+  expect(session.getState().picked).toBeUndefined()
+  expect(session.getState().notes).toHaveLength(1)
+  act(() => screen.getByRole("button", { name: "批注 · 调整标注" }).focus())
+  expect((await screen.findByText(/调整标注 位置 · 3, 4/)).closest('[data-slot="hover-card-content"]')).toBeTruthy()
+  fireEvent.click(screen.getByLabelText("移除批注 · 调整标注"))
+  expect(session.getState().notes).toHaveLength(0)
+  expect(session.getState().prompt).toBe("颜色淡一些")
+})
+
+it("sends a note alone in full and restores the tag after a failed request", async () => {
+  const { session, show } = setup()
+  const note = {
+    id: "a", text: "调整标注".repeat(100), scope: "location" as const,
+    target: { anchor: [3, 4] as [number, number] }, resolved: false,
+  }
+  session.setState({
+    notes: [note],
+    profiles: [{
+      id: crypto.randomUUID(), name: "Test", protocol: "openai", model: "test",
+      endpoint: "/v1", requiresKey: false, apiKey: "",
+    }],
+  })
+  const run = vi.spyOn(client, "runCartography").mockRejectedValue(new Error("测试失败"))
+  try {
+    show()
+    fireEvent.click(screen.getByLabelText("发送"))
+    expect(session.getState().notes).toHaveLength(0)
+    await screen.findByText("测试失败")
+    expect(run.mock.calls[0][0].messages[0].content).toContain(JSON.stringify([note]))
+    expect(session.getState().notes).toEqual([note])
+    expect(session.getState().prompt).toBe("")
+  } finally {
+    run.mockRestore()
+  }
+})
+
+it("hides the empty prompt hint until the last context card is removed", () => {
+  const { session, show } = setup()
+  show()
+  const hint = "描述配图要求，输入 @ 选择图层"
+  expect(screen.getByText(hint)).toBeTruthy()
+  act(() => session.setState({
+    notes: ["道路", "水面"].map((text) => ({
+      id: text, text, scope: "location", target: { anchor: [3, 4] }, resolved: false,
+    })),
+  }))
+  expect(screen.queryByText(hint)).toBeNull()
+  fireEvent.click(screen.getByLabelText("移除批注 · 道路"))
+  expect(screen.queryByText(hint)).toBeNull()
+  fireEvent.click(screen.getByLabelText("移除批注 · 水面"))
+  expect(screen.getByText(hint)).toBeTruthy()
+})
+
+it.each(["applied", "reply", "failed", "stopped", "unchanged"])(
+  "marks only unchanged submitted notes as processed after successful changes (%s)",
+  async (outcome) => {
+    const { session, show } = setup()
+    const key = "mapseek-design:notes:test"
+    const note = {
+      id: "a", text: "改成蓝色", scope: "location" as const,
+      target: { anchor: [3, 4] as [number, number] }, resolved: false,
+    }
+    const edited = { ...note, id: "b" }
+    const remaining = [{ ...edited, text: "已修改" }, { ...note, id: "c" }]
+    const original = [note, ...remaining]
+    localStorage.setItem(key, JSON.stringify(original))
+    session.setState({
+      notes: [note, edited],
+      profiles: [{
+        id: crypto.randomUUID(), name: "Test", protocol: "openai", model: "test",
+        endpoint: "/v1", requiresKey: false, apiKey: "",
+      }],
+    })
+    const run = vi.spyOn(client, "runCartography").mockImplementation(async (options) => {
+      if (outcome !== "reply") {
+        options.onToolResult?.("map_apply_transaction", {}, { changed: outcome !== "unchanged" })
+      }
+      if (outcome === "failed") throw new Error("连接失败")
+      if (outcome === "stopped") fireEvent.click(screen.getByLabelText("停止"))
+      options.onMessage("处理结束")
+    })
+    try {
+      show()
+      fireEvent.click(screen.getByLabelText("发送"))
+      expect(JSON.parse(localStorage.getItem(key) ?? "null")).toEqual(original)
+      await screen.findByLabelText("发送")
+      expect(run).toHaveBeenCalledOnce()
+      expect(JSON.parse(localStorage.getItem(key) ?? "null")).toEqual(outcome === "applied" ? [{ ...note, resolved: true }, ...remaining] : original)
+    } finally {
+      run.mockRestore()
+      localStorage.removeItem(key)
+    }
+  },
+)
+
+it("keeps the original marker number and edits a submitted note from the map or card", async () => {
+  const container = document.createElement("div")
+  const map = {
+    getContainer: () => container,
+    project: () => ({ x: 20, y: 30 }),
+    on: vi.fn(), off: vi.fn(), easeTo: vi.fn(),
+  }
+  const { session, show } = setup(map as unknown as import("maplibre-gl").Map)
+  const key = "mapseek-design:notes:test"
+  const note = {
+    id: "b", text: "改为蓝色", scope: "location" as const,
+    target: { anchor: [121, 31] as [number, number] }, resolved: false,
+  }
+  const other = { ...note, id: "a", text: "其他批注" }
+  localStorage.setItem(key, JSON.stringify([other, note]))
+  try {
+    session.setState({ notes: [note], prompt: "保留要求" })
+    show()
+    const popup = within(container)
+    const marker = popup.getByLabelText("批注 2: 改为蓝色")
+    expect(marker.dataset.anchor).toBe("121,31")
+    expect(popup.queryByLabelText(/其他批注/)).toBeNull()
+    fireEvent.click(marker)
+    expect(map.easeTo).toHaveBeenCalledWith({ center: note.target.anchor })
+    fireEvent.change(popup.getByLabelText("批注内容"), { target: { value: "改为绿色" } })
+    await act(async () => { fireEvent.click(popup.getByText("保存批注")) })
+    const updated = { ...note, text: "改为绿色" }
+    expect(JSON.parse(localStorage.getItem(key) ?? "null")).toEqual([other, updated])
+    expect(session.getState().notes).toEqual([updated])
+    expect(popup.getByLabelText("批注 2: 改为绿色")).toBeTruthy()
+    fireEvent.click(screen.getByText("批注 · 改为绿色"))
+    expect(popup.getByLabelText<HTMLTextAreaElement>("批注内容").value).toBe("改为绿色")
+    fireEvent.click(popup.getByText("取消"))
+    fireEvent.click(screen.getByLabelText("移除批注 · 改为绿色"))
+    expect(container.children).toHaveLength(0)
+    expect(session.getState().prompt).toBe("保留要求")
+    expect(JSON.parse(localStorage.getItem(key) ?? "null")).toEqual([other, updated])
+  } finally {
+    localStorage.removeItem(key)
+  }
+})
+
+it("toggles map annotation from the composer and adds a saved card without sending or losing text", async () => {
+  const container = document.createElement("div")
+  const canvas = document.createElement("canvas")
+  canvas.style.cursor = "grab"
+  container.append(canvas)
+  let click: (() => void) | undefined
+  const map = {
+    getContainer: () => container, getCanvas: () => canvas,
+    project: () => ({ x: 100, y: 90 }),
+    queryRenderedFeatures: () => [],
+    on(name: string, handler: (event: unknown) => void) {
+      if (name === "click") click = () => handler({ point: { x: 100, y: 90 }, lngLat: { lng: 120, lat: 30 } })
+    },
+    off(name: string) { if (name === "click") click = undefined },
+  }
+  const key = "mapseek-design:notes:test"
+  const { session, show } = setup(map as unknown as import("maplibre-gl").Map)
+  session.setState({ prompt: "保持原有配色" })
+  show()
+  const toggle = screen.getByRole("button", { name: "添加批注" })
+  expect(click).toBeUndefined()
+  fireEvent.click(toggle)
+  expect(toggle.getAttribute("aria-pressed")).toBe("true")
+  expect(canvas.style.cursor).toBe("crosshair")
+  fireEvent.keyDown(toggle, { key: "Escape" })
+  expect(click).toBeUndefined()
+  expect(canvas.style.cursor).toBe("grab")
+  fireEvent.click(toggle)
+  fireEvent.click(toggle)
+  expect(toggle.getAttribute("aria-pressed")).toBe("false")
+  fireEvent.click(toggle)
+  act(() => click?.())
+  const popup = within(container)
+  fireEvent.change(popup.getByLabelText("批注内容"), { target: { value: "突出河流" } })
+  try {
+    await act(async () => { fireEvent.click(popup.getByText("提交到对话")) })
+    expect(session.getState().notes).toEqual(JSON.parse(localStorage.getItem(key) ?? "null"))
+    expect(screen.getByText("批注 · 突出河流")).toBeTruthy()
+    expect(popup.getByLabelText("批注 1: 突出河流").dataset.anchor).toBe("120,30")
+    expect(toggle.getAttribute("aria-pressed")).toBe("false")
+    expect(canvas.style.cursor).toBe("grab")
+    expect(session.getState().prompt).toBe("保持原有配色")
+    expect(session.getState().messages).toEqual([])
+  } finally {
+    localStorage.removeItem(key)
+  }
+})
+
+it.each([["添加图片", "添加图片"], ["截取地图", "截取地图"], ["添加批注", "在地图上添加批注"]])(
+  "shows a tooltip on the %s button",
+  async (label, hint) => {
+    setup({} as import("maplibre-gl").Map).show()
+    const button = screen.getByRole("button", { name: label })
+    act(() => button.focus())
+    expect((await screen.findByText(hint)).closest('[data-slot="tooltip-content"]')).toBeTruthy()
+  },
+)

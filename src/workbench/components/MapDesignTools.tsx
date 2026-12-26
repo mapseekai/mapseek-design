@@ -1,3 +1,5 @@
+import { useNoteMarkers } from "./useNoteMarkers"
+import type { MapContext } from "../lib/store/cartography-session"
 import { useCallback, useDeferredValue, useEffectEvent, useEffect, useMemo, useRef, useState } from "react"
 import { DisclosureSection } from "./DisclosureSection"
 import { MapToolLoading } from "./MapToolLoading"
@@ -19,7 +21,11 @@ import { Textarea } from "../ui/components/textarea"
 import { Select } from "../ui/components/select"
 import { Checkbox } from "../ui/components/checkbox"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "../ui/components/collapsible"
-import { IconMapPin, IconFocus2 } from "@tabler/icons-react"
+import {
+  Timeline, TimelineContent, TimelineDate, TimelineHeader, TimelineIndicator,
+  TimelineItem, TimelineSeparator, TimelineTitle,
+} from "../ui/components/timeline"
+import { IconCheck, IconClock, IconEye, IconHistory, IconMessage, IconMapPin, IconFocus2 } from "@tabler/icons-react"
 import type { LayerSpecification } from "@maplibre/maplibre-gl-style-spec"
 import type { StyleSpecificationWithId } from "../lib/definitions"
 import {
@@ -60,6 +66,7 @@ export type MapDesignHost = {
   apply(args: Record<string, unknown>): Promise<unknown>
   replace(style: StyleSpecificationWithId, expectedRevision: number, restoring?: boolean): Promise<void>
   history: StyleSpecificationWithId[]
+  historyTimes?: (number | undefined)[]
   historyIndex: number
   previewIndex: number | null
   onPreview(index: number | null): void
@@ -70,10 +77,17 @@ export type PickContext = {
   match?: { property: string; value: string | number | boolean | null }
   revision: number
 }
-type Props = MapDesignHost & {
+type InlineNotes = Pick<MapDesignHost, "map" | "ready" | "getSnapshot" | "apply" | "ensureNoteOwner"> & {
+  tab: "notes"
+  onExit: () => void
+  onAdd: (note: Note) => void
+}
+type Props = (MapDesignHost | InlineNotes) & {
   noteKey?(): string | null
   readNotes?(): Note[]
-  onPrompt?(text: string, picked?: PickContext): void
+  onPrompt?(context: MapContext): void
+  attachedNotes?: Note[]
+  onNotesChanged?(notes: Note[]): void
   onSelection?(context: PickContext | null): void
   actions?: React.ReactNode
   busy: boolean
@@ -93,7 +107,9 @@ function loadNotes(storageKey: string | null, readNotes: Props["readNotes"]) {
 }
 
 export default function MapDesignTools(props: Props) {
-  const { map, busy, tab, ready, previewIndex } = props
+  const { map, busy, tab, ready } = props
+  const inline = "onAdd" in props
+  const previewIndex = inline ? null : props.previewIndex
   const previewing = previewIndex !== null
   const panel = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -113,7 +129,6 @@ export default function MapDesignTools(props: Props) {
   const [noteText, setNoteText] = useState("")
   const [editingNote, setEditingNote] = useState<string | null>(null)
   const [location, setLocation] = useState<[number, number] | null>(null)
-  const openNoteRef = useRef<(note: Note) => void>(() => {})
   const latest = useRef(props)
   useEffect(() => {
     latest.current = props
@@ -155,9 +170,9 @@ export default function MapDesignTools(props: Props) {
     }
   }, [pending, layer, target, revision, scope, match, changes])
 
-  const { onPickPreview } = props
+  const onPickPreview = inline ? undefined : props.onPickPreview
   useEffect(() => {
-    if (tab !== "pick") return
+    if (!onPickPreview || tab !== "pick") return
     if (!patch || !layer || disabled) {
       onPickPreview(revision)
       return
@@ -222,16 +237,18 @@ export default function MapDesignTools(props: Props) {
       })
       if (props.getSnapshot().style.id !== mapUid) return false
       setStoredNotes({ key: storageKey, items: valid })
-      return true
+      setChecked(ids => ids.filter(id => valid.some(note => note.id === id)))
+      props.onNotesChanged?.(valid)
+      return valid
     } catch (error) {
       props.onError(error instanceof MapNoteConflict
         ? "此批注已在其他标签页修改或删除。请复制当前输入，再关闭并重新打开批注面板。"
-        : "MAP_NOTES_SAVE_FAILED：批注保存失败，请检查浏览器存储或减少批注（最多 50 条）")
+        : "MAP_NOTES_SAVE_FAILED：批注保存失败，请检查浏览器存储空间")
       return false
     } finally {
       setSavingNote(false)
     }
-  }, [storageKey, storedNotes.key, notes, props, mapUid, snapshot.style, setStoredNotes, setSavingNote])
+  }, [storageKey, storedNotes.key, notes, props, mapUid, snapshot.style, setStoredNotes, setSavingNote, setChecked])
   const choose = (candidate: FeatureCandidate, currentAnchor: [number, number]) => {
     setHit(candidate)
     setChanges({})
@@ -304,23 +321,6 @@ export default function MapDesignTools(props: Props) {
     }
   }, [map, disabled, tab, editingNote])
   useEffect(() => {
-    if (!map || previewing || tab !== "notes") return
-    const markers = notes.map((note, index) => {
-      const element = document.createElement("button")
-      element.textContent = String(index + 1)
-      element.className =
-        "cursor-pointer rounded-full size-7 shadow-map-float border-2 border-card font-mono text-body-sm-medium focus-visible:outline-ring " +
-        (note.resolved ? "bg-muted-foreground text-background" : "bg-primary text-primary-foreground")
-      element.setAttribute("aria-label", `批注 ${index + 1}: ${note.text.slice(0, 80)}`)
-      element.addEventListener("click", (event) => {
-        event.stopPropagation()
-        openNoteRef.current(note)
-      })
-      return new Marker({ element }).setLngLat(note.target.anchor).addTo(map)
-    })
-    return () => markers.forEach((marker) => marker.remove())
-  }, [map, previewing, tab, notes])
-  useEffect(() => {
     if (!map || !point || editing || pending || tab === "history") return
     const element = document.createElement("div")
     element.className =
@@ -343,9 +343,7 @@ export default function MapDesignTools(props: Props) {
     }
     map?.easeTo({ center: note.target.anchor })
   }, [savingNote, map])
-  useEffect(() => {
-    openNoteRef.current = openNote
-  })
+  useNoteMarkers(!inline && tab === "notes" && !previewing ? map : null, notes, openNote, editing?.resolved ? editing.id : undefined)
   const run = async (action: () => unknown | Promise<unknown>) => {
     try {
       await action()
@@ -382,73 +380,125 @@ export default function MapDesignTools(props: Props) {
     setLocation(null)
     setHits([])
   }, [])
-  const noteRows = useMemo(() => tab !== "notes" ? null :
-    notes.map((note, index) => (
-      <div key={note.id} className="flex flex-col gap-1 rounded-lg border border-border p-2">
-        <div className="flex gap-2">
-          {props.onPrompt && (
-            <Checkbox
-              aria-label={`选择批注 ${index + 1}`}
-              checked={checked.includes(note.id)}
-              onCheckedChange={(checked) =>
-                setChecked((ids) =>
-                  checked ? [...ids, note.id] : ids.filter((id) => id !== note.id),
-                )
-              }
-            />
-          )}
-          <Button
-            variant="link-neutral"
-            size="inline"
-            className="min-w-0"
-            disabled={savingNote}
-            onClick={() => openNote(note)}
+  const noteRows = useMemo(() => inline || tab !== "notes" ? null :
+    notes.map((note, index) => ({ note, index }))
+      .sort((a, b) => (b.note.createdAt ?? 0) - (a.note.createdAt ?? 0))
+      .map(({ note, index }, position) => {
+        const attached = props.attachedNotes?.some(item => item.id === note.id)
+        return (
+          <TimelineItem
+            key={note.id}
+            render={<li />}
+            step={position + 1}
+            data-completed={note.resolved ? "" : undefined}
           >
-            <span className="truncate text-left">
-              {index + 1}. {note.scope === "location" ? "位置批注" : note.target.layerId} ·{" "}
-              {note.resolved ? "已处理" : "待处理"}
-            </span>
-          </Button>
-        </div>
-        <p className="whitespace-pre-wrap wrap-anywhere">{note.text}</p>
-        <div className="flex gap-2">
-          <Button
-            size="sm"
-            variant="ghost"
-            disabled={disabled || (!!editingNote && editingNote !== note.id)}
-            onClick={() => openNote(note)}
-          >
-            编辑
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            disabled={disabled || (!!editingNote && editingNote !== note.id)}
-            onClick={() =>
-              saveNotes(notes.map((n) => (n.id === note.id ? { ...n, resolved: !n.resolved } : n)))
-            }
-          >
-            {note.resolved ? "重新打开" : "标为已处理"}
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            disabled={disabled || (!!editingNote && editingNote !== note.id)}
-            onClick={async () => {
-              if (
-                (await saveNotes(notes.filter((n) => n.id !== note.id))) &&
-                editingNote === note.id
-              )
-                clearNote()
-            }}
-          >
-            删除
-          </Button>
-        </div>
-      </div>
-    )),
-    [tab, notes, props.onPrompt, checked, savingNote, openNote, disabled, editingNote, saveNotes, clearNote, setChecked],
+            <TimelineIndicator variant="icon">
+              {note.resolved ? <IconCheck /> : attached ? <IconMessage /> : <IconClock />}
+            </TimelineIndicator>
+            <TimelineSeparator />
+            <TimelineHeader>
+              <div className="flex min-h-7 flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                <TimelineTitle className="min-w-0 flex-1">
+                  <button
+                    type="button"
+                    className="block w-full cursor-pointer truncate text-left hover:text-primary"
+                    title={note.scope === "location" ? "定位批注" : note.target.layerId}
+                    disabled={savingNote}
+                    onClick={() => openNote(note)}
+                  >
+                    {index + 1}. {note.scope === "location" ? "位置批注" : note.target.layerId}
+                  </button>
+                </TimelineTitle>
+                <div className="flex items-center gap-1.5">
+                  {attached && <Tag color="blue">已添加</Tag>}
+                  {note.resolved && <Tag color="green">已处理</Tag>}
+                  {!attached && !note.resolved && <Tag color="gray">未处理</Tag>}
+                  {props.onPrompt && (
+                    <Checkbox
+                      aria-label={`选择批注 ${index + 1}`}
+                      checked={checked.includes(note.id)}
+                      onCheckedChange={(selected) =>
+                        setChecked(ids => selected ? [...ids, note.id] : ids.filter(id => id !== note.id))
+                      }
+                    />
+                  )}
+                </div>
+              </div>
+              <HistoryDate timestamp={note.createdAt} />
+            </TimelineHeader>
+            <TimelineContent render={<p />}>
+              <button
+                type="button"
+                className="block w-full cursor-pointer py-1 text-left whitespace-pre-wrap wrap-anywhere text-foreground hover:text-primary"
+                disabled={savingNote}
+                onClick={() => openNote(note)}
+              >
+                {note.text}
+              </button>
+            </TimelineContent>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={disabled || (!!editingNote && editingNote !== note.id)}
+                onClick={() => openNote(note)}
+              >
+                编辑
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={disabled || !!editingNote}
+                onClick={async () => {
+                  await saveNotes(notes.map((n) => (n.id === note.id ? { ...n, resolved: !n.resolved } : n)))
+                }}
+              >
+                {note.resolved ? "重新打开" : "标为已处理"}
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={disabled || (!!editingNote && editingNote !== note.id)}
+                onClick={async () => {
+                  if (
+                    (await saveNotes(notes.filter((n) => n.id !== note.id))) &&
+                    editingNote === note.id
+                  )
+                    clearNote()
+                }}
+              >
+                删除
+              </Button>
+            </div>
+          </TimelineItem>
+        )
+      }),
+    [inline, tab, notes, props.attachedNotes, props.onPrompt, checked, savingNote, openNote, disabled, editingNote, saveNotes, clearNote, setChecked],
   )
+  const canSaveNote = !disabled && !!storageKey && storedNotes.key === storageKey &&
+    !!noteText.trim() && (!noteTarget || scope !== "similar" || !!match)
+
+  async function saveCurrentNote(addToChat = false) {
+    if (!point || !canSaveNote) return
+    const base = {
+      id: editingNote ?? crypto.randomUUID(),
+      createdAt: editing ? editing.createdAt : Date.now(),
+      text: noteText.trim(),
+      resolved: editing?.resolved ?? false,
+    }
+    const note: Note = noteTarget
+      ? { ...base, target: noteTarget, scope, match }
+      : { ...base, scope: "location", target: { anchor: point } }
+    const next = editing ? notes.map((n) => (n.id === note.id ? note : n)) : [...notes, note]
+    const saved = await saveNotes(next)
+    if (!saved) return
+    clearNote()
+    const stored = saved.find(item => item.id === note.id)
+    if (!stored) return
+    if (inline) props.onAdd(stored)
+    else if (addToChat) props.onPrompt?.({ notes: [stored] })
+  }
+
   const selectionFields = (
     <>
       {tab === "pick" && point && (
@@ -538,6 +588,49 @@ export default function MapDesignTools(props: Props) {
     </>
   )
   const popupAnchor = point ?? (hits.length > 1 ? anchor : null)
+  const cancelNote = inline ? props.onExit : clearNote
+  const notePopup = tab === "notes" && map && popupAnchor ? (
+    <MapToolPopup
+      map={map}
+      anchor={popupAnchor}
+      editing={!!editing}
+      saving={savingNote}
+      onClose={cancelNote}
+    >
+      {selectionFields}
+      {point && (
+        <>
+          <Textarea
+            aria-label="批注内容"
+            value={noteText}
+            readOnly={savingNote}
+            maxLength={4000}
+            onChange={(e) => setNoteText(e.target.value)}
+            placeholder="描述这个位置需要怎样调整…"
+          />
+          <div className="sticky bottom-0 flex flex-wrap justify-end gap-2 bg-popover">
+            <Button size="sm" variant="outline" disabled={savingNote} onClick={cancelNote}>
+              取消
+            </Button>
+            {props.onPrompt && (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={!canSaveNote}
+                onClick={() => saveCurrentNote(true)}
+              >
+                提交到对话
+              </Button>
+            )}
+            <Button size="sm" disabled={!canSaveNote} onClick={() => saveCurrentNote()}>
+              {inline ? "提交到对话" : "保存批注"}
+            </Button>
+          </div>
+        </>
+      )}
+    </MapToolPopup>
+  ) : null
+  if (inline) return notePopup
   return (
     <div
       ref={panel}
@@ -581,63 +674,7 @@ export default function MapDesignTools(props: Props) {
           ))}
         </MapToolPopup>
       )}
-      {tab === "notes" && map && popupAnchor && (
-        <MapToolPopup
-          map={map}
-          anchor={popupAnchor}
-          editing={!!editing}
-          saving={savingNote}
-          onClose={clearNote}
-        >
-          {selectionFields}
-          {point && (
-            <>
-              <Textarea
-                aria-label="批注内容"
-                value={noteText}
-                readOnly={savingNote}
-                maxLength={4000}
-                onChange={(e) => setNoteText(e.target.value)}
-                placeholder="描述这个位置需要怎样调整…"
-              />
-              <div className="sticky bottom-0 flex justify-end gap-2 bg-popover">
-                <Button size="sm" variant="outline" disabled={savingNote} onClick={clearNote}>
-                  取消
-                </Button>
-                <Button
-                  size="sm"
-                  disabled={
-                    disabled ||
-                    !storageKey ||
-                    storedNotes.key !== storageKey ||
-                    !noteText.trim() ||
-                    (!!noteTarget && scope === "similar" && !match)
-                  }
-                  onClick={async () => {
-                    const base = {
-                      id: editingNote ?? crypto.randomUUID(),
-                      text: noteText.trim(),
-                      resolved: editing?.resolved ?? false,
-                    }
-                    const note: Note = noteTarget
-                      ? { ...base, target: noteTarget, scope, match }
-                      : { ...base, scope: "location", target: { anchor: point } }
-                    if (
-                      await saveNotes(
-                        editing ? notes.map((n) => (n.id === note.id ? note : n)) : [...notes, note],
-                      )
-                    )
-                      clearNote()
-                  }}
-                >
-                  保存批注
-                </Button>
-              </div>
-            </>
-          )}
-        </MapToolPopup>
-      )}
-
+      {notePopup}
       {tab === "pick" && destination && (
         <Dialog
           open
@@ -732,12 +769,7 @@ export default function MapDesignTools(props: Props) {
                       variant="outline"
                       disabled={disabled || pending || applying}
                       title={pending ? "请先应用或取消当前修改" : "将点选范围加入对话"}
-                      onClick={() =>
-                        props.onPrompt?.(
-                          `请按以下拾取范围修改地图：\n${JSON.stringify({ target, scope, match })}\n要求：`,
-                          { target, scope, match, revision },
-                        )
-                      }
+                      onClick={() => props.onPrompt?.({ picked: { target, scope, match, revision } })}
                     >
                       交给 AI
                     </Button>
@@ -748,7 +780,10 @@ export default function MapDesignTools(props: Props) {
           )}
           {tab === "notes" && (
             <>
-              <p className="text-muted-foreground">批注 · {notes.length} / 50　仅保存在当前浏览器</p>
+              <div className="flex flex-wrap items-center justify-between gap-1">
+                <span className="text-body-md-medium">批注 · {notes.length} 条</span>
+                <span className="text-muted-foreground">仅保存在当前浏览器</span>
+              </div>
               {!notes.length && (
                 <StyleEditorPanelEmpty icon={<IconMapPin aria-hidden stroke={1.5} />}>
                   {disabled ? "地图暂不可用，请等待加载或检查样式。" : "点击地图添加第一条批注"}
@@ -763,19 +798,21 @@ export default function MapDesignTools(props: Props) {
                   disabled={disabled || !!editingNote}
                 />
               )}
-              {noteRows}
+              {notes.length > 0 && (
+                <Timeline render={<ol />} value={0} aria-label="批注时间线">
+                  {noteRows}
+                </Timeline>
+              )}
               {props.onPrompt && notes.length > 0 && (
-                <Button
-                  size="sm"
-                  disabled={disabled || !checked.length}
-                  onClick={() =>
-                    props.onPrompt?.(
-                      `请读取当前图层并处理这些地图批注，先核对目标仍存在：\n${JSON.stringify(notes.filter((n) => checked.includes(n.id)))}`,
-                    )
-                  }
-                >
-                  将所选批注加入对话
-                </Button>
+                <div className="sticky bottom-0 z-10 mt-auto flex flex-col border-t border-border bg-card pt-3">
+                  <Button
+                    size="sm"
+                    disabled={disabled || !checked.length}
+                    onClick={() => props.onPrompt?.({ notes: notes.filter(n => checked.includes(n.id)) })}
+                  >
+                    将所选批注加入对话{checked.length > 0 && `（${checked.length}）`}
+                  </Button>
+                </div>
               )}
             </>
           )}
@@ -783,38 +820,56 @@ export default function MapDesignTools(props: Props) {
       )}
       {tab === "history" && (
         <>
-          <p className="text-muted-foreground">
-            本次会话 · {props.history.length} 个草稿版本
-            <br />
-            选择版本即可在地图上只读预览。
-          </p>
-          {props.history
-            .map((style, index) => {
-              const selected = (previewIndex ?? props.historyIndex) === index
+          <div className="flex flex-wrap items-center justify-between gap-1">
+            <span className="text-body-md-medium">版本 · {props.history.length} 个</span>
+            <span className="text-muted-foreground">仅限本次会话</span>
+          </div>
+          <Timeline render={<ol />} value={0} aria-label="版本时间线">
+            {props.history.map((style, index) => {
+              const current = index === props.historyIndex
+              const preview = index === previewIndex
+              const selected = previewIndex === null ? current : preview
               return (
-                <Button
+                <TimelineItem
                   key={index}
-                  size="sm"
-                  className="justify-between"
-                  variant="ghost"
-                  selected={selected}
-                  aria-pressed={selected}
-                  disabled={busy}
-                  onClick={() => props.onPreview(index === props.historyIndex ? null : index)}
+                  render={<li />}
+                  step={props.history.length - index}
+                  data-completed={current ? "" : undefined}
                 >
-                  <span>
-                    草稿 {index + 1}{" "}
-                    {index === props.historyIndex ? " · 当前" : index === previewIndex ? " · 预览中" : ""}
-                  </span>
-                  <Tag color={selected ? "green" : "gray"} size="sm" numeric>
-                    {style.layers.length} 个图层
-                  </Tag>
-                </Button>
+                  <TimelineIndicator variant="icon">
+                    {current ? <IconCheck /> : preview ? <IconEye /> : <IconHistory />}
+                  </TimelineIndicator>
+                  <TimelineSeparator />
+                  <TimelineHeader>
+                    <div className="flex min-h-7 items-center justify-between gap-2">
+                      <TimelineTitle className="min-w-0 flex-1">
+                        <button
+                          type="button"
+                          className="block w-full cursor-pointer truncate text-left after:absolute after:inset-x-0 after:top-0 after:bottom-0 hover:text-primary disabled:cursor-default"
+                          aria-pressed={selected}
+                          disabled={busy}
+                          onClick={() => props.onPreview(current ? null : index)}
+                        >
+                          草稿 {index + 1}
+                        </button>
+                      </TimelineTitle>
+                      {current && <Tag color="green">当前版本</Tag>}
+                      {preview && <Tag color="blue">预览中</Tag>}
+                    </div>
+                    <HistoryDate timestamp={props.historyTimes?.[index]} />
+                  </TimelineHeader>
+                  <TimelineContent>
+                    <div className="flex min-w-0 items-center gap-2 py-1">
+                      <span className="truncate text-foreground">{style.name || "未命名地图"}</span>
+                      <span className="shrink-0">{style.layers.length} 个图层</span>
+                    </div>
+                  </TimelineContent>
+                </TimelineItem>
               )
-            })
-            .reverse()}
+            }).reverse()}
+          </Timeline>
           {previewIndex !== null && (
-            <div className="sticky bottom-0 mt-auto flex gap-2 border-t border-border bg-card pt-3">
+            <div className="sticky bottom-0 z-10 mt-auto flex flex-wrap gap-2 border-t border-border bg-card pt-3">
               <Button size="sm" variant="outline" onClick={() => props.onPreview(null)}>
                 回到当前草稿
               </Button>
@@ -835,11 +890,21 @@ export default function MapDesignTools(props: Props) {
   )
 }
 
+function HistoryDate({ timestamp }: { timestamp?: number }) {
+  if (timestamp === undefined) return <TimelineDate render={<span />}>时间未知</TimelineDate>
+  const date = new Date(timestamp)
+  return (
+    <TimelineDate dateTime={date.toISOString()}>
+      {date.toLocaleString("zh-CN", { hour12: false })}
+    </TimelineDate>
+  )
+}
+
 function OrphanNotes({ mapUid, notes, disabled, saveNotes }: {
   mapUid: string
   notes: Note[]
   disabled: boolean
-  saveNotes(items: Note[]): Promise<boolean>
+  saveNotes(items: Note[]): Promise<Note[] | false>
 }) {
   const [orphanGroups] = useState(() => orphanNoteGroups(mapUid))
   return orphanGroups.map(group => {

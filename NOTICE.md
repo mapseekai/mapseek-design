@@ -10,6 +10,8 @@ The full editor and the UI components it uses were extracted from the Mapseek in
 
 Shared workbench components and theme tokens were adapted from [Mapseek UI v0.1.3](https://github.com/mapseekai/mapseek-ui/releases/tag/v0.1.3) at `af52f71f8fff86695755727c6f40087fad62a8c9`. See the [Mapseek UI MIT license](LICENSES/mapseek-ui-mit.txt) and [registry source notices](src/workbench/ui/lib/mapseek-ui-notices.md).
 
+The Timeline component comes from [Mapseek UI v0.1.5](https://github.com/mapseekai/mapseek-ui/blob/eb61eaeab466e88555666b429e834de5d1306dd7/registry/ui/timeline.tsx). Local adaptations cover the utility import, context memoization, connector contrast, and a named spacing token for the original connector length. [Mapseek UI MIT license](LICENSES/mapseek-ui-mit.txt)
+
 The editor stylesheet and standalone build include assets from MapLibre GL JS 6.9.1. [MapLibre GL JS license](LICENSES/maplibre-gl.txt)
 
 The style mode model and line choice control come from the pending Mapseek Design changes included in this migration.

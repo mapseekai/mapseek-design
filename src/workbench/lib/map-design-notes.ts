@@ -8,6 +8,7 @@ export const mapNotesSchema = z
     z.union([
       z.object({
         id: z.string(),
+        createdAt: z.number().int().nonnegative().max(8640000000000000).optional(),
         text: z.string().max(4000),
         resolved: z.boolean(),
         scope: z.literal("location"),
@@ -15,6 +16,7 @@ export const mapNotesSchema = z
       }),
       z.object({
         id: z.string(),
+        createdAt: z.number().int().nonnegative().max(8640000000000000).optional(),
         text: z.string().max(4000),
         target: MapStyleEditInputSchema.shape.target,
         scope: MapStyleEditInputSchema.shape.scope,
@@ -23,7 +25,6 @@ export const mapNotesSchema = z
       }),
     ]),
   )
-  .max(50)
 export type MapNote = z.infer<typeof mapNotesSchema>[number]
 
 export function mapNotesStorageKeys(mapUid: string): { current: string } | null {
@@ -67,6 +68,19 @@ export async function writeMapNotes(
   }
   // Serialize the read/merge/write across tabs on browsers that support Web Locks.
   return navigator.locks ? navigator.locks.request(key, commit) : commit()
+}
+
+export async function markNotesProcessed(mapId: string, submitted: MapNote[], ensureOwner: () => void) {
+  const keys = mapNotesStorageKeys(mapId)
+  if (!keys) return
+  // Match the persisted representation, which omits optional undefined fields.
+  const sent = mapNotesSchema.parse(JSON.parse(JSON.stringify(submitted)))
+  const current = readMapNotes(keys)
+  const unchanged = current.filter(note => sent.some(snapshot => isEqual(snapshot, note)))
+  if (unchanged.length) {
+    const processed = unchanged.map(note => ({ ...note, resolved: true }))
+    await writeMapNotes(keys.current, unchanged, processed, ensureOwner)
+  }
 }
 
 export function orphanNoteGroups(currentId: string) {

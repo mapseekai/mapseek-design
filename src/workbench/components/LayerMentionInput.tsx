@@ -57,6 +57,7 @@ type Props = {
   layers: Layers
   value: string
   disabled: boolean
+  hidePlaceholder?: boolean
   onChange: (text: string) => void
   onSend: () => void
   composer: RefObject<HTMLElement | null>
@@ -66,6 +67,7 @@ export function LayerMentionInput({
   layers,
   value,
   disabled,
+  hidePlaceholder = false,
   onChange,
   onSend,
   composer: composerRef,
@@ -75,6 +77,7 @@ export function LayerMentionInput({
   const ids = useMemo(() => new Set(layers.map((l) => l.id)), [layers])
   const host = useRef<HTMLDivElement>(null)
   const editor = useRef<EditorView | null>(null)
+  const hint = useMemo(() => placeholder("描述配图要求，输入 @ 选择图层"), [])
   const config = useMemo(() => new Compartment(), [])
   const latest = useRef({ value, onChange })
   useLayoutEffect(() => {
@@ -132,7 +135,6 @@ export function LayerMentionInput({
   const createBase = useCallback(
     () => [
       EditorView.lineWrapping,
-      placeholder("描述配图要求，输入 @ 选择图层"),
       history(),
       keymap.of([...defaultKeymap, ...historyKeymap]),
       EditorView.updateListener.of((u) => {
@@ -180,6 +182,7 @@ export function LayerMentionInput({
     view.dispatch({
       effects: config.reconfigure([
         tags,
+        hidePlaceholder ? [] : hint,
         EditorView.editable.of(!disabled),
         EditorState.readOnly.of(disabled),
         EditorView.contentAttributes.of({
@@ -192,7 +195,7 @@ export function LayerMentionInput({
         }),
       ]),
     })
-  }, [tags, config, disabled, open, listId, active, options.length])
+  }, [tags, config, hidePlaceholder, hint, disabled, open, listId, active, options.length])
   useLayoutEffect(() => {
     const view = editor.current
     if (!view) return

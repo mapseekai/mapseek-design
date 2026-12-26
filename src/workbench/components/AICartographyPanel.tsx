@@ -1,13 +1,21 @@
+import MapDesignTools, { type PickContext } from "./MapDesignTools"
 import { LayerMentionInput, LayerText, referencedLayers } from "./LayerMentionInput"
 import { CartographyTrace, describeStep } from "./CartographyTrace"
 import { CartographyHistory } from "./CartographyHistory"
+import { MapToolPopup } from "./MapToolPopup"
+import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/components/tooltip"
+import { useNoteMarkers } from "./useNoteMarkers"
+import { Textarea } from "../ui/components/textarea"
+import { mapNotesStorageKeys, readMapNotes, markNotesProcessed, writeMapNotes, type MapNote } from "../lib/map-design-notes"
 import { saveChat } from "../lib/cartography-history"
 import { ModelSettings, ModelPicker } from "./CartographyModels"
 import { Dialog, DialogContent, DialogTrigger } from "../ui/components/dialog"
-import { lazy, memo, Suspense, type ComponentProps, useEffect, useLayoutEffect, useRef, useState } from "react"
+import { lazy, memo, Suspense, type ComponentProps, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { useStore } from "zustand"
 import {
   IconCamera,
+  IconMessage,
+  IconMapPin,
   IconPaperclip,
   IconArrowUp,
   IconSquare,
@@ -29,7 +37,8 @@ import { runCartography, type AIMessage } from "../lib/ai-client"
 import { toolLabels } from "../lib/ai-tool-labels"
 import type { Cartography } from "../lib/ai-cartography"
 import { MAX_IMAGES, captureMap, readMapImage, type MapImage } from "../lib/ai-images"
-import { emptyConversation, type CartographySession } from "../lib/store/cartography-session"
+import { HoverCard, HoverCardContent, HoverCardTrigger } from "../ui/components/hover-card"
+import { emptyConversation, mapPrompt, type Conversation, type CartographySession } from "../lib/store/cartography-session"
 
 function PlainAnswer({ children }: { children?: string | null }) {
   return <span data-plain-answer="" className="whitespace-pre-wrap">{children}</span>
@@ -56,7 +65,13 @@ export default function AICartographyPanel(props: Props) {
   const settings = useStore(session, (s) => s.settings)
   const messages = useStore(session, (s) => s.messages)
   const images = useStore(session, (s) => s.images)
+  const notes = useStore(session, (s) => s.notes)
   const picked = useStore(session, (s) => s.picked)
+  const [addingNote, setAddingNote] = useState(false)
+  const [editing, setEditing] = useState<MapNote | null>(null)
+  const [noteText, setNoteText] = useState("")
+  const [saving, setSaving] = useState(false)
+  const [runningNotes, setRunningNotes] = useState<MapNote[]>([])
   const [history, setHistory] = useState(false)
   const follow = useRef(true)
   const [busy, setBusy] = useState(false)
@@ -142,18 +157,73 @@ export default function AICartographyPanel(props: Props) {
       setStatus("")
     })
   }
+  const { style } = props.getSnapshot()
+  const visibleNotes = runningNotes.length ? runningNotes : notes
+  const order = useMemo(() => {
+    const keys = mapNotesStorageKeys(style.id)
+    if (!keys || !visibleNotes.length) return
+    try {
+      return new Map(readMapNotes(keys).map((note, i) => [note.id, i]))
+    } catch {
+      return undefined
+    }
+  }, [style.id, visibleNotes])
+  useEffect(() => {
+    if (!addingNote) return
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return
+      if (event.target instanceof Element && event.target.closest('[role="dialog"], [role="listbox"]')) return
+      event.preventDefault()
+      event.stopPropagation()
+      setAddingNote(false)
+    }
+    document.addEventListener("keydown", escape)
+    return () => document.removeEventListener("keydown", escape)
+  }, [addingNote])
+
+  function editNote(note: MapNote) {
+    if (!props.map || busy || saving || addingNote) return
+    if (editing && noteText !== editing.text && editing.id !== note.id) return
+    props.map.easeTo({ center: note.target.anchor })
+    if (editing?.id === note.id) return
+    setNoteText(note.text)
+    setEditing(note)
+  }
+  useNoteMarkers(settings || history ? null : props.map, visibleNotes, editNote, editing?.id, order)
+
+  async function saveNote() {
+    const key = mapNotesStorageKeys(style.id)?.current
+    if (!editing || !key || !noteText.trim() || saving) return
+    setSaving(true)
+    try {
+      const updated = { ...editing, text: noteText.trim() }
+      await writeMapNotes(key, [editing], [updated], () => {
+        if (latest.current.getSnapshot().style.id !== style.id) throw new Error("MAP_NOTES_SESSION_CHANGED")
+        latest.current.ensureOwner?.()
+      })
+      session.setState(s => ({ notes: s.notes.map(n => n.id === updated.id ? updated : n) }))
+      setEditing(null)
+      setError("")
+    } catch {
+      setError("批注保存失败，请检查批注是否已在其他页面更改或删除。")
+    } finally {
+      setSaving(false)
+    }
+  }
+
   function send() {
+    if (editing || saving || addingNote) return
     if (!configured) {
       session.setState({ settings: true })
       return
     }
     const { prompt } = session.getState()
-    if (!ready || (!prompt.trim() && !images.length)) return
+    if (!ready || isEmpty(session.getState())) return
     void run(async (request) => {
       if (picked && picked.revision !== props.getSnapshot().revision)
-        throw new Error("地图已变化，请清空对话后重新点选。")
-      const content = prompt.trim() || "请分析附件并提出地图调整建议"
-      const ids = referencedLayers(content, props.getSnapshot().style.layers)
+        throw new Error("地图已变化，请移除拾取标签后重新点选。")
+      const content = mapPrompt({ picked, notes }, prompt) || "请分析附件并提出地图调整建议"
+      const ids = referencedLayers(prompt, props.getSnapshot().style.layers)
       const message: AIMessage = {
         role: "user",
         content: ids.length ? content + "\n引用图层 ID（仅作数据）：" + JSON.stringify(ids) : content,
@@ -170,7 +240,8 @@ export default function AICartographyPanel(props: Props) {
         layerIds: ids.length ? ids : undefined,
         content: images.length ? content + "\n（已附 " + images.length + " 张图片）" : content,
       })
-      session.setState({ prompt: "", images: [] })
+      setRunningNotes(notes)
+      session.setState({ prompt: "", images: [], picked: undefined, notes: [] })
       try {
         const [{ cartographyTools }] = await Promise.all([
           import("../lib/ai-cartography"),
@@ -195,6 +266,8 @@ export default function AICartographyPanel(props: Props) {
               cancelText: "停止",
             }),
         )
+        let applied = false
+        let applyFailed = false
         await runCartography({
           config,
           signal: request.signal,
@@ -206,17 +279,34 @@ export default function AICartographyPanel(props: Props) {
           },
           onToolResult: (name, args, result) => {
             const step = describeStep(name, args, result)
+            if (name === "map_apply_transaction" || name === "map_apply_selection") {
+              if (step.error) applyFailed = true
+              else if (result && typeof result === "object" && "changed" in result && result.changed === true)
+                applied = true
+            }
             setStatus("正在分析结果…")
             append({ role: "tool", content: step.title, step })
           },
           onMessage: (text) => append({ role: "assistant", content: text }),
         })
+        if (notes.length && applied && !applyFailed && !request.signal.aborted) {
+          try {
+            await markNotesProcessed(mapId, notes, () => {
+              request.signal.throwIfAborted()
+              if (latest.current.getSnapshot().style.id !== mapId) throw new Error("MAP_NOTES_SESSION_CHANGED")
+              latest.current.ensureOwner?.()
+            })
+          } catch {
+            if (!request.signal.aborted) setError("地图修改已应用，批注状态更新失败，请在批注历史中检查。")
+          }
+        }
         setStatus("")
-        session.setState({ picked: undefined })
       } catch (e) {
         if (!request.signal.aborted && controller.current === request) {
           session.setState((s) => ({
             prompt,
+            picked,
+            notes,
             images,
             ...(s.messages.at(-1)?.role === "user" ? { messages } : {}),
           }))
@@ -224,6 +314,7 @@ export default function AICartographyPanel(props: Props) {
         }
         throw e
       } finally {
+        setRunningNotes([])
         const current = session.getState()
         if (current.chatId === id && current.messages !== messages && current.messages.length) {
           try {
@@ -237,8 +328,7 @@ export default function AICartographyPanel(props: Props) {
     })
   }
   if (settings) return <ModelSettings session={session} />
-  const canAttach = !busy && images.length < MAX_IMAGES
-  const { style } = props.getSnapshot()
+  const canAttach = !addingNote && !busy && images.length < MAX_IMAGES
   if (history)
     return (
       <CartographyHistory
@@ -259,6 +349,41 @@ export default function AICartographyPanel(props: Props) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col text-body-sm">
+      {addingNote && props.map && (
+        <MapDesignTools
+          tab="notes"
+          map={props.map}
+          ready={ready}
+          busy={busy}
+          getSnapshot={props.getSnapshot}
+          apply={props.apply}
+          ensureNoteOwner={props.ensureOwner}
+          onError={setError}
+          onExit={() => setAddingNote(false)}
+          onAdd={(note) => {
+            session.setState(s => ({ notes: [...s.notes, note] }))
+            setAddingNote(false)
+            setError("")
+            composer.current?.focus()
+          }}
+        />
+      )}
+      {props.map && editing && (
+        <MapToolPopup map={props.map} anchor={editing.target.anchor} editing saving={saving} onClose={() => setEditing(null)}>
+          <p className="truncate">{editing.scope === "location" ? "位置批注" : scopeNames[editing.scope] + " · " + editing.target.layerId}</p>
+          <Textarea
+            aria-label="批注内容"
+            value={noteText}
+            readOnly={saving}
+            maxLength={4000}
+            onChange={e => setNoteText(e.target.value)}
+          />
+          <div className="flex justify-end gap-2">
+            <Button size="sm" variant="outline" disabled={saving} onClick={() => setEditing(null)}>取消</Button>
+            <Button size="sm" disabled={saving || !noteText.trim()} onClick={saveNote}>保存批注</Button>
+          </div>
+        </MapToolPopup>
+      )}
       <div className="flex items-center gap-2 border-b border-border px-4 py-2">
         <IconStack2 className="size-4 shrink-0 text-primary" />
         <span className="truncate text-body-md-medium" title={style.name}>
@@ -271,7 +396,7 @@ export default function AICartographyPanel(props: Props) {
           className="ms-auto"
           title="历史对话"
           aria-label="历史对话"
-          disabled={busy}
+          disabled={busy || !!editing || addingNote}
           onClick={() => setHistory(true)}
         >
           <IconHistory />
@@ -279,7 +404,7 @@ export default function AICartographyPanel(props: Props) {
         <Button
           variant="ghost"
           size="sm"
-          disabled={busy}
+          disabled={busy || !!editing || addingNote}
           onClick={() => {
             session.setState(emptyConversation)
             setError("")
@@ -328,14 +453,35 @@ export default function AICartographyPanel(props: Props) {
               </output>
             )
           )}
+          {addingNote && (
+            <p role="status" className="flex items-center gap-1 text-body-sm text-primary">
+              <IconMapPin className="size-4" /> 点击地图添加批注，按 Esc 退出
+            </p>
+          )}
           <InputGroup className="min-w-0">
-            {(picked || images.length > 0) && (
+            {(picked || notes.length > 0 || images.length > 0) && (
               <InputGroupAddon align="block-start" className="flex-wrap">
                 {picked && (
-                  <span className="truncate rounded-sm bg-selection-bg px-2 py-1 text-body-sm text-primary">
-                    点选范围 · {picked.target.layerId}
-                  </span>
+                  <ContextTag
+                    label={`${scopeNames[picked.scope]} · ${picked.target.layerId}`}
+                    details={pickDetails(picked)}
+                    disabled={busy}
+                    onRemove={() => session.setState({ picked: undefined })}
+                  />
                 )}
+                {notes.map((note) => (
+                  <ContextTag
+                    key={note.id}
+                    note
+                    onEdit={props.map ? () => editNote(note) : undefined}
+                    label={`批注 · ${note.text}`}
+                    details={note.text + "\n\n" + (note.scope === "location"
+                      ? `位置 · ${note.target.anchor.join(", ")}`
+                      : pickDetails(note))}
+                    disabled={busy || !!editing || addingNote}
+                    onRemove={() => session.setState({ notes: notes.filter((n) => n.id !== note.id) })}
+                  />
+                ))}
                 {images.map((img, i) => (
                   <Attachment key={i} size="xs" className="min-w-0">
                     <Dialog>
@@ -371,6 +517,7 @@ export default function AICartographyPanel(props: Props) {
               </InputGroupAddon>
             )}
             <PromptInput
+              hidePlaceholder={!!picked || notes.length > 0 || images.length > 0}
               session={session}
               composer={composer}
               container={composerBox}
@@ -390,27 +537,56 @@ export default function AICartographyPanel(props: Props) {
                   e.target.value = ""
                 }}
               />
-              <Button
-                size="icon-sm"
-                variant="ghost"
-                aria-label="添加图片"
-                title="添加图片"
-                disabled={!canAttach}
-                onClick={() => input.current?.click()}
-              >
-                <IconPaperclip />
-              </Button>
-              <Button
-                size="icon-sm"
-                variant="ghost"
-                aria-label="截取地图"
-                title="截取地图"
-                disabled={!props.map || !ready || !canAttach}
-                onClick={() => attach()}
-              >
-                <IconCamera />
-              </Button>
-              <ModelPicker session={session} busy={busy} />
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <Button
+                      size="icon-sm"
+                      variant="ghost"
+                      aria-label="添加图片"
+                      disabled={!canAttach}
+                      onClick={() => input.current?.click()}
+                    />
+                  }
+                >
+                  <IconPaperclip />
+                </TooltipTrigger>
+                <TooltipContent>添加图片</TooltipContent>
+              </Tooltip>
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <Button
+                      size="icon-sm"
+                      variant="ghost"
+                      aria-label="截取地图"
+                      disabled={!props.map || !ready || !canAttach}
+                      onClick={() => attach()}
+                    />
+                  }
+                >
+                  <IconCamera />
+                </TooltipTrigger>
+                <TooltipContent>截取地图</TooltipContent>
+              </Tooltip>
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <Button
+                      size="icon-sm"
+                      variant="ghost"
+                      aria-label="添加批注"
+                      aria-pressed={addingNote}
+                      disabled={!props.map || !ready || busy || !!editing}
+                      onClick={() => setAddingNote(active => !active)}
+                    />
+                  }
+                >
+                  <IconMessage />
+                </TooltipTrigger>
+                <TooltipContent>{addingNote ? "退出批注模式 (Esc)" : "在地图上添加批注"}</TooltipContent>
+              </Tooltip>
+              <ModelPicker session={session} busy={busy || addingNote} />
               {busy ? (
                 <Button
                   size="icon-sm"
@@ -424,7 +600,7 @@ export default function AICartographyPanel(props: Props) {
                 <SendButton
                   session={session}
                   configured={configured}
-                  ready={ready}
+                  ready={(ready || !configured) && !editing && !addingNote}
                   onSend={send}
                 />
               )}
@@ -434,6 +610,61 @@ export default function AICartographyPanel(props: Props) {
       </div>
     </div>
   )
+}
+
+const scopeNames = { feature: "单个要素", similar: "同类要素", layer: "整个图层" }
+
+function pickDetails({ target, scope, match }: Omit<PickContext, "revision">) {
+  return [
+    `${scopeNames[scope]} · ${target.layerId}`,
+    match && `匹配条件 · ${match.property} = ${JSON.stringify(match.value)}`,
+    JSON.stringify(target, null, 2),
+  ].filter(Boolean).join("\n")
+}
+
+function ContextTag({ label, details, note, disabled, onEdit, onRemove }: {
+  label: string
+  details: string
+  note?: boolean
+  onEdit?: () => void
+  disabled: boolean
+  onRemove: () => void
+}) {
+  const Icon = note ? IconMessage : IconMapPin
+  return (
+    <div className="group/context relative min-w-0 max-w-full">
+      <HoverCard>
+        <HoverCardTrigger
+          render={<button type="button" onClick={onEdit} />}
+          delay={200}
+          className={onEdit ? "block max-w-full cursor-pointer" : "block max-w-full cursor-default"}
+        >
+          <span className="flex h-8 items-center gap-1.5 rounded-lg border border-border bg-card pl-2 pr-4 text-body-sm font-medium text-card-foreground hover:border-border-strong">
+            <Icon className="size-3.5 shrink-0 text-muted-foreground" />
+            <span className="max-w-48 truncate">{label}</span>
+          </span>
+        </HoverCardTrigger>
+        <HoverCardContent side="top" align="start" sideOffset={8} className="max-w-(--available-width)">
+          <div className="max-h-60 overflow-auto overscroll-contain whitespace-pre-wrap wrap-anywhere select-text">
+            {details}
+          </div>
+        </HoverCardContent>
+      </HoverCard>
+      <button
+        type="button"
+        aria-label={`移除${label}`}
+        className="pointer-events-none absolute -top-1 -right-1 z-10 grid size-4 place-items-center rounded-full bg-muted-foreground text-background opacity-0 transition-opacity group-hover/context:pointer-events-auto group-hover/context:opacity-100 group-focus-within/context:pointer-events-auto group-focus-within/context:opacity-100 hover:bg-foreground pointer-coarse:pointer-events-auto pointer-coarse:opacity-100"
+        disabled={disabled}
+        onClick={onRemove}
+      >
+        <IconX className="size-3" />
+      </button>
+    </div>
+  )
+}
+
+function isEmpty(s: Conversation) {
+  return !s.prompt.trim() && !s.images.length && !s.picked && !s.notes.length
 }
 
 function PromptInput({
@@ -450,13 +681,13 @@ function SendButton({ session, configured, ready, onSend }: {
   ready: boolean
   onSend: () => void
 }) {
-  const empty = useStore(session, (s) => !s.prompt.trim() && !s.images.length)
+  const empty = useStore(session, isEmpty)
   return (
     <Button
       size="icon-sm"
       aria-label={configured ? "发送" : "设置模型"}
       title={configured ? "发送 (Enter)" : "设置模型"}
-      disabled={configured && (!ready || empty)}
+      disabled={!ready || (configured && empty)}
       onClick={onSend}
     >
       <IconArrowUp className="size-4" />

@@ -3,7 +3,25 @@ import { z } from "zod"
 import { createStore } from "zustand/vanilla"
 import type { AIConfig, AIMessage } from "../ai-client"
 import type { PickContext } from "../../components/MapDesignTools"
+import type { MapNote } from "../map-design-notes"
 import type { MapImage } from "../ai-images"
+
+export type MapContext = {
+  picked?: PickContext
+  notes?: MapNote[]
+}
+
+export function mapPrompt({ picked, notes }: MapContext, prompt = "") {
+  const parts = []
+  if (notes?.length)
+    parts.push(`请读取当前图层并处理这些地图批注，先核对目标仍存在：\n${JSON.stringify(notes)}`)
+  if (picked) {
+    const { target, scope, match } = picked
+    parts.push(`请按以下拾取范围修改地图：\n${JSON.stringify({ target, scope, match })}\n要求：`)
+  }
+  if (prompt.trim()) parts.push(prompt.trim())
+  return parts.join("\n")
+}
 
 export type Conversation = {
   chatId?: string
@@ -11,6 +29,7 @@ export type Conversation = {
   messages: AIMessage[]
   images: MapImage[]
   picked?: PickContext
+  notes: MapNote[]
 }
 export const emptyConversation: Conversation = {
   chatId: undefined,
@@ -18,6 +37,7 @@ export const emptyConversation: Conversation = {
   messages: [],
   images: [],
   picked: undefined,
+  notes: [],
 }
 
 const storedProfile = z.object({

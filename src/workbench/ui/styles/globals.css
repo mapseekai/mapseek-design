@@ -8,6 +8,7 @@
 @source "../../**/*.{ts,tsx}";
 
 @theme inline {
+  --spacing-timeline-connector: calc(100% - 1rem - 0.25rem);
   /* The sample map depicts the same streets in both editor themes. */
   --color-map-land: #f4efe6;
   --color-map-building: #e7e3db;

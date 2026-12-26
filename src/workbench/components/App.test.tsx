@@ -200,11 +200,11 @@ describe("App toolbar wiring", () => {
     vi.spyOn(app, "setStateInUrl").mockImplementation(() => {})
     const select = app.render().props.toolbar.props.children.props.children[0].props.onValueChange
     select(["history"])
-    expect(app.render().props.toolPanel.props["aria-label"]).toBe("历史面板")
+    expect(app.render().props.toolPanel.props["aria-label"]).toBe("版本历史面板")
     app.setState({historyPreview:app.state.mapStyle})
     select(["notes"])
     expect(app.state.historyPreview).toBeUndefined()
-    expect(app.render().props.toolPanel.props["aria-label"]).toBe("地图批注面板")
+    expect(app.render().props.toolPanel.props["aria-label"]).toBe("批注历史面板")
     select([])
     expect(app.render().props.toolPanel).toBeUndefined()
   })
