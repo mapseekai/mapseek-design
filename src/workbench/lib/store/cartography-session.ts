@@ -1,3 +1,4 @@
+import type { ApprovalMode } from "../ai-cartography"
 import { removeProfileChats } from "../cartography-history"
 import { z } from "zod"
 import { createStore } from "zustand/vanilla"
@@ -47,6 +48,12 @@ const storedProfile = z.object({
   endpoint: z.string(),
   model: z.string(),
   requiresKey: z.boolean(),
+  contextWindow: z.number().int().positive().optional(),
+  maxOutputTokens: z.number().int().positive().optional(),
+  textInput: z.boolean().optional(),
+  imageInput: z.boolean().optional(),
+  reasoningLevels: z.array(z.object({ label: z.string(), value: z.string() })).optional(),
+  reasoningIndex: z.number().int().nonnegative().optional(),
 })
 export type ModelProfile = AIConfig & z.infer<typeof storedProfile>
 const storageKey = "mapseek:ai-profiles-v1"
@@ -62,6 +69,7 @@ function loadProfiles(): ModelProfile[] {
 }
 
 type ModelState = {
+  approval: ApprovalMode
   profiles: ModelProfile[]
   settings: boolean
   histories: Map<string, Pick<Conversation, "messages" | "chatId">>
@@ -74,6 +82,7 @@ export function createCartographySession() {
   return createStore<Conversation & ModelState>((set) => ({
     ...emptyConversation,
     profiles: loadProfiles(),
+    approval: "ask",
     settings: false,
     histories: new Map(),
     temporary: false,
@@ -111,7 +120,11 @@ export function createCartographySession() {
         } catch {
           temporary = true
         }
+        const next = profiles[0]
+        const sameModel = current && next && current.id === next.id && current.endpoint === next.endpoint &&
+          current.model === next.model && current.protocol === next.protocol
         return {
+          approval: sameModel ? state.approval : "ask",
           profiles,
           settings,
           histories,

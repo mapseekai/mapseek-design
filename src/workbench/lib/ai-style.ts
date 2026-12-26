@@ -20,8 +20,12 @@ export function applyAIStyle(style: StyleSpecificationWithId, transaction: unkno
   const value = record(transaction)
   if (!Array.isArray(value.operations) || !value.operations.length || value.operations.length > 100)
     throw new Error("AI_INVALID_TRANSACTION：每次修改需要 1–100 个操作")
+  let appearanceOnly = true
   for (const raw of value.operations) {
     const op = record(raw)
+    if (op.op !== "setLayerProperties" ||
+        Object.keys(op).some(key => !["op", "layerId", "paint", "layout"].includes(key)))
+      appearanceOnly = false
     if (!AI_STYLE_OPERATIONS.includes(op.op as never))
       throw new Error("AI_UNSUPPORTED_OPERATION：请在数据源面板中管理数据源")
     if (
@@ -52,7 +56,7 @@ export function applyAIStyle(style: StyleSpecificationWithId, transaction: unkno
         .map((e) => e.message)
         .join("；")}`,
     )
-  return { style: next, changedLayers: result.changedLayers, changed: result.diff.length > 0 }
+  return { style: next, appearanceOnly, changedLayers: result.changedLayers, changed: result.diff.length > 0 }
 }
 
 export function record(value: unknown): Record<string, unknown> {

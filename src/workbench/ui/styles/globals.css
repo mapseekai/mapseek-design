@@ -6,6 +6,8 @@
 
 @custom-variant dark (&:is(.dark *):not(:where([data-workbench-root].light *, .mapseek-theme.light *)));
 @source "../../**/*.{ts,tsx}";
+@source "../../../../node_modules/streamdown/dist/*.js";
+@source "../../../../node_modules/@streamdown/cjk/dist/*.js";
 
 @theme inline {
   --spacing-timeline-connector: calc(100% - 1rem - 0.25rem);
@@ -451,6 +453,11 @@
   transition-property: height;
   transition-timing-function: var(--default-transition-timing-function);
   transition-duration: var(--default-transition-duration);
+}
+
+@utility message-visibility-auto {
+  contain-intrinsic-size: auto 10rem;
+  content-visibility: auto;
 }
 
 @utility scrollbar-gutter-stable {

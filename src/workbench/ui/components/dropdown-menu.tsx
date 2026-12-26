@@ -225,13 +225,16 @@ function DropdownMenuRadioItem({
   ...props
 }: MenuPrimitive.RadioItem.Props & {
   inset?: boolean
-} & { variant?: "default" | "tile" }) {
+} & { variant?: "default" | "tile" | "destructive" }) {
   return (
     <MenuPrimitive.RadioItem
       data-slot="dropdown-menu-radio-item"
       data-inset={inset}
+      data-variant={variant}
       className={cn(
         "relative flex cursor-default items-center gap-2 rounded-sm py-2 pe-8 ps-2 text-body-md outline-hidden select-none focus:bg-accent/50 focus:text-accent-foreground data-inset:ps-7 data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        variant === "destructive" &&
+          "text-destructive focus:bg-destructive/10 focus:text-destructive dark:focus:bg-destructive/20",
         variant === "tile" &&
           "flex-col gap-1 p-1.5 ring-inset transition-colors hover:bg-primary/5 hover:ring-1 hover:ring-primary focus:bg-primary/5 focus:text-foreground focus:ring-1 focus:ring-primary data-checked:bg-primary/5 data-checked:ring-1 data-checked:ring-primary [&_[data-slot=dropdown-menu-radio-item-indicator]]:hidden",
         className,
@@ -239,7 +242,10 @@ function DropdownMenuRadioItem({
       {...props}
     >
       <span
-        className="pointer-events-none absolute inset-e-2 flex items-center justify-center text-primary"
+        className={cn(
+          "pointer-events-none absolute inset-e-2 flex items-center justify-center",
+          variant === "destructive" ? "text-destructive" : "text-primary",
+        )}
         data-slot="dropdown-menu-radio-item-indicator"
       >
         <MenuPrimitive.RadioItemIndicator>

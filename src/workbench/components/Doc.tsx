@@ -45,7 +45,11 @@ const Doc: React.FC<DocProps> = ({ fieldSpec }) => {
       {doc && (
         <div className="max-w-none">
           <div data-wd-key="spec-field-doc" className="leading-snug [&_p]:my-0">
-            <Markdown components={markdownComponents}>{t(doc)}</Markdown>
+            <Markdown
+              components={markdownComponents}
+              // The style spec's relative illustrations live on its docs site, outside the npm package.
+              allowElement={node => node.tagName !== "img" || !String(node.properties.src).startsWith("assets/")}
+            >{t(doc)}</Markdown>
           </div>
           {renderValues && (
             <ul className="mt-2 flex list-none flex-col gap-2">

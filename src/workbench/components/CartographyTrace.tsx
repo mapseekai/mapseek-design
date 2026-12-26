@@ -1,14 +1,5 @@
-import { IconAlertCircle, IconCheck, IconListDetails, IconSearch, IconStack2 } from "@tabler/icons-react"
-import {
-  Trace,
-  TraceCollapsible,
-  TraceCollapsibleContent,
-  TraceCollapsibleTrigger,
-  TraceLine,
-  TraceTitle,
-  TraceIcon,
-  TraceDescription,
-} from "../ui/components/trace"
+import type { ReactNode } from "react"
+import { Task, TaskContent, TaskItem, TaskTrigger } from "../ui/ai-elements/task"
 import type { AIMessage } from "../lib/ai-client"
 import { toolLabels } from "../lib/ai-tool-labels"
 
@@ -65,30 +56,39 @@ export function describeStep(name: string, args: Record<string, unknown>, result
   }
 }
 
-function StepLine({ step, index }: { step: Step; index?: number }) {
+function StepTask({ step, title }: { step: Step; title: string }) {
   return (
-    <TraceCollapsible defaultOpen={!!step.error}>
-      <TraceCollapsibleTrigger>
-        <TraceLine status={step.error ? "error" : undefined}>
-          <TraceIcon>{step.error ? <IconAlertCircle /> : <IconCheck className="text-primary" />}</TraceIcon>
-          <TraceTitle title={step.title}>
-            {index !== undefined ? `${index + 1}. ` : ""}
-            {step.title}
-          </TraceTitle>
-          {step.error && <span className="shrink-0">失败</span>}
-        </TraceLine>
-      </TraceCollapsibleTrigger>
-      <TraceCollapsibleContent>
-        {step.error && <p className="mb-1 wrap-anywhere text-destructive">{step.error}</p>}
-        <div className="max-h-40 overflow-auto whitespace-pre-wrap wrap-anywhere">{step.detail}</div>
-      </TraceCollapsibleContent>
-    </TraceCollapsible>
+    <Task defaultOpen={!!step.error}>
+      <TaskTrigger
+        title={title}
+        status={step.error ? "failed" : "completed"}
+        statusLabel={step.error ? "失败" : "已完成"}
+      />
+      <TaskContent>
+        {step.error && <TaskItem className="text-destructive">{step.error}</TaskItem>}
+        {step.detail && <TaskItem className="max-h-40 overflow-auto whitespace-pre-wrap">{step.detail}</TaskItem>}
+      </TaskContent>
+    </Task>
+  )
+}
+
+function TaskGroup({ title, steps, children }: { title: string; steps: Step[]; children: ReactNode }) {
+  const errors = steps.filter(step => step.error).length
+  return (
+    <Task defaultOpen={false}>
+      <TaskTrigger
+        title={title}
+        status={errors ? "failed" : "completed"}
+        statusLabel={steps.length + " 次" + (errors ? " · " + errors + " 次失败" : "")}
+      />
+      <TaskContent>{children}</TaskContent>
+    </Task>
   )
 }
 
 export function CartographyTrace({ messages }: { messages: AIMessage[] }) {
-  const steps = messages.flatMap((m) => (m.step ? [m.step] : []))
-  const errors = steps.filter((s) => s.error).length
+  const steps = messages.flatMap(m => m.step ? [m.step] : [])
+  if (!steps.length) return null
   const groups: { name: string; steps: Step[]; intro?: string }[] = []
   for (const m of messages) {
     if (!m.step) {
@@ -101,72 +101,25 @@ export function CartographyTrace({ messages }: { messages: AIMessage[] }) {
     if (last?.name === step.name) last.steps.push(step)
     else groups.push({ name: step.name, steps: [step] })
   }
-  if (!steps.length) return null
+
   return (
-    <div className="min-w-0 rounded-lg border border-border bg-muted/30 p-2.5 text-body-sm">
-      <Trace>
-        <TraceCollapsible>
-          <TraceCollapsibleTrigger>
-            <TraceLine>
-              <TraceIcon>
-                <IconListDetails />
-              </TraceIcon>
-              <TraceTitle>配图操作</TraceTitle>
-              <TraceDescription>{steps.length} 次</TraceDescription>
-              {errors > 0 ? (
-                <span className="shrink-0 text-destructive">{errors} 次失败</span>
-              ) : (
-                <IconCheck className="size-4 text-primary" />
-              )}
-            </TraceLine>
-          </TraceCollapsibleTrigger>
-          <TraceCollapsibleContent>
-            <Trace>
-              {groups.map(({ name, steps: items, intro }, i) => {
-                if (intro !== undefined)
-                  return (
-                    <p key={i} className="whitespace-pre-wrap wrap-anywhere">
-                      {intro}
-                    </p>
-                  )
-                const count = items.filter((s) => s.error).length
-                const label = toolLabels[name] ?? "地图操作"
-                if (items.length === 1)
-                  return (
-                    <StepLine
-                      key={i}
-                      step={{
-                        ...items[0],
-                        title: name === "map_search_layers" ? label + " · " + items[0].title : label,
-                      }}
-                    />
-                  )
-                return (
-                  <TraceCollapsible key={i}>
-                    <TraceCollapsibleTrigger>
-                      <TraceLine>
-                        <TraceIcon>
-                          {name === "map_search_layers" ? <IconSearch /> : <IconStack2 />}
-                        </TraceIcon>
-                        <TraceTitle>{label}</TraceTitle>
-                        <TraceDescription>{items.length} 次</TraceDescription>
-                        {count > 0 && <span className="shrink-0 text-destructive">{count} 次失败</span>}
-                      </TraceLine>
-                    </TraceCollapsibleTrigger>
-                    <TraceCollapsibleContent>
-                      <Trace>
-                        {items.map((step, j) => (
-                          <StepLine key={j} index={j} step={step} />
-                        ))}
-                      </Trace>
-                    </TraceCollapsibleContent>
-                  </TraceCollapsible>
-                )
-              })}
-            </Trace>
-          </TraceCollapsibleContent>
-        </TraceCollapsible>
-      </Trace>
-    </div>
+    <TaskGroup title="配图操作" steps={steps}>
+      {groups.map(({ name, steps: items, intro }, i) => {
+        if (intro !== undefined)
+          return <TaskItem key={i} className="whitespace-pre-wrap">{intro}</TaskItem>
+        const label = toolLabels[name] ?? "地图操作"
+        if (items.length === 1) {
+          const title = name === "map_search_layers" ? label + " · " + items[0].title : label
+          return <StepTask key={i} title={title} step={items[0]} />
+        }
+        return (
+          <TaskGroup key={i} title={label} steps={items}>
+            {items.map((step, j) => (
+              <StepTask key={j} title={String(j + 1) + ". " + step.title} step={step} />
+            ))}
+          </TaskGroup>
+        )
+      })}
+    </TaskGroup>
   )
 }

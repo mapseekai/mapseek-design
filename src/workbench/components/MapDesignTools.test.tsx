@@ -20,7 +20,7 @@ vi.mock("maplibre-gl", () => ({
 }))
 afterEach(cleanup)
 
-function setup(overlap = false) {
+function renderPick() {
   const container = document.createElement("div")
   const canvas = document.createElement("canvas")
   let click: () => void
@@ -48,13 +48,39 @@ function setup(overlap = false) {
   let revision = 1
   const apply = vi.fn(async () => { revision++ })
   const onError = vi.fn()
+  const onPrompt = vi.fn()
   render(<MapDesignTools tab="pick" map={map} busy={false} ready
-    getSnapshot={() => ({ style, revision })} apply={apply} onError={onError}
+    getSnapshot={() => ({ style, revision })} apply={apply} onError={onError} onPrompt={onPrompt}
     onPickPreview={vi.fn()} history={[]} historyIndex={0} previewIndex={null}
     onPreview={vi.fn()} replace={vi.fn()} />)
   const pick = (next: string) => act(() => { id = next; click() })
   const opacity = () => screen.getByLabelText<HTMLInputElement>("fill-opacity", { selector: "[data-slot=input-number-input]" })
   pick("river")
+  return { apply, onError, onPrompt, opacity, pick, container, map }
+}
+
+it("edits the picked layer directly even when chat is available", async () => {
+  const { apply, onPrompt, opacity } = renderPick()
+  expect(screen.queryByRole("button", { name: "交给 AI" })).toBeNull()
+  fireEvent.change(opacity(), { target: { value: "0.4" } })
+  fireEvent.blur(opacity())
+  fireEvent.click(screen.getByRole("button", { name: "取消" }))
+  expect(opacity().value).toBe("1")
+  expect(apply).not.toHaveBeenCalled()
+
+  fireEvent.change(opacity(), { target: { value: "0.6" } })
+  fireEvent.blur(opacity())
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "应用配置" })) })
+  expect(apply).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    transaction: { operations: [expect.objectContaining({
+      op: "setLayerProperties", layerId: "river", paint: { "fill-opacity": 0.6 },
+    })] },
+  }))
+  expect(onPrompt).not.toHaveBeenCalled()
+})
+
+function setup(overlap = false) {
+  const { apply, onError, opacity, pick, container, map } = renderPick()
   fireEvent.change(opacity(), { target: { value: "0.4" } })
   pick("")
   pick("river")

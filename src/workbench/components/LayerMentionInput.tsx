@@ -33,20 +33,25 @@ export function referencedLayers(text: string, layers: Layers) {
   return [...new Set(mentionRanges(text, new Set(layers.map((l) => l.id))).map((m) => m.id))]
 }
 
-export function LayerText({ text, ids }: { text: string; ids: ReadonlySet<string> }) {
-  const parts = []
+// Only the transcript separates references. Keep the original prompt for the model and history.
+export function layerMessageText(text: string, ids: readonly string[]) {
+  const mentions = mentionRanges(text, new Set(ids))
+  if (!mentions.length) return text
+
+  // A leading list such as “@街区 和 @河流” is already represented by the tag row.
+  // Keep inline names when different parts of a sentence address different layers.
   let offset = 0
-  for (const { start, end, id } of mentionRanges(text, ids)) {
-    parts.push(
-      text.slice(offset, start),
-      <mark key={start} data-layer-mention={id}>
-        {text.slice(start, end)}
-      </mark>,
-    )
+  let leadingList = mentions[0].start === 0
+  const parts: string[] = []
+  for (const { start, end, id } of mentions) {
+    const between = text.slice(offset, start)
+    if (!/^[\s、,，&]*(?:(?:和|与|及|and)\s*)?$/iu.test(between)) leadingList = false
+    parts.push(between, id)
     offset = end
   }
-  parts.push(text.slice(offset))
-  return parts
+  const rest = text.slice(offset)
+  if (leadingList) return rest.replace(/^[\s、,，:：]+/u, "")
+  return parts.join("") + rest
 }
 
 const rowHeight = 34

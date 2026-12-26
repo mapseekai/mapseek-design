@@ -763,17 +763,6 @@ export default function MapDesignTools(props: Props) {
                   >
                     应用配置
                   </Button>
-                  {props.onPrompt && target && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={disabled || pending || applying}
-                      title={pending ? "请先应用或取消当前修改" : "将点选范围加入对话"}
-                      onClick={() => props.onPrompt?.({ picked: { target, scope, match, revision } })}
-                    >
-                      交给 AI
-                    </Button>
-                  )}
                 </div>
               </div>
             </>

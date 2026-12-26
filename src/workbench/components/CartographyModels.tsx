@@ -1,4 +1,5 @@
-import { useState } from "react"
+import { ModelSelector } from "../ui/ai-elements/model-selector"
+import { useEffect, useRef, useState } from "react"
 import { useStore } from "zustand"
 import {
   IconAdjustments,
@@ -8,24 +9,35 @@ import {
   IconTrash,
   IconPencil,
   IconLock,
+  IconLoader2,
   IconArrowLeft,
 } from "@tabler/icons-react"
 import { Button } from "../ui/components/button"
+import { Switch } from "../ui/components/switch"
+import { Checkbox } from "../ui/components/checkbox"
+import { Radio, RadioGroup } from "../ui/components/radio-group"
+import { InputNumber } from "../ui/components/input-number"
 import { Input } from "../ui/components/input"
 import { Select } from "../ui/components/select"
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuTrigger,
+  DropdownMenuGroup,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuItem,
   DropdownMenuSeparator,
 } from "../ui/components/dropdown-menu"
 import { useConfirm } from "../ui/components/confirm-dialog"
-import { endpoint } from "../lib/ai-client"
+import { defaultTokenLimits, endpoint, testModelConnection } from "../lib/ai-client"
 import type { CartographySession, ModelProfile } from "../lib/store/cartography-session"
 
 const providers = { openai: "OpenAI", anthropic: "Anthropic" }
 const defaults = { openai: "https://api.openai.com/v1", anthropic: "https://api.anthropic.com/v1" }
+const standardLevels = ["low", "medium", "high"].map(value => ({ label: value, value }))
+function levelName(p: ModelProfile) {
+  return p.reasoningIndex === undefined ? undefined : p.reasoningLevels?.[p.reasoningIndex]?.label
+}
+
 function blank(): ModelProfile {
   return {
     id: crypto.randomUUID(),
@@ -37,6 +49,36 @@ function blank(): ModelProfile {
     requiresKey: false,
   }
 }
+function validateProfile(draft: ModelProfile) {
+  const model = draft.model.trim()
+  const name = draft.name.trim() || model
+  const apiKey = draft.apiKey.trim()
+  const profile = {
+    ...draft,
+    reasoningLevels: draft.reasoningLevels?.map(({ label, value }) => ({ label: label.trim(), value: value.trim() })),
+    name,
+    model,
+    apiKey,
+    endpoint: draft.endpoint.trim(),
+    requiresKey: !!apiKey,
+  }
+  const url = new URL(endpoint(profile))
+  if (!model) throw Error("请填写模型名称")
+  if (!apiKey && ["api.openai.com", "api.anthropic.com"].includes(url.hostname))
+    throw Error("官方服务需要填写 API Key")
+  for (const n of [draft.contextWindow, draft.maxOutputTokens])
+    if (n !== undefined && (!Number.isSafeInteger(n) || n <= 0)) throw Error("Token 数必须是正整数")
+  if ((draft.maxOutputTokens ?? defaultTokenLimits.maxOutputTokens) >= (draft.contextWindow ?? defaultTokenLimits.contextWindow))
+    throw Error("最大输出 token 数应小于上下文窗口")
+  if (draft.textInput === false && draft.imageInput === false) throw Error("请至少选择一种输入类型")
+  const levels = profile.reasoningLevels ?? []
+  if (draft.reasoningIndex !== undefined && !levels[draft.reasoningIndex]) throw Error("请选择思考等级")
+  if (levels.some(l => !l.label || !l.value)) throw Error("请填写思考等级和 API 参数值")
+  if (new Set(levels.map(l => l.label)).size !== levels.length || new Set(levels.map(l => l.value)).size !== levels.length)
+    throw Error("思考等级和 API 参数值不能重复")
+  return profile
+}
+
 type Props = { session: CartographySession }
 function activate(session: CartographySession, p: ModelProfile) {
   const { profiles, setProfiles } = session.getState()
@@ -54,41 +96,43 @@ export function ModelPicker({ session, busy }: Props & { busy: boolean }) {
       </Button>
     )
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        disabled={busy}
-        render={
-          <Button
-            variant="ghost"
-            size="sm-compact"
-            className="ms-auto min-w-0"
-            aria-label="切换模型"
-            title={current.name}
-          />
-        }
-      >
-        <span className="truncate">{current.name}</span>
-        <IconChevronDown />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent side="top" align="end" className="w-60">
-        {profiles.map((p) => (
-          <DropdownMenuItem key={p.id} onClick={() => activate(session, p)}>
-            <span className="grid min-w-0 flex-1">
-              <span className="truncate">{p.name}</span>
-              <span className="truncate text-body-sm text-muted-foreground">
-                {providers[p.protocol]} · {p.model}
-              </span>
-            </span>
-            {p.id === current.id && <IconCheck />}
-          </DropdownMenuItem>
-        ))}
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onClick={manage}>
-          <IconAdjustments />
-          管理模型
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <ModelSelector
+      align="end"
+      className="ms-auto"
+      disabled={busy}
+      labels={{ title: "切换模型" }}
+      models={profiles.map(p => ({ id: p.id, name: p.model }))}
+      value={current.id}
+      suffix={levelName(current) && <span className="max-w-16 truncate text-muted-foreground">{levelName(current)}</span>}
+      onValueChange={id => {
+        const profile = profiles.find(p => p.id === id)
+        if (profile) activate(session, profile)
+      }}
+    >
+      {current.reasoningIndex !== undefined && (
+        <>
+          <DropdownMenuSeparator />
+          <DropdownMenuGroup>
+            <DropdownMenuLabel>思考等级</DropdownMenuLabel>
+            <DropdownMenuRadioGroup
+              value={String(current.reasoningIndex)}
+              onValueChange={index => activate(session, { ...current, reasoningIndex: Number(index) })}
+            >
+              {current.reasoningLevels?.map(({ label }, i) => (
+                <DropdownMenuRadioItem key={label} value={String(i)} closeOnClick>
+                  <span className="truncate">{label}</span>
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuGroup>
+        </>
+      )}
+      <DropdownMenuSeparator />
+      <DropdownMenuItem onClick={manage}>
+        <IconAdjustments />
+        管理模型
+      </DropdownMenuItem>
+    </ModelSelector>
   )
 }
 
@@ -99,32 +143,43 @@ export function ModelSettings({ session }: Props) {
     !current ? blank() : current.requiresKey && !current.apiKey ? current : null,
   )
   const [error, setError] = useState("")
+  const [connection, setConnection] = useState<"idle" | "testing" | "success">("idle")
+  const pending = useRef<AbortController | null>(null)
+  useEffect(() => () => pending.current?.abort(), [])
   const confirm = useConfirm()
   const close = () => session.setState({ settings: false })
   const edit = (profile: ModelProfile | null) => {
+    pending.current?.abort()
+    pending.current = null
+    setConnection("idle")
     setDraft(profile)
     setError("")
   }
   const cancel = () => (draft && current ? edit(null) : close())
   const existing = profiles.find((p) => p.id === draft?.id)
-  async function save() {
-    if (!draft) return
+  async function testConnection() {
+    if (!draft || pending.current) return
+    const controller = new AbortController()
+    pending.current = controller
+    setError("")
+    setConnection("testing")
     try {
-      const model = draft.model.trim()
-      const name = draft.name.trim() || model
-      const apiKey = draft.apiKey.trim()
-      const profile = {
-        ...draft,
-        name,
-        model,
-        apiKey,
-        endpoint: draft.endpoint.trim(),
-        requiresKey: !!apiKey,
-      }
-      const url = new URL(endpoint(profile))
-      if (!model) throw Error("请填写模型名称")
-      if (!apiKey && ["api.openai.com", "api.anthropic.com"].includes(url.hostname))
-        throw Error("官方服务需要填写 API Key")
+      const profile = validateProfile(draft)
+      await testModelConnection(profile, controller.signal)
+      if (!controller.signal.aborted) setConnection("success")
+    } catch (e) {
+      if (controller.signal.aborted) return
+      setConnection("idle")
+      setError(e instanceof TypeError ? "请检查服务地址" : e instanceof Error ? e.message : "测试失败")
+    } finally {
+      if (pending.current === controller) pending.current = null
+    }
+  }
+  async function save() {
+    if (!draft || pending.current) return
+    try {
+      const profile = validateProfile(draft)
+      const { name } = profile
       if (profiles.some((p) => p.id !== profile.id && p.name === name))
         throw Error("配置名称已存在，请另取名称")
       if (
@@ -227,16 +282,29 @@ export function ModelSettings({ session }: Props) {
               onChange={(e) => edit({ ...draft, apiKey: e.target.value })}
             />
           </label>
+          {/^https?:\/\//i.test(draft.name.trim()) && (
+            <span className="text-muted-foreground">配置名称只用于显示，请确认 API 地址已填在「服务地址」中。</span>
+          )}
+          <Capabilities profile={draft} edit={edit} />
+          {connection === "success" && (
+            <div role="status" className="flex items-center gap-1 text-primary">
+              <IconCheck className="size-4" /> 连接成功，模型已响应。
+            </div>
+          )}
           {error && (
             <p role="alert" className="text-destructive">
               {error}
             </p>
           )}
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button type="button" variant="outline" onClick={cancel}>
               取消
             </Button>
-            <Button type="submit" className="flex-1">
+            <Button type="button" variant="outline" disabled={connection === "testing"} onClick={testConnection}>
+              {connection === "testing" && <IconLoader2 className="motion-safe:animate-spin" />}
+              {connection === "testing" ? "测试中…" : "测试连接"}
+            </Button>
+            <Button type="submit" className="flex-1" disabled={connection === "testing"}>
               使用此模型
             </Button>
           </div>
@@ -292,8 +360,101 @@ export function ModelSettings({ session }: Props) {
         <span>
           {temporary ? "当前浏览器无法保存配置。" : "配置保存在当前浏览器。"}
           密钥仅在本页使用，刷新后需重新输入。请使用可信且支持工具调用的服务。
+          {draft && "测试会向服务地址发送一条简短请求，可能产生少量费用。"}
         </span>
       </div>
     </div>
+  )
+}
+
+function Capabilities({ profile, edit }: { profile: ModelProfile; edit: (p: ModelProfile) => void }) {
+  const { reasoningLevels: levels = standardLevels, reasoningIndex: selected } = profile
+  const update = (patch: Partial<ModelProfile>) => edit({ ...profile, ...patch })
+  const add = (value: string) => update({ reasoningLevels: [...levels, { label: value, value }] })
+  return (
+    <>
+      <div className="grid grid-cols-2 gap-2">
+        {(["contextWindow", "maxOutputTokens"] as const).map(key => {
+          const label = key === "contextWindow" ? "上下文窗口" : "最大输出 token 数"
+          return (
+            <div key={key} className="grid gap-1">
+              <span>{label}</span>
+              <InputNumber
+                aria-label={label}
+                min={1}
+                format={{ useGrouping: false, maximumFractionDigits: 0 }}
+                placeholder={String(defaultTokenLimits[key])}
+                decrementLabel={"减少" + label}
+                incrementLabel={"增加" + label}
+                value={profile[key] ?? null}
+                onValueChange={value => update({ [key]: value ?? undefined })}
+              />
+            </div>
+          )
+        })}
+        <span className="col-span-2 text-muted-foreground">
+          留空时按应用默认值计算，上下文 {defaultTokenLimits.contextWindow}，最大输出 {defaultTokenLimits.maxOutputTokens}。
+          使用达到 80% 时自动调用当前模型压缩历史，可能产生费用。请按模型限制调整。
+        </span>
+      </div>
+      <div className="flex items-center gap-4">
+        输入类型
+        {(["textInput", "imageInput"] as const).map(key => (
+          <label key={key} className="flex items-center gap-2">
+            <Checkbox checked={profile[key] !== false} onCheckedChange={checked => update({ [key]: checked })} />
+            {key === "textInput" ? "文本" : "图片"}
+          </label>
+        ))}
+      </div>
+      <div className="grid gap-2 border-t border-border pt-3">
+        <label className="flex items-center justify-between">
+          思考等级
+          <Switch aria-label="思考等级" checked={selected !== undefined} onCheckedChange={enabled => {
+            const next = levels.filter(l => l.label.trim() && l.value.trim())
+            const available = next.length ? next : standardLevels
+            update({
+              reasoningLevels: available,
+              reasoningIndex: enabled ? Math.max(0, available.findIndex(l => l.value === "medium")) : undefined,
+            })
+          }} />
+        </label>
+        {selected !== undefined && (
+          <>
+            <span className="text-muted-foreground">选中要使用的默认档位。在对话中切换时会同步更新。</span>
+            <div className="flex gap-2 ps-6 pe-9 text-muted-foreground">
+              <span className="flex-1">档位</span><span className="flex-1">API 参数值</span>
+            </div>
+            <RadioGroup aria-label="当前思考等级" value={selected} onValueChange={value => update({ reasoningIndex: Number(value) })}>
+              {levels.map((level, i) => (
+                <div key={i} className="flex items-center gap-2">
+                  <Radio value={i} aria-label={"选择档位 " + (i + 1)} />
+                  {(["label", "value"] as const).map(key => (
+                    <Input key={key} className="min-w-0 flex-1" value={level[key]}
+                      aria-label={(key === "label" ? "档位 " : "API 参数值 ") + (i + 1)}
+                      onChange={e => update({
+                        reasoningLevels: levels.map((l, j) => j === i ? { ...l, [key]: e.target.value } : l),
+                      })} />
+                  ))}
+                  <Button type="button" variant="ghost" size="icon-sm" aria-label={"删除档位 " + (i + 1)}
+                    disabled={levels.length === 1} onClick={() => update({
+                      reasoningLevels: levels.filter((_, j) => j !== i),
+                      reasoningIndex: selected === i ? 0 : selected > i ? selected - 1 : selected,
+                    })}>
+                    <IconTrash />
+                  </Button>
+                </div>
+              ))}
+            </RadioGroup>
+            <div className="flex flex-wrap gap-1">
+              {["xhigh", "max", ""].filter(v => !v || !levels.some(l => l.value === v)).map(v => (
+                <Button key={v} type="button" variant="outline" size="sm" onClick={() => add(v)}>
+                  <IconPlus />{v || "自定义"}
+                </Button>
+              ))}
+            </div>
+          </>
+        )}
+      </div>
+    </>
   )
 }
