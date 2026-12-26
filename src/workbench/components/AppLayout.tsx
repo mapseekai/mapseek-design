@@ -6,6 +6,8 @@ import { useTranslation } from "react-i18next"
 import { cn } from "../lib/utils"
 
 type AppLayoutInternalProps = {
+  embedded?: boolean
+  loading?: boolean
   toolbar: React.ReactElement
   iconRail?: React.ReactElement
   layerList: React.ReactElement
@@ -21,6 +23,8 @@ type AppLayoutInternalProps = {
 }
 
 const AppLayout: React.FC<AppLayoutInternalProps> = ({
+  embedded = false,
+  loading = false,
   toolbar,
   iconRail,
   layerList,
@@ -54,26 +58,33 @@ const AppLayout: React.FC<AppLayoutInternalProps> = ({
   const editorWidth = widths.editor
   const customWidth = width !== null
   const dir = i18n.dir()
-  React.useEffect(() => {
-    document.body.dir = dir
-  }, [dir])
   return (
-    <div lang={i18n.resolvedLanguage || i18n.language} className="mapseek-workbench font-sans text-body-md text-foreground">
+    <div
+      lang={i18n.resolvedLanguage || i18n.language}
+      dir={dir}
+      data-standalone={embedded ? undefined : ""}
+      inert={loading}
+      aria-busy={loading}
+      className={cn(
+        "mapseek-workbench @container/workbench isolate overflow-hidden font-sans text-body-md text-foreground",
+        embedded ? "relative size-full" : "fixed inset-0",
+      )}
+    >
       {toolbar}
-      <div className="fixed inset-x-0 top-12 bottom-0 z-10 flex flex-col overflow-hidden bg-background sm:flex-row">
-        <div className={panelsVisible && !toolPanel ? "flex h-3/5 min-h-72 border-t border-border sm:contents" : "hidden"}>
+      <div className="absolute inset-x-0 top-12 bottom-0 z-10 flex flex-col overflow-hidden bg-background @min-[40rem]/workbench:flex-row">
+        <div className={panelsVisible && !toolPanel ? "flex h-3/5 min-h-0 border-t border-border @min-[40rem]/workbench:contents" : "hidden"}>
           {iconRail}
           <div
             ref={listPanel}
             style={customWidth ? { "--side-panel-width": width + "px" } as React.CSSProperties : undefined}
             className={cn(
-              "relative flex min-h-0 min-w-0 flex-1 flex-col border-e border-border bg-card sm:flex-initial",
-              listWidth === "default" && !customWidth && "sm:w-60",
-              listWidth === "wide" && !customWidth && "sm:w-panel-wide",
-              (codeEditor || listWidth === "extra-wide") && !customWidth && "sm:w-panel-code sm:max-w-1/2",
-              layerEditor && showingLayers && !codeEditor && ["hidden lg:flex", !customWidth && "lg:w-52 xl:w-56"],
-              kind === "list" ? "sm:min-w-52" : "sm:min-w-70",
-              customWidth && "sm:w-(--side-panel-width)",
+              "relative flex min-h-0 min-w-0 flex-1 flex-col border-e border-border bg-card @min-[40rem]/workbench:flex-initial",
+              listWidth === "default" && !customWidth && "@min-[40rem]/workbench:w-60",
+              listWidth === "wide" && !customWidth && "@min-[40rem]/workbench:w-panel-wide",
+              (codeEditor || listWidth === "extra-wide") && !customWidth && "@min-[40rem]/workbench:w-panel-code @min-[40rem]/workbench:max-w-1/2",
+              layerEditor && showingLayers && !codeEditor && ["hidden @min-[64rem]/workbench:flex", !customWidth && "@min-[64rem]/workbench:w-52 @min-[80rem]/workbench:w-56"],
+              kind === "list" ? "@min-[40rem]/workbench:min-w-52" : "@min-[40rem]/workbench:min-w-70",
+              customWidth && "@min-[40rem]/workbench:w-(--side-panel-width)",
               listClassName,
             )}
           >
@@ -86,9 +97,9 @@ const AppLayout: React.FC<AppLayoutInternalProps> = ({
               ref={editorPanel}
               style={editorWidth === null ? undefined : { "--layer-editor-width": editorWidth + "px" } as React.CSSProperties}
               className={cn(
-                "relative flex min-h-0 min-w-0 flex-1 flex-col border-border bg-card sm:min-w-70 sm:flex-initial sm:border-e",
-                editorWidth === null ? "sm:w-panel-editor" : "sm:w-(--layer-editor-width)",
-                !showingLayers && "hidden lg:flex",
+                "relative flex min-h-0 min-w-0 flex-1 flex-col border-border bg-card @min-[40rem]/workbench:min-w-70 @min-[40rem]/workbench:flex-initial @min-[40rem]/workbench:border-e",
+                editorWidth === null ? "@min-[40rem]/workbench:w-panel-editor" : "@min-[40rem]/workbench:w-(--layer-editor-width)",
+                !showingLayers && "hidden @min-[64rem]/workbench:flex",
               )}
             >
               {layerEditor}
@@ -97,17 +108,17 @@ const AppLayout: React.FC<AppLayoutInternalProps> = ({
           )}
         </div>
         <div ref={mapPanel} className={cn(
-          "flex min-h-0 min-w-0 flex-1 overflow-hidden max-sm:order-first",
-          panelsVisible && !toolPanel && "sm:min-w-map-canvas",
-          toolPanel && "sm:min-w-80",
+          "flex min-h-0 min-w-0 flex-1 overflow-hidden @max-[40rem]/workbench:order-first",
+          panelsVisible && !toolPanel && "@min-[40rem]/workbench:min-w-map-canvas",
+          toolPanel && "@min-[40rem]/workbench:min-w-80",
         )}>{map}</div>
         {toolPanel && (
           <div
             ref={rightPanel}
             style={toolWidth === null ? undefined : { "--tool-width": toolWidth + "px" } as React.CSSProperties}
             className={cn(
-              "relative h-tool-panel min-h-0 shrink-0 border-t border-border sm:h-full sm:min-w-80 sm:shrink sm:border-t-0 sm:border-s",
-              toolWidth === null ? "sm:w-80 xl:w-88" : "sm:w-(--tool-width)",
+              "relative h-tool-panel min-h-0 shrink-0 border-t border-border @min-[40rem]/workbench:h-full @min-[40rem]/workbench:min-w-80 @min-[40rem]/workbench:shrink @min-[40rem]/workbench:border-t-0 @min-[40rem]/workbench:border-s",
+              toolWidth === null ? "@min-[40rem]/workbench:w-80 @min-[80rem]/workbench:w-88" : "@min-[40rem]/workbench:w-(--tool-width)",
             )}
           >
             {toolPanel}

@@ -93,5 +93,14 @@ describe("spec-alignment", () => {
     await waitFor(() =>
       expect(onChange.mock.calls.at(-1)?.[2]["mapseek:label-deduplication"].field).toBe("uid"),
     )
+    const currentLayer = () => ({ ...layer, metadata: onChange.mock.calls.at(-1)?.[2] })
+    view.rerender(<LabelDeduplicationSettings layer={currentLayer()} onChange={onChange} />)
+    chooseOption("Unique feature identifier", "Feature ID")
+    await waitFor(() => expect(currentLayer().metadata).toEqual({
+      note: "keep",
+      "mapseek:label-deduplication": { enabled: true, field: undefined },
+    }))
+    view.rerender(<LabelDeduplicationSettings layer={currentLayer()} onChange={onChange} />)
+    expect(screen.getByRole("combobox").textContent).toContain("Feature ID")
   })
 })

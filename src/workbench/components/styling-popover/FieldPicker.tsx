@@ -14,7 +14,8 @@ const CUSTOM_FIELD_SENTINEL = "__MUSE_CUSTOM_FIELD__"
 
 export const FieldPicker: React.FC<FieldPickerProps> = ({ value, layerFields, onChange }) => {
   const { t } = useTranslation()
-  const known = layerFields.some((f) => f.name === value)
+  const [customFrom, setCustomFrom] = React.useState<string>()
+  const known = customFrom !== value && layerFields.some((f) => f.name === value)
 
   const formatFieldOption = (f: LayerFieldMetadata) => {
     const typeText =
@@ -44,8 +45,9 @@ export const FieldPicker: React.FC<FieldPickerProps> = ({ value, layerFields, on
             ]}
             onChange={(next) => {
               if (next === CUSTOM_FIELD_SENTINEL) {
-                if (known) onChange("")
+                if (known) setCustomFrom(value)
               } else {
+                setCustomFrom(undefined)
                 onChange(next)
               }
             }}
@@ -53,8 +55,11 @@ export const FieldPicker: React.FC<FieldPickerProps> = ({ value, layerFields, on
           {!known && (
             <InputString
               aria-label={t("Custom property name")}
-              value={value}
-              onChange={(next) => onChange(next ?? "")}
+              value={customFrom === value ? "" : value}
+              onChange={(next) => {
+                if (next?.trim()) setCustomFrom(undefined)
+                onChange(next ?? "")
+              }}
             />
           )}
         </>

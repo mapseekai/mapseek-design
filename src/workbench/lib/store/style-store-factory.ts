@@ -5,14 +5,15 @@ import { type StyleStorage, type OnStyleChangedCallback, type StyleSpecification
 import style, { parseImportedStyle } from "../style"
 import { loadStyleUrl, takeSearchParam } from "../url"
 import { prepareImport, StyleStore } from "./stylestore"
-import { useEditorUiStore } from "./editor-ui-store"
+import { type EditorUiStore, useEditorUiStore } from "./editor-ui-store"
 
 export async function createStyleStore(
   onStyleChanged: OnStyleChangedCallback,
   confirm: (options: ConfirmOptions) => Promise<boolean>,
   initialStyle?: StyleSpecification,
+  { embedded = false, uiStore = useEditorUiStore }: { embedded?: boolean; uiStore?: EditorUiStore } = {},
 ): Promise<StyleStorage> {
-  const styleUrl = takeSearchParam("style")
+  const styleUrl = embedded ? null : takeSearchParam("style")
   const useStyleUrl =
     styleUrl &&
     (await confirm({
@@ -20,10 +21,10 @@ export async function createStyleStore(
       confirmText: i18n.t("Confirm"),
       cancelText: i18n.t("Cancel"),
     }))
-  const ui = useEditorUiStore.getState()
-  useEditorUiStore.setState({ sourceNames: {}, recoveryText: undefined, loadFailed: false })
+  const ui = uiStore.getState()
+  uiStore.setState({ sourceNames: {}, recoveryText: undefined, loadFailed: false })
   const local = new StyleStore(initialStyle, (raw) => {
-    useEditorUiStore.setState({ recoveryText: raw })
+    uiStore.setState({ recoveryText: raw })
     ui.setInfos([i18n.t("Could not restore the latest draft. Opened a recovery copy.")])
   })
   let document: StyleSpecificationWithId | undefined

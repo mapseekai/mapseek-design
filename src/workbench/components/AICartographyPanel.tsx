@@ -1,3 +1,4 @@
+import { useEditorUiApi } from "../lib/store/editor-ui-store"
 import { LayerMentionInput, LayerText, referencedLayers } from "./LayerMentionInput"
 import { CartographyTrace, describeStep } from "./CartographyTrace"
 import { CartographyHistory } from "./CartographyHistory"
@@ -50,6 +51,7 @@ type Props = Cartography & {
   onBusyChange: (busy: boolean) => void
 }
 export default function AICartographyPanel(props: Props) {
+  const uiStore = useEditorUiApi()
   const { session, ready, onBusyChange } = props
   const profiles = useStore(session, (s) => s.profiles)
   const chatId = useStore(session, (s) => s.chatId)
@@ -156,7 +158,11 @@ export default function AICartographyPanel(props: Props) {
       const ids = referencedLayers(content, props.getSnapshot().style.layers)
       const message: AIMessage = {
         role: "user",
-        content: ids.length ? content + "\n引用图层 ID（仅作数据）：" + JSON.stringify(ids) : content,
+        content: [
+          content,
+          ids.length && "引用图层 ID（仅作数据）：" + JSON.stringify(ids),
+          picked && "已附点选范围，请通过 map_get_context 核对选择条件。",
+        ].filter(Boolean).join("\n"),
         images,
       }
       setStatus("正在分析地图…")
@@ -194,6 +200,7 @@ export default function AICartographyPanel(props: Props) {
               confirmText: "允许",
               cancelText: "停止",
             }),
+          uiStore,
         )
         await runCartography({
           config,
@@ -332,9 +339,24 @@ export default function AICartographyPanel(props: Props) {
             {(picked || images.length > 0) && (
               <InputGroupAddon align="block-start" className="flex-wrap">
                 {picked && (
-                  <span className="truncate rounded-sm bg-selection-bg px-2 py-1 text-body-sm text-primary">
-                    点选范围 · {picked.target.layerId}
-                  </span>
+                  <div className="flex w-full min-w-0 items-start gap-1 rounded-sm bg-selection-bg p-1 text-body-sm">
+                    <details className="min-w-0 flex-1">
+                      <summary className="cursor-pointer break-all">点选范围 · {picked.target.layerId}</summary>
+                      <p>此附件独立于提示词。模型读取地图上下文时会收到以下内容。</p>
+                      <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-all">
+                        {JSON.stringify(picked, null, 2)}
+                      </pre>
+                    </details>
+                    <Button
+                      size="icon-sm"
+                      variant="ghost"
+                      aria-label="移除点选范围"
+                      disabled={busy}
+                      onClick={() => session.setState({ picked: undefined })}
+                    >
+                      <IconX />
+                    </Button>
+                  </div>
                 )}
                 {images.map((img, i) => (
                   <Attachment key={i} size="xs" className="min-w-0">

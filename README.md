@@ -34,7 +34,7 @@ Design 保留了嵌入式主题与浮层归属、字段无障碍关联、坐标�
 
 从顶部「AI 配图」或左侧「设置」进入模型设置。支持添加多套 OpenAI Chat Completions 和 Anthropic Messages 配置，输入区可切换模型。填写服务地址（如 `https://api.anthropic.com/v1`）和支持工具调用的模型名称。跨域服务需要允许浏览器请求。配置保存在当前浏览器，API Key 仅保留在当前页面内存中。历史对话按地图和模型配置保存在当前浏览器，可从「新对话」旁的历史按钮继续或删除。图片附件不存入历史。
 
-在「地图批注」勾选批注后加入对话，或在「点选要素改样式」选择范围后点击「交给 AI」。可以先检查输入内容，再发送给可信服务。模型可读取地图视图和图层信息，获取要素属性或请求地图截图时需再次确认。修改会先校验，确认后写入草稿，可撤销。停止请求不会撤回已确认的修改。
+在「地图批注」勾选批注后加入对话，或在「点选要素改样式」选择范围后点击「交给 AI」。点选范围作为独立附件显示。展开可核对属性和匹配条件，点击「移除点选范围」可保留提示词并移除附件。模型可读取地图视图和图层信息，获取要素属性或请求地图截图时需再次确认。修改会先校验，确认后写入草稿，可撤销。停止请求不会撤回已确认的修改。
 
 ## 在宿主应用中使用编辑器
 
@@ -47,7 +47,59 @@ const unmount = mountDesignWorkbench(document.getElementById("editor")!)
 // 宿主页面退出时调用 unmount()
 ```
 
-第二个参数可传入初始样式。第三个参数接受 [WorkbenchHost](src/workbench/components/App.tsx)，用于接入项目存储、资源请求、地图视图和工具面板。省略宿主时，编辑器使用自己的样式存储和操作界面。工作台入口分发 TSX 和样式源文件，宿主构建需能处理这些资源。原有样式操作和小组件入口仍使用编译产物。
+### 宿主构建
+
+`./workbench` 分发源码。宿主需转换依赖包里的 TypeScript、TSX、带 `.ts` 扩展名的导入、JSON、CSS 和静态资源。语言包和样式缩略图使用 `import.meta.glob`，图标使用 `?url`，MapLibre 使用 `?worker&url` 加载独立 Worker。原有样式操作和小组件入口仍使用编译产物。
+
+下面的 `vite.config.mts` 适用于 Vite 8、`@vitejs/plugin-react` 6 和 `@tailwindcss/vite` 4。给上例的 `#editor` 设置明确的宽度和高度，例如 `width: 500px; height: 400px`。工作台入口已导入 CSS。Tailwind 4 必须处理包内的 [globals.css](src/workbench/ui/styles/globals.css) 及其 `@source`，扫描 `node_modules/@mapseekai/mapseek-design/src/workbench` 下的 TSX。如果宿主限定扫描范围，可在宿主根目录的 Tailwind 样式表中显式添加 `@source "./node_modules/@mapseekai/mapseek-design/src/workbench";`。
+
+```ts
+import react from "@vitejs/plugin-react"
+import tailwindcss from "@tailwindcss/vite"
+
+export default {
+  plugins: [react(), tailwindcss()],
+  define: { global: "globalThis" },
+  resolve: {
+    alias: { "@tabler/icons-react": "@tabler/icons-react/dist/esm/icons/index.mjs" },
+    dedupe: ["@codemirror/state", "@codemirror/view", "@codemirror/language"],
+  },
+  worker: { format: "es" },
+}
+```
+
+用 TypeScript 对宿主做类型检查时，参考仓库根目录的 `tsconfig.json`。示例使用 `moduleResolution: "Bundler"`、`jsx: "react-jsx"`、`resolveJsonModule: true`、`allowImportingTsExtensions: true` 和 `noEmit: true`，加载 `vite/client`、`node`、`geojson` 和 `@types/wicg-file-system-access` 类型。其他构建器需要等价的资源转换。部署时保留构建生成的语言分块、字体和 Worker 文件。
+
+### 初始样式和项目隔离
+
+第二个参数 `initialStyle` 是内置存储的初始值。同源已有可读的最近草稿 A 时，传入 B 仍打开 A。没有最近稿时使用 B，未传入时尝试加载默认样式。最近稿丢失或损坏时，先尝试上一份和其他可读草稿，再以新 ID 打开初始样式或空白样式。有可恢复的原文时，可在恢复提示中展开并复制。独占页面另支持用户确认后优先打开 `?style=` 链接。
+
+第三个参数 [WorkbenchHost](src/workbench/components/App.tsx) 允许宿主接管存储、资源请求、地图视图和面板。多个挂载点的界面状态各自独立，内置草稿仍共享同源存储。要强制打开指定项目，由宿主的 `createStore` 选择文档并调用初始化回调，显式保存走 `host.save`。以下示例复用宿主已有的其他接口，按项目保存在内存，刷新后清空。生产环境可换成宿主的持久化服务。批注按文档 ID 关联，不同项目也应使用不同的文档 ID。
+
+```ts
+import type { WorkbenchHost } from "@mapseekai/mapseek-design/workbench"
+
+type DocumentStyle = Parameters<WorkbenchHost["save"]>[0]
+const drafts = new Map<string, DocumentStyle>()
+
+function forProject(host: WorkbenchHost, projectId: string, seed: DocumentStyle): WorkbenchHost {
+  const read = () => structuredClone(drafts.get(projectId) ?? seed)
+  const write = (style: DocumentStyle) => {
+    drafts.set(projectId, structuredClone(style))
+    return style
+  }
+  return {
+    ...host,
+    async createStore(changed) {
+      changed(read(), { initialLoad: true, save: false })
+      return { getLatestStyle: async () => read(), save: write }
+    },
+    async save(style) { write(style) },
+  }
+}
+```
+
+在宿主回调中通过 `editor.uiStore` 访问该实例的状态。工作台会忽略过期的自动保存反馈。宿主仍需保证同一文档的异步写入顺序，例如串行写入或按版本拒绝过期数据。
 
 第四个参数可传入 `{ themeStorageKey: "my-app:map-theme" }` 隔离主题偏好。嵌入模式默认使用 `mapseek-design:embedded:theme`，编辑器快捷键限定在工作台内。只有独占整个页面时才应使用 `{ standalone: true }`。
 

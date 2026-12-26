@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next"
 import React, { useState, useEffect, useId } from "react"
 import throttle from "lodash.throttle"
-import { useActiveColorStore } from "../lib/store/active-color-store"
+import { useEditorUiApi } from "../lib/store/editor-ui-store"
 import { StyleColorInput, type StyleColorInputMode } from "../ui/blocks/style-color-input/index"
 
 export type InputColorProps = {
@@ -30,6 +30,7 @@ const InputColor: React.FC<InputColorProps> = ({
   const [open, setOpen] = useState(false)
   const id = useId()
 
+  const useActiveColorStore = useEditorUiApi().colors
   const isActive = useActiveColorStore((state) => state.activeId === id)
   const activeColor = useActiveColorStore((state) =>
     state.activeId === id ? state.activeColor : undefined,

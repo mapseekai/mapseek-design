@@ -17,12 +17,11 @@ type Step = NonNullable<AIMessage["step"]>
 // Keep short summaries only. Tile data, images and model tool arguments stay out of the transcript.
 export function describeStep(name: string, args: Record<string, unknown>, result: unknown): Step {
   const data = (result ?? {}) as Record<string, unknown>
-  const error =
-    typeof data.error === "string"
-      ? data.error.replace(/^AI_[A-Z_]+[：:]\s*/, "").slice(0, 480)
-      : data.valid === false
-        ? "样式校验未通过"
-        : undefined
+  const failures = Array.isArray(data.errors) ? data.errors : []
+  const reason = typeof data.error === "string" ? data.error.replace(/^AI_[A-Z_]+[：:]\s*/, "").slice(0, 480) : ""
+  const error = reason || (data.valid === false || (name === "map_validate" && failures.length)
+    ? "样式校验未通过"
+    : name === "map_validate" && data.valid !== true ? "未收到样式校验结果" : undefined)
   const label = toolLabels[name] ?? "地图操作"
   let title = label
   let detail = "已完成"
@@ -44,7 +43,7 @@ export function describeStep(name: string, args: Record<string, unknown>, result
   } else if (name === "map_get_context")
     detail = `${data.name || "当前地图"} · ${data.layerCount ?? 0} 个图层`
   else if (name === "map_validate")
-    detail = Array.isArray(data.errors) && data.errors.length ? data.errors.join("\n") : "样式校验通过"
+    detail = error ? failures.join("\n") : "样式校验通过"
   else if (name.startsWith("map_apply_"))
     detail = [
       args.intentSummary,

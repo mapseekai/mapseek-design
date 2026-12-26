@@ -100,9 +100,15 @@ export function MapSearchControl({ map, placeholder, className }: MapSearchContr
   const [searched, setSearched] = React.useState(false)
   const [inputText, setInputText] = React.useState("")
   const [expanded, setExpanded] = React.useState(false)
+  const searchButton = React.useRef<HTMLButtonElement>(null)
+  const restoreFocus = React.useRef(false)
   const searchInput = React.useRef<HTMLInputElement>(null)
   React.useLayoutEffect(() => {
     if (expanded) searchInput.current?.focus()
+    else if (restoreFocus.current) {
+      restoreFocus.current = false
+      searchButton.current?.focus()
+    }
   }, [expanded])
   const [results, setResults] = React.useState<NominatimFeature[]>([])
   const [loading, setLoading] = React.useState(false)
@@ -205,6 +211,7 @@ export function MapSearchControl({ map, placeholder, className }: MapSearchContr
             size="icon"
             aria-label={placeholder}
             title={placeholder}
+            ref={searchButton}
             onClick={() => setExpanded(true)}
           >
             <IconSearch stroke={1.75} />
@@ -218,6 +225,14 @@ export function MapSearchControl({ map, placeholder, className }: MapSearchContr
     <div
       className={cn("w-map-search absolute top-3 left-3 z-10", className)}
       data-wd-key="map:search-control"
+      onKeyDown={(event) => {
+        if (event.key !== "Escape") return
+        event.preventDefault()
+        event.stopPropagation()
+        restoreFocus.current = true
+        clearSearch()
+        setExpanded(false)
+      }}
       onBlur={(event) => {
         if (!inputText && !event.currentTarget.contains(event.relatedTarget as Node | null)) {
           setExpanded(false)
@@ -246,12 +261,6 @@ export function MapSearchControl({ map, placeholder, className }: MapSearchContr
             }}
             placeholder={placeholder}
             ref={searchInput}
-            onKeyDown={(event) => {
-              if (event.key === "Escape") {
-                clearSearch()
-                setExpanded(false)
-              }
-            }}
             type="text"
             aria-label={placeholder}
             aria-expanded={showResults}

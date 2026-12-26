@@ -1,7 +1,7 @@
 import { IconArrowUp, IconCheck, IconPlus, IconTypography, IconX } from "@tabler/icons-react"
 import { useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { useEditorUiStore } from "../lib/store/editor-ui-store"
+import { useEditorUiApi, useEditorUiStore } from "../lib/store/editor-ui-store"
 import type { InputFontProps } from "../ui/blocks/form-inputs/index"
 import { Button } from "../ui/components/button"
 import { Input } from "../ui/components/input"
@@ -16,6 +16,7 @@ export default function InputFont(props: InputFontProps) {
   const [source, setSource] = useState("all")
   const [search, setSearch] = useState("")
   const [target, setTarget] = useState(0)
+  const uiStore = useEditorUiApi()
   const names = useEditorUiStore(state => state.fontNames)
   const glyphs = useEditorUiStore(state => state.spec.$root.glyphs?.values)
   const custom = useEditorUiStore(state => state.customFonts)
@@ -129,7 +130,7 @@ export default function InputFont(props: InputFontProps) {
         ) : !manual && <p className="py-2 text-center text-body-sm text-muted-foreground">{t(query ? "No matching fonts." : "No fonts available.")}</p>}
         <Button variant="outline" size="sm" type="button" onClick={() => {
           setOpen(false)
-          useEditorUiStore.getState().setActiveSideView("fonts")
+          uiStore.getState().setActiveSideView("fonts")
         }}>{t("Manage fonts")}</Button>
       </PopoverContent>
     </Popover>

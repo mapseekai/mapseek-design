@@ -1,5 +1,5 @@
 import { validateStyleMin } from "@maplibre/maplibre-gl-style-spec"
-import { useEditorUiStore } from "../../lib/store/editor-ui-store"
+import { useEditorUiApi } from "../../lib/store/editor-ui-store"
 import React, { useState, useCallback, useMemo } from "react"
 import latest from "../../../style-spec"
 import type {
@@ -30,6 +30,7 @@ type AddSourceProps = {
 
 export const AddSource: React.FC<AddSourceProps> = ({ onAdd, existingSourceIds }) => {
   const { t } = useTranslation()
+  const uiStore = useEditorUiApi()
   const [sourceId, setSourceId] = useState(() => style.generateId())
   const [mode, setMode] = useState<EditorMode>("tilejson_vector")
 
@@ -151,12 +152,12 @@ export const AddSource: React.FC<AddSourceProps> = ({ onAdd, existingSourceIds }
 
   const handleAdd = () => {
     if (!sourceId.trim() || existingSourceIds?.includes(sourceId)) {
-      useEditorUiStore.getState().setInfos([t("Source ID must be nonempty and unique.")])
+      uiStore.getState().setInfos([t("Source ID must be nonempty and unique.")])
       return
     }
     const errors = validateStyleMin({ version: 8, sources: { [sourceId]: source }, layers: [] })
     if (errors.length) {
-      useEditorUiStore.getState().setInfos(errors.map((error) => error.message))
+      uiStore.getState().setInfos(errors.map((error) => error.message))
       return
     }
     onAdd(sourceId, source)

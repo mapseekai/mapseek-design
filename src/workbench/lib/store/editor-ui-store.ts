@@ -1,7 +1,9 @@
+import { createContext, useContext } from "react"
+import { createActiveColorStore, useActiveColorStore } from "./active-color-store"
 import type { VectorLayers } from "../layer-fields"
 import type { SpritePreview } from "../metadata"
 import type { StyleSpecRoot } from "../../../style-spec-types"
-import { create } from "zustand"
+import { create, type StateCreator, useStore } from "zustand"
 import type { MapOptions, SourceSpecification } from "maplibre-gl"
 import latest from "../../../style-spec"
 import type { MappedError } from "../definitions"
@@ -38,6 +40,10 @@ const defaultModalState: Record<ModalTypes, boolean> = {
   debug: false,
   globalState: false,
   codeEditor: false,
+}
+
+export function isModalType(value: string): value is ModalTypes {
+  return Object.hasOwn(defaultModalState, value)
 }
 
 export type EditorUiState = {
@@ -90,7 +96,7 @@ export type EditorUiState = {
 
 const noLayerSelected = { selectedLayerIndex: null, selectedLayerOriginalId: undefined }
 
-export const useEditorUiStore = create<EditorUiState>((set) => ({
+const initialState: StateCreator<EditorUiState> = (set) => ({
   draftErrors: {},
   setDraftErrors: (id, errors) =>
     set((state) => {
@@ -188,4 +194,24 @@ export const useEditorUiStore = create<EditorUiState>((set) => ({
         [key]: checked,
       },
     })),
-}))
+})
+
+export function createEditorUiStore(colors = createActiveColorStore()) {
+  return Object.assign(create<EditorUiState>(initialState), { colors })
+}
+
+export type EditorUiStore = ReturnType<typeof createEditorUiStore>
+const defaultStore = createEditorUiStore(useActiveColorStore)
+export const EditorUiContext = createContext(defaultStore)
+
+export function useEditorUiApi() {
+  return useContext(EditorUiContext)
+}
+
+// Components rendered outside the workbench retain the standalone store API.
+export const useEditorUiStore = Object.assign(
+  function useScopedEditorUi<T>(selector: (state: EditorUiState) => T) {
+    return useStore(useEditorUiApi(), selector)
+  },
+  defaultStore,
+)

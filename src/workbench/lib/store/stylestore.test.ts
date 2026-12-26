@@ -112,3 +112,15 @@ describe("local draft credentials", () => {
     expect(await store.getLatestStyle()).toEqual(clean)
   })
 })
+
+it("enumerates the whole ID and recovers it when both newer drafts are unreadable", async () => {
+  const store = new StyleStore()
+  for (const id of ["city:2026", "B", "C"]) store.save({ id, version: 8, sources: {}, layers: [] })
+  localStorage.setItem("other:style:x:y", "{}")
+  localStorage.setItem("mapseek-design:style:", "{}")
+  expect(store.mapStyles.sort()).toEqual(["B", "C", "city:2026"])
+  for (const id of ["B", "C"]) localStorage.setItem("mapseek-design:style:" + id, "{")
+  const before = { ...localStorage }
+  expect(await new StyleStore().getLatestStyle()).toMatchObject({ id: "city:2026" })
+  expect({ ...localStorage }).toEqual(before)
+})

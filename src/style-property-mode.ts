@@ -339,10 +339,10 @@ function parseZoomSpec(
         colorSpace: colorSpaceFromOp(op),
         base: 1,
         bezier: [
-          Number(interp[1]) || 0,
-          Number(interp[2]) || 0,
-          Number(interp[3]) || 1,
-          Number(interp[4]) || 1,
+          Number.isFinite(interp[1]) ? Number(interp[1]) : 0,
+          Number.isFinite(interp[2]) ? Number(interp[2]) : 0,
+          Number.isFinite(interp[3]) ? Number(interp[3]) : 1,
+          Number.isFinite(interp[4]) ? Number(interp[4]) : 1,
         ],
         pairsStartIndex: 3,
       }
@@ -908,7 +908,6 @@ function serializeMatch(
   fallback: unknown,
   fieldSpec: StyleFieldSpec | undefined,
 ): unknown[] {
-  const safeProp = property.trim() || "class"
   const seen = new Set<string>()
   const safeRows: PropertyCategoryRow[] = []
   for (const row of rows) {
@@ -925,7 +924,21 @@ function serializeMatch(
   if (safeRows.length === 0) {
     safeRows.push({ keys: ["value"], value: fallback })
   }
-  const args: unknown[] = ["match", ["get", safeProp]]
+  // MapLibre match labels must be uniformly strings or integer numbers.
+  // Equality conditions preserve the sampled types for every other combination.
+  const first = safeRows[0].keys[0]
+  if (!safeRows.every(row => row.keys.every(key =>
+    typeof key === typeof first && (typeof key === "string" || Number.isSafeInteger(key)),
+  ))) {
+    const args: unknown[] = ["case"]
+    for (const row of safeRows) {
+      const tests = row.keys.map(key => ["==", ["get", property], key])
+      args.push(tests.length === 1 ? tests[0] : ["any", ...tests], wrapOutputValue(row.value, fieldSpec))
+    }
+    args.push(wrapOutputValue(fallback, fieldSpec))
+    return args
+  }
+  const args: unknown[] = ["match", ["get", property]]
   for (const row of safeRows) {
     args.push(row.keys.length === 1 ? row.keys[0] : row.keys)
     args.push(wrapOutputValue(row.value, fieldSpec))
@@ -995,10 +1008,10 @@ export function serializePropertyStyle(model: PropertyStyleModel, fieldSpec: Sty
 
     case "property": {
       const fallback = model.defaultValue ?? getExpressionDefaultValue(fieldSpec)
-      const safeProp = model.property.trim() || "class"
+      const { property } = model
       switch (model.strategy) {
         case "match":
-          return serializeMatch(safeProp, model.categories, fallback, fieldSpec)
+          return serializeMatch(property, model.categories, fallback, fieldSpec)
         case "interpolate": {
           const sorted = dedupeAndSortNumericStops(model.stops, "input")
           const stops =
@@ -1015,7 +1028,7 @@ export function serializePropertyStyle(model: PropertyStyleModel, fieldSpec: Sty
           return [
             op,
             curve,
-            ["get", safeProp],
+            ["get", property],
             ...stops.flatMap((stop) => [stop.input, wrapOutputValue(stop.value, fieldSpec)]),
           ]
         }
@@ -1024,21 +1037,21 @@ export function serializePropertyStyle(model: PropertyStyleModel, fieldSpec: Sty
           const stops = sorted.length >= 1 ? sorted : [{ input: 10, value: fallback }]
           return [
             "step",
-            ["get", safeProp],
+            ["get", property],
             wrapOutputValue(fallback, fieldSpec),
             ...stops.flatMap((stop) => [stop.input, wrapOutputValue(stop.value, fieldSpec)]),
           ]
         }
         case "identity":
           if (model.defaultValue !== undefined) {
-            return [model.identityOperator ?? "coalesce", ["get", safeProp], wrapOutputValue(model.defaultValue, fieldSpec)]
+            return [model.identityOperator ?? "coalesce", ["get", property], wrapOutputValue(model.defaultValue, fieldSpec)]
           }
-          return model.identityOperator ? [model.identityOperator, ["get", safeProp]] : ["get", safeProp]
+          return model.identityOperator ? [model.identityOperator, ["get", property]] : ["get", property]
         case "case": {
           const rules =
             model.cases.length > 0
               ? model.cases
-              : [{ condition: ["==", ["get", safeProp], ""], value: fallback }]
+              : [{ condition: ["==", ["get", property], ""], value: fallback }]
           return [
             "case",
             ...rules.flatMap((rule) => [rule.condition, wrapOutputValue(rule.value, fieldSpec)]),
@@ -1055,7 +1068,7 @@ export function serializePropertyStyle(model: PropertyStyleModel, fieldSpec: Sty
     case "zoom_property": {
       const fallback = getExpressionDefaultValue(fieldSpec)
       if (model.variant === "numeric_grid") {
-        const safeProp = model.property.trim() || "value"
+        const { property } = model
         const sortedZooms = dedupeAndSortNumericStops(
           model.zoomLevels.map((zoom, zIdx) => ({ zoom, zIdx })),
           "zoom",
@@ -1095,7 +1108,7 @@ export function serializePropertyStyle(model: PropertyStyleModel, fieldSpec: Sty
             const firstOut = wrapOutputValue(row[usedProps[0].pIdx] ?? fallback, fieldSpec)
             return [
               "step",
-              ["get", safeProp],
+              ["get", property],
               firstOut,
               ...usedProps
                 .slice(1)
@@ -1108,7 +1121,7 @@ export function serializePropertyStyle(model: PropertyStyleModel, fieldSpec: Sty
           return [
             innerOp,
             innerCurve,
-            ["get", safeProp],
+            ["get", property],
             ...usedProps.flatMap(({ input, pIdx }) => [
               input,
               wrapOutputValue(row[pIdx] ?? fallback, fieldSpec),
@@ -1171,10 +1184,10 @@ export function serializePropertyStyle(model: PropertyStyleModel, fieldSpec: Sty
         model.zoomLevels.map((zoom, idx) => ({ zoom, idx })),
         "zoom",
       )
-      const safeProp = model.property.trim() || "class"
+      const { property } = model
       const buildMatchForCol = (colIdx: number) =>
         serializeMatch(
-          safeProp,
+          property,
           model.matrixRows.map((row) => ({
             keys: row.keys,
             value: row.values[colIdx] ?? fallback,
@@ -1615,6 +1628,8 @@ export function validateStyleModel(
   fieldName: string,
   fieldType: string,
 ): string[] {
-  const serialized = serializePropertyStyle(model, fieldSpec)
-  return validateSpecValue(serialized, fieldSpec, fieldName, fieldType)
+  const needsField = (model.mode === "property" && model.strategy !== "case") ||
+    (model.mode === "zoom_property" && model.variant !== "per_zoom")
+  if (needsField && !model.property.trim()) return ["A property name is required."]
+  return validateSpecValue(serializePropertyStyle(model, fieldSpec), fieldSpec, fieldName, fieldType)
 }

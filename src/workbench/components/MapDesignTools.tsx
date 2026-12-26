@@ -77,6 +77,8 @@ type Props = MapDesignHost & {
   onSelection?(context: PickContext | null): void
   actions?: React.ReactNode
   busy: boolean
+  invalidRevisions?: WeakSet<StyleSpecificationWithId>
+  canRestore?: boolean
   onError(error: string): void
 }
 
@@ -121,9 +123,11 @@ export default function MapDesignTools(props: Props) {
   const snapshot = props.getSnapshot()
   const mapUid = snapshot.style.id
   const storageKey = getNoteKey(mapUid, props.noteKey)
+  const [needsRefresh, setNeedsRefresh] = useState(false)
   const [storedNotes, setStoredNotes] = useState(() => loadNotes(storageKey, props.readNotes))
   const [checked, setChecked] = useState<string[]>([])
   const notes = storedNotes.items
+  const selectedNotes = notes.filter(note => checked.includes(note.id))
   const [savingNote, setSavingNote] = useState(false)
   const layer = hit ? snapshot.style.layers.find((l) => l.id === hit.feature.layer.id) : undefined
   const target = useMemo(() => (hit ? buildCommentTarget(hit.feature, anchor) : null), [hit, anchor])
@@ -207,6 +211,19 @@ export default function MapDesignTools(props: Props) {
       )
     }
   }, [storageKey, storedNotes.key])
+  // An in-progress edit needs its original conflict base. Reload before sending notes again.
+  if (needsRefresh && !editingNote && !savingNote) {
+    setNeedsRefresh(false)
+    setStoredNotes(loadNotes(storageKey, props.readNotes))
+  }
+  useEffect(() => {
+    if (tab !== "notes" || !storageKey) return
+    const refresh = (event: StorageEvent) => {
+      if (event.key === storageKey || event.key === null) setNeedsRefresh(true)
+    }
+    window.addEventListener("storage", refresh)
+    return () => window.removeEventListener("storage", refresh)
+  }, [tab, storageKey])
   const saveNotes = useCallback(async (items: Note[]) => {
     setSavingNote(true)
     try {
@@ -767,10 +784,10 @@ export default function MapDesignTools(props: Props) {
               {props.onPrompt && notes.length > 0 && (
                 <Button
                   size="sm"
-                  disabled={disabled || !checked.length}
+                  disabled={disabled || needsRefresh || !selectedNotes.length}
                   onClick={() =>
                     props.onPrompt?.(
-                      `请读取当前图层并处理这些地图批注，先核对目标仍存在：\n${JSON.stringify(notes.filter((n) => checked.includes(n.id)))}`,
+                      `请读取当前图层并处理这些地图批注，先核对目标仍存在：\n${JSON.stringify(selectedNotes)}`,
                     )
                   }
                 >
@@ -790,6 +807,7 @@ export default function MapDesignTools(props: Props) {
           </p>
           {props.history
             .map((style, index) => {
+              const invalid = props.invalidRevisions?.has(style)
               const selected = (previewIndex ?? props.historyIndex) === index
               return (
                 <Button
@@ -799,11 +817,11 @@ export default function MapDesignTools(props: Props) {
                   variant="ghost"
                   selected={selected}
                   aria-pressed={selected}
-                  disabled={busy}
+                  disabled={busy || (invalid && index !== props.historyIndex)}
                   onClick={() => props.onPreview(index === props.historyIndex ? null : index)}
                 >
                   <span>
-                    草稿 {index + 1}{" "}
+                    草稿 {index + 1}{invalid && " · 校验未通过"}{" "}
                     {index === props.historyIndex ? " · 当前" : index === previewIndex ? " · 预览中" : ""}
                   </span>
                   <Tag color={selected ? "green" : "gray"} size="sm" numeric>
@@ -820,7 +838,7 @@ export default function MapDesignTools(props: Props) {
               </Button>
               <Button
                 size="sm"
-                disabled={busy}
+                disabled={busy || props.canRestore === false}
                 onClick={() =>
                   run(() => props.replace(props.history[previewIndex], props.getSnapshot().revision, true))
                 }

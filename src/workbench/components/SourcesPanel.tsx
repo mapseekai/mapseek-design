@@ -29,7 +29,7 @@ import { getSourceEditorMode } from "../lib/source-editor-mode"
 
 import { sourceReferences, deleteSource, changeSource } from "../lib/source"
 import { type OnStyleChangedCallback, type StyleSpecificationWithId } from "../lib/definitions"
-import { useEditorUiStore } from "../lib/store/editor-ui-store"
+import { useEditorUiApi, useEditorUiStore } from "../lib/store/editor-ui-store"
 
 type ActiveModalSourcesTypeEditorProps = {
   sourceId: string
@@ -151,6 +151,7 @@ export type SourcesPanelProps = {
 const SourcesPanel: React.FC<SourcesPanelProps> = ({ mapStyle, onStyleChanged, onRetryMetadata }) => {
   const { t } = useTranslation()
   const confirm = useConfirm()
+  const uiStore = useEditorUiApi()
   const metadataFailed = useEditorUiStore((state) =>
     Object.values(state.sources).some((source) => source.metadataLoadFailed),
   )
@@ -160,7 +161,7 @@ const SourcesPanel: React.FC<SourcesPanelProps> = ({ mapStyle, onStyleChanged, o
   const checkReferences = (sourceId: string) => {
     const references = sourceReferences(currentStyle.current, sourceId)
     if (references.length) {
-      useEditorUiStore.getState().setInfos([
+      uiStore.getState().setInfos([
         t("Remove source references first: {{references}}", {
           references: references.join(", "),
         }),
@@ -207,7 +208,7 @@ const SourcesPanel: React.FC<SourcesPanelProps> = ({ mapStyle, onStyleChanged, o
             type="button"
             size="sm"
             data-wd-key="sources:add-source"
-            onClick={() => useEditorUiStore.getState().setModal("sources", true)}
+            onClick={() => uiStore.getState().setModal("sources", true)}
           >
             <IconPlus data-icon="inline-start" aria-hidden="true" />
             {t("Add New Source")}

@@ -1,4 +1,6 @@
-@import "tailwindcss";
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 @import "@fontsource-variable/geist";
@@ -163,7 +165,7 @@
 }
 
 /* Mapseek UI v0.1.3 · @mapseek/theme, scoped for embedded workbenches. */
-:root, [data-workbench-root].light, .mapseek-theme.light {
+:root:has(.mapseek-workbench[data-standalone]), [data-workbench-root], .mapseek-theme {
   --json-string: #0063a6;
   --json-number: #994e00;
   --zoom-marker-color: var(--color-orange-600);
@@ -281,7 +283,7 @@
 }
 
 /* ─── Semantic tokens — dark mode ───────────────────────────────────── */
-.dark {
+:root.dark:has(.mapseek-workbench[data-standalone]), [data-workbench-root].dark, .mapseek-theme.dark {
   --json-string: #80cdff;
   --json-number: #ffbf70;
   --zoom-marker-text: var(--color-orange-300);
@@ -340,25 +342,43 @@
 }
 
 @layer base {
-  * {
-    @apply border-border outline-ring/50;
-  }
-  body {
+  /* Keep the editor reset inside its root and owned portals, including in non-Tailwind hosts. */
+  :where(.mapseek-workbench, .mapseek-theme, body:has(.mapseek-workbench[data-standalone])) {
     @apply bg-background font-sans text-body-base text-foreground;
     -webkit-font-smoothing: antialiased;
   }
-  ::-webkit-scrollbar {
+  :where(.mapseek-workbench, .mapseek-theme, body:has(.mapseek-workbench[data-standalone])) :where(*) {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    border: 0 solid;
+    @apply border-border outline-ring/50;
+  }
+  :where(.mapseek-workbench, .mapseek-theme, body:has(.mapseek-workbench[data-standalone])) :where(button, input, select, textarea) {
+    font: inherit;
+    color: inherit;
+    background: transparent;
+    border-radius: 0;
+  }
+  :where(.mapseek-workbench, .mapseek-theme) :where([hidden]:not([hidden="until-found"])) {
+    display: none !important;
+  }
+  :where(.mapseek-workbench, .mapseek-theme) :where(img, svg, canvas) {
+    display: block;
+    vertical-align: middle;
+  }
+  :where(.mapseek-workbench, .mapseek-theme) ::-webkit-scrollbar {
     width: 6px;
     height: 6px;
   }
-  ::-webkit-scrollbar-track {
+  :where(.mapseek-workbench, .mapseek-theme) ::-webkit-scrollbar-track {
     background: transparent;
   }
-  ::-webkit-scrollbar-thumb {
+  :where(.mapseek-workbench, .mapseek-theme) ::-webkit-scrollbar-thumb {
     background: var(--border);
     border-radius: 0;
   }
-  .dark .maplibregl-ctrl-scale {
+  .dark .mapseek-workbench .maplibregl-ctrl-scale {
     background-color: color-mix(in oklab, var(--card) 82%, transparent);
     border-color: var(--foreground);
     color: var(--foreground);
@@ -561,7 +581,7 @@
 
 @utility min-w-map-canvas {
   /* Reserve the rail and the narrowest editor at the tablet breakpoint. */
-  min-width: min(320px, calc(100vw - 336px));
+  min-width: min(320px, calc(100cqw - 336px));
 }
 
 @utility h-tool-panel {

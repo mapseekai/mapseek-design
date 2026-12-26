@@ -3,6 +3,8 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeAll, expect, it, vi } from "vitest"
 import { createCartographySession } from "../lib/store/cartography-session"
 import { ConfirmProvider } from "../ui/components/confirm-dialog"
+import { describeStep } from "./CartographyTrace"
+import * as client from "../lib/ai-client"
 import AICartographyPanel from "./AICartographyPanel"
 
 beforeAll(async () => {
@@ -176,4 +178,47 @@ it("keeps earlier answers rendered while typing and appending a new turn", async
   })))
   expect((await screen.findByText("之后")).tagName).toBe("STRONG")
   expect(read).not.toHaveBeenCalled()
+})
+
+it.each([true, false])("shows selection data before sending and honors removal (%s)", async remove => {
+  const { session, show } = setup()
+  const picked = {
+    revision: 1, scope: "similar" as const, match: { property: "kind", value: "synthetic" },
+    target: { layerId: "line", sourceId: "sample", anchor: [1, 2] as [number, number],
+      geometryType: "LineString", properties: { kind: "synthetic" } },
+  }
+  session.setState({
+    picked, prompt: "改为蓝色",
+    profiles: [{ id: crypto.randomUUID(), model: "local", protocol: "openai", name: "Mock",
+      endpoint: "/v1", apiKey: "", requiresKey: false }],
+  })
+  let context: unknown
+  const mock = vi.spyOn(client, "runCartography").mockImplementation(async ({ execute, onMessage }) => {
+    context = await execute("map_get_context", {})
+    onMessage("模拟完成")
+  })
+  try {
+    show()
+    fireEvent.click(screen.getByText(/点选范围 · line/))
+    expect(screen.getByText(/"scope": "similar"/).textContent).toContain("synthetic")
+    if (remove) fireEvent.click(screen.getByRole("button", { name: "移除点选范围" }))
+    expect(session.getState().prompt).toBe("改为蓝色")
+    fireEvent.click(screen.getByRole("button", { name: "发送" }))
+    await screen.findByText("模拟完成")
+    expect(context).toMatchObject({ selection: remove ? null : picked })
+    if (remove) expect(JSON.stringify(mock.mock.calls[0][0].messages)).not.toMatch(/点选范围|synthetic/)
+  } finally {
+    mock.mockRestore()
+  }
+})
+
+it("only reports validation success for an explicit, error-free result", () => {
+  const describe = (result: unknown) => describeStep("map_validate", {}, result)
+  expect(describe({ valid: true, errors: [] }).detail).toBe("样式校验通过")
+  expect(describe({ error: "AI_STYLE_INVALID：无效操作" }).error).toBe("无效操作")
+  expect(describe({ errors: ["缺少字段"] }).detail).toBe("缺少字段")
+  for (const result of [null, {}, { valid: false }, { error: "失败" }, { valid: true, errors: ["无效"] }]) {
+    expect(describe(result).error).toBeTruthy()
+    expect(describe(result).detail).not.toContain("样式校验通过")
+  }
 })

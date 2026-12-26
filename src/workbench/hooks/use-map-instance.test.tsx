@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, renderHook } from "@testing-library/react"
-import type { StyleSpecification } from "maplibre-gl"
+import { addProtocol, removeProtocol, type StyleSpecification } from "maplibre-gl"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { createElement } from "react"
 import { MapResources, MapResourcesContext } from "../lib/map-resources"
@@ -8,7 +8,8 @@ import { useMapInstance } from "./use-map-instance"
 import { applyPaintEdit } from "../lib/apply-paint-edit"
 import { labelRenderStyle, LABEL_DEDUP_KEY } from "../lib/label-deduplication"
 
-const { map, constructed } = vi.hoisted(() => ({
+const { map, constructed, construct } = vi.hoisted(() => ({
+  construct: vi.fn(),
   constructed: [] as Array<Record<string, unknown>>,
   map: {
     on: vi.fn(),
@@ -25,6 +26,7 @@ const { map, constructed } = vi.hoisted(() => ({
 vi.mock("maplibre-gl", () => ({
   Map: class {
     constructor(options: Record<string, unknown>) {
+      construct()
       constructed.push(options)
       return map
     }
@@ -390,4 +392,36 @@ it("keeps GeoJSON data-only changes incremental even for many dependent layers",
   const changed = points("https://example.com/2.geojson")
   view.rerender({ mapStyle: changed })
   expect(map.setStyle).toHaveBeenLastCalledWith(changed, { diff: true, validate: false })
+})
+
+it.each(["prepare", "construct", "remove"])("releases both protocols on %s failure", stage => {
+  const resources = new MapResources(() => false)
+  const container = document.createElement("div")
+  const fail = () => { throw new Error(stage) }
+  if (stage === "construct") construct.mockImplementationOnce(fail)
+  expect(() => {
+    const view = renderHook(() => useMapInstance({
+      container, mapStyle: { version: 8, sources: {}, layers: [] },
+      prepareStyle: stage === "prepare" ? fail : undefined,
+      onMapRemoved: stage === "remove" ? fail : undefined,
+    }), { wrapper: ({ children }) => createElement(MapResourcesContext, { value: resources }, children) })
+    view.unmount()
+  }).toThrow(stage)
+  expect(removeProtocol).toHaveBeenCalledWith(resources.protocol)
+  expect(removeProtocol).toHaveBeenCalledWith("pmtiles")
+  expect(map.remove).toHaveBeenCalledTimes(stage === "remove" ? 1 : 0)
+})
+
+it("keeps the shared protocol until the final map is removed", () => {
+  const mount = () => {
+    const container = document.createElement("div")
+    return renderHook(() => useMapInstance({ container, mapStyle: { version: 8, sources: {}, layers: [] } }))
+  }
+  const first = mount()
+  const second = mount()
+  expect(addProtocol).toHaveBeenCalledOnce()
+  first.unmount()
+  expect(removeProtocol).not.toHaveBeenCalled()
+  second.unmount()
+  expect(removeProtocol).toHaveBeenCalledExactlyOnceWith("pmtiles")
 })

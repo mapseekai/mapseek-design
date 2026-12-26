@@ -5,7 +5,7 @@ import { useSliderDraft } from "../../hooks/use-slider-draft"
 import type { MappedLayerErrors } from "../../lib/definitions"
 import { changeProperty } from "../../lib/layer"
 import { isLayerHidden } from "../../lib/layer-visibility"
-import { useEditorUiStore } from "../../lib/store/editor-ui-store"
+import { useEditorUiApi, useEditorUiStore } from "../../lib/store/editor-ui-store"
 import { InputNumber } from "../../ui/blocks/form-inputs"
 import { Slider } from "../../ui/components/slider"
 import { Tooltip } from "../../ui/components/tooltip"
@@ -33,6 +33,7 @@ interface LayerZoomRangeProps {
 
 export function LayerZoomRange({ layer, errors, onChange, onPreview }: LayerZoomRangeProps) {
   const { t } = useTranslation()
+  const uiStore = useEditorUiApi()
   const labelId = useId()
   const min = layer.minzoom ?? 0
   const max = layer.maxzoom ?? MAX_ZOOM
@@ -50,7 +51,7 @@ export function LayerZoomRange({ layer, errors, onChange, onPreview }: LayerZoom
   // actually enters or leaves the current view.
   const previewed = useRef<readonly number[] | undefined>(undefined)
   function preview(range?: readonly number[]) {
-    const zoom = useEditorUiStore.getState().mapView.zoom
+    const zoom = uiStore.getState().mapView.zoom
     const visible = ([low, high]: readonly number[]) => low <= zoom && zoom < high
     const original = [min, max]
     if (!range || isLayerHidden(layer.layout?.visibility) || visible(range) === visible(original)) {
@@ -66,10 +67,10 @@ export function LayerZoomRange({ layer, errors, onChange, onPreview }: LayerZoom
   const syncPreview = useEffectEvent(() => preview(slider.draft))
   useEffect(() => {
     if (!dragging) return
-    return useEditorUiStore.subscribe((state, previous) => {
+    return uiStore.subscribe((state, previous) => {
       if (state.mapView.zoom !== previous.mapView.zoom) syncPreview()
     })
-  }, [dragging])
+  }, [dragging, uiStore])
   const values = slider.draft ?? [min, max]
   return (
     <div className="py-1">

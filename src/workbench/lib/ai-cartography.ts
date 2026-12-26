@@ -3,7 +3,7 @@ import { buildMapStyleEditPatch, MapStyleEditChangesSchema } from "../../style-e
 import type { MapDesignHost, PickContext } from "../components/MapDesignTools"
 import { applyAIStyle, boundedAIResult, searchAILayers } from "./ai-style"
 import { captureMap, mapViewport, moveMap, queryMap } from "./ai-map-runtime"
-import { useEditorUiStore } from "./store/editor-ui-store"
+import { type EditorUiStore, useEditorUiStore } from "./store/editor-ui-store"
 
 export type Cartography = Pick<MapDesignHost, "map" | "getSnapshot" | "apply" | "ready">
 
@@ -13,6 +13,7 @@ export function cartographyTools(
   picked: PickContext | undefined,
   request: AbortController,
   approve: (title: string, detail: string) => Promise<boolean>,
+  uiStore: EditorUiStore = useEditorUiStore,
 ) {
   let expected = current().getSnapshot().revision
   function assertCurrent() {
@@ -30,7 +31,7 @@ export function cartographyTools(
     assertCurrent()
     const { map, getSnapshot } = current()
     const { style, revision } = getSnapshot()
-    const ui = useEditorUiStore.getState()
+    const ui = uiStore.getState()
     let result: unknown
     switch (name) {
       case "map_get_context": {
@@ -66,7 +67,7 @@ export function cartographyTools(
         result = { draftRevision: revision, ...searchAILayers(style, args) }
         break
       case "map_validate": {
-        if (args.transaction)
+        if (Object.hasOwn(args, "transaction"))
           result = { valid: true, changedLayers: applyAIStyle(style, args.transaction).changedLayers }
         else {
           const errors = validateStyleMin(style)

@@ -12,7 +12,7 @@ import {
 import { type CSSProperties, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { sortedSpriteNames } from "../lib/sprite-names"
-import { useEditorUiStore } from "../lib/store/editor-ui-store"
+import { useEditorUiApi, useEditorUiStore } from "../lib/store/editor-ui-store"
 import SpriteThumbnail, { SpriteTileContent } from "./SpriteThumbnail"
 
 export default function InputSprite({
@@ -30,6 +30,7 @@ export default function InputSprite({
   const searchInput = useRef<HTMLInputElement>(null)
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState("")
+  const uiStore = useEditorUiApi()
   const preview = useEditorUiStore((state) => value ? state.spritePreviews[value] : undefined)
   const [sourceId, setSourceId] = useState<string | null>(null)
   const sources = useEditorUiStore((state) => state.spriteSources)
@@ -94,7 +95,7 @@ export default function InputSprite({
               size="sm"
               onClick={() => {
                 setOpen(false)
-                useEditorUiStore.getState().setActiveSideView("icons")
+                uiStore.getState().setActiveSideView("icons")
               }}
             >
               {t("Manage icons")}

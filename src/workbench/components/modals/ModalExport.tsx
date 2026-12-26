@@ -18,8 +18,8 @@ type ExportOptions = {
   getMap?: () => MapLibreMap | null
 }
 
-function safeFileName(name: string | undefined) {
-  return (name || "style").replace(/[^\p{L}\p{N}_-]/gu, "_")
+function safeFileName(name: unknown) {
+  return (typeof name === "string" && name ? name : "style").replace(/[^\p{L}\p{N}_-]/gu, "_")
 }
 
 function saveBlob(blob: Blob, fileName: string) {

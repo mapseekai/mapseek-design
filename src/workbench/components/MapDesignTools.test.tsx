@@ -282,3 +282,40 @@ it("shows compact layer names and selects by the original candidate key", async 
   fireEvent.keyDown(within(list).getByRole("option", { name: second.textContent ?? "" }), { key: "Enter" })
   expect(screen.getByRole("combobox", { name: "拾取对象" }).title).toBe(ids[1])
 })
+
+it("only includes selected notes that survive a local or cross-tab deletion", async () => {
+  const style = { id: "selected", version: 8 as const, sources: {}, layers: [] }
+  const key = "mapseek-design:notes:selected"
+  const notes = ["one", "two", "three"].map(id => ({
+    id, text: id, scope: "location", resolved: false, target: { anchor: [1, 2] },
+  }))
+  localStorage.setItem(key, JSON.stringify(notes))
+  const onPrompt = vi.fn()
+  try {
+    const container = document.createElement("div")
+    const map = {
+      getContainer: () => container, getCanvas: () => document.createElement("canvas"),
+      project: () => ({ x: 80, y: 90 }), easeTo: vi.fn(), on: vi.fn(), off: vi.fn(),
+    } as unknown as MapDesignHost["map"]
+    render(<MapDesignTools tab="notes" map={map} busy={false} ready
+      onPrompt={onPrompt} getSnapshot={() => ({ style, revision: 1 })} apply={vi.fn()} onError={vi.fn()}
+      onPickPreview={vi.fn()} history={[]} historyIndex={0} previewIndex={null}
+      onPreview={vi.fn()} replace={vi.fn()} />)
+    const send = () => screen.getByRole<HTMLButtonElement>("button", { name: "将所选批注加入对话" })
+    fireEvent.click(screen.getByLabelText("选择批注 1"))
+    await act(async () => { fireEvent.click(screen.getAllByText("删除")[0]) })
+    expect(send().disabled).toBe(true)
+    for (const i of [1, 2]) fireEvent.click(screen.getByLabelText("选择批注 " + i))
+    fireEvent.click(screen.getAllByText("编辑")[1])
+    localStorage.setItem(key, JSON.stringify(notes.slice(2)))
+    fireEvent(window, new StorageEvent("storage", { key }))
+    expect(send().disabled).toBe(true)
+    fireEvent.click(within(container).getByText("取消"))
+    fireEvent.click(send())
+    expect(onPrompt).toHaveBeenCalledOnce()
+    expect(onPrompt.mock.calls[0][0]).toContain("three")
+    expect(onPrompt.mock.calls[0][0]).not.toContain("two")
+  } finally {
+    localStorage.removeItem(key)
+  }
+})

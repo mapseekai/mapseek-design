@@ -83,3 +83,21 @@ it("cancels a capture when its MapLibre renderer is removed before rendering", a
   expect(screen.getByRole("status").textContent).toBe("Map image could not be exported.")
   expect(URL.createObjectURL).not.toHaveBeenCalled()
 })
+
+it.each([42, { label: "a" }, undefined])("preserves JSON for an unusual style name %j", name => {
+  const document = { ...style, name }
+  view({ mapStyle: document as StyleSpecificationWithId })
+  const json = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Style JSON" })
+  expect(JSON.parse(json.value)).toEqual(document)
+  let download: string | undefined
+  const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+    download = this.download
+  })
+  try {
+    fireEvent.click(screen.getByRole("button", { name: "Download JSON" }))
+    if (name === undefined) expect(download).toBe("style.json")
+    else expect(screen.getByText("Fix validation errors before exporting.")).toBeTruthy()
+  } finally {
+    click.mockRestore()
+  }
+})

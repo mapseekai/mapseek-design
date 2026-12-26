@@ -38,7 +38,7 @@ function setup() {
     onMessage: vi.fn(),
     messages: [{ role: "user" as const, content: "hi" }],
   }
-  return { options, approve, apply, controller, change: () => revision++ }
+  return { options, approve, apply, controller, host, change: () => revision++ }
 }
 describe("AI cartography", () => {
   beforeEach(() => {
@@ -114,4 +114,24 @@ describe("AI cartography", () => {
     expect(approve).toHaveBeenCalledOnce()
     expect(apply).not.toHaveBeenCalled()
   })
+})
+
+it("rejects malformed transactions even when the style alone is valid", async () => {
+  const { options, apply } = setup()
+  expect(await options.execute("map_validate", {})).toMatchObject({ valid: true })
+  for (const transaction of [null, false, 0, {}, { operations: [] }]) {
+    await expect(options.execute("map_validate", { transaction })).rejects.toThrow()
+  }
+  expect(apply).not.toHaveBeenCalled()
+})
+
+it.each(["map_query_features", "map_render_preview"])("requires separate consent for %s", async name => {
+  const { options, host, approve, controller } = setup()
+  const read = vi.fn()
+  host.map = { queryRenderedFeatures: read, getCanvas: read } as unknown as Cartography["map"]
+  approve.mockResolvedValueOnce(false)
+  await expect(options.execute(name, {})).rejects.toThrow()
+  expect(approve).toHaveBeenCalledOnce()
+  expect(controller.signal.aborted).toBe(true)
+  expect(read).not.toHaveBeenCalled()
 })
