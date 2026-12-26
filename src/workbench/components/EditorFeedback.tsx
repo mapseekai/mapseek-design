@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next"
 import { Button } from "../ui/components/button"
 import { Textarea } from "../ui/components/textarea"
 import { StyleEditorModalAlert } from "../ui/blocks/style-editor-modal/index"
-import { useEditorUiStore } from "../lib/store/editor-ui-store"
+import { useEditorUiApi, useEditorUiStore } from "../lib/store/editor-ui-store"
 
 export default function EditorFeedback({
   onRetry,
@@ -13,6 +13,7 @@ export default function EditorFeedback({
   saveFailed: boolean
 }) {
   const { t } = useTranslation()
+  const uiStore = useEditorUiApi()
   const recoveryText = useEditorUiStore((state) => state.recoveryText)
   const infos = useEditorUiStore((state) => state.infos)
   const errors = useEditorUiStore((state) => state.errors)
@@ -27,7 +28,7 @@ export default function EditorFeedback({
   const details = messages[0].length > 180 ? messages : messages.slice(1)
   return (
     <aside
-      className="max-h-35vh w-feedback-toast fixed left-20 top-16 z-40 overflow-auto rounded-lg bg-card shadow-(--elevation-popup)"
+      className="max-h-35vh w-feedback-toast absolute left-20 top-16 z-40 overflow-auto rounded-lg bg-card shadow-(--elevation-popup)"
       aria-live="polite"
     >
       <StyleEditorModalAlert className="mb-0" dismissLabel={t("Dismiss")} onDismiss={() => setDismissed(signature)}>
@@ -65,7 +66,7 @@ export default function EditorFeedback({
                 try {
                   await navigator.clipboard.writeText(messages.join("\n"))
                 } catch {
-                  useEditorUiStore
+                  uiStore
                     .getState()
                     .setInfos([t("Clipboard unavailable. Select and copy the error text.")])
                 }

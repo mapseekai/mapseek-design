@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next"
 import { type FC, useCallback, useId, useEffect } from "react"
 import { validate, validateStyleMin, latest } from "@maplibre/maplibre-gl-style-spec"
 import { validateSpecValue } from "../../spec-validation"
-import { useEditorUiStore } from "../lib/store/editor-ui-store"
+import { useEditorUiApi, useEditorUiStore } from "../lib/store/editor-ui-store"
 import { lazyPanel } from "./lazy-panel"
 import { cn } from "../lib/utils"
 
@@ -65,6 +65,7 @@ const InputJson: FC<InputJsonProps> = ({
 }) => {
   const { t } = useTranslation()
 
+  const uiStore = useEditorUiApi()
   const id = useId()
   const needsSources =
     lintType !== "style" &&
@@ -102,12 +103,12 @@ const InputJson: FC<InputJsonProps> = ({
   )
   const onValidationChange = useCallback(
     (errors: string[]) => {
-      useEditorUiStore.getState().setDraftErrors(id, errors)
+      uiStore.getState().setDraftErrors(id, errors)
       onInvalidChange?.(errors.length > 0)
     },
-    [id, onInvalidChange],
+    [id, onInvalidChange, uiStore],
   )
-  useEffect(() => () => useEditorUiStore.getState().setDraftErrors(id, []), [id])
+  useEffect(() => () => uiStore.getState().setDraftErrors(id, []), [id, uiStore])
 
   return (
     <LazyJsonEditor

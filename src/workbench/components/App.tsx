@@ -84,14 +84,18 @@ import { createStyleStore, type StyleStorage } from "../lib/store/style-store-fa
 import {
   type AppSideView,
   type SourceWithLayers,
+  isModalType,
+  createEditorUiStore,
+  EditorUiContext,
+  type EditorUiStore,
   useEditorUiStore,
 } from "../lib/store/editor-ui-store"
-import { useActiveColorStore } from "../lib/store/active-color-store"
 import LayerWatcher from "../lib/layerwatcher"
 import tokens from "../config/tokens.json"
 import isEqual from "lodash.isequal"
 import {
   type MappedError,
+  type OnStyleChangedCallback,
   type OnStyleChangedOpts,
   type StyleSpecificationWithId,
 } from "../lib/definitions"
@@ -178,6 +182,11 @@ function getCachedStyleHash(mapStyle: StyleSpecification): number {
   return value
 }
 
+function isMapState(value: string): value is MapState {
+  return value === "map" || value === "inspect" || value === "filter-achromatopsia" ||
+    value === "filter-deuteranopia" || value === "filter-protanopia" || value === "filter-tritanopia"
+}
+
 const mapTools = [
   ["ai", "AI 配图", IconSparkles],
   ["pick", "点选要素改样式", IconPointer],
@@ -202,7 +211,11 @@ type AppState = {
 export type WorkbenchHost = {
   toolsLabel: string
   onPrompt?(text: string, picked?: PickContext): void
-  createStore: typeof createStyleStore
+  createStore(
+    onStyleChanged: OnStyleChangedCallback,
+    confirm: (options: ConfirmOptions) => Promise<boolean>,
+    initialStyle?: StyleSpecification,
+  ): Promise<StyleStorage>
   save(style: StyleSpecificationWithId, map: Map | null): Promise<void>
   saved(): void
   request(url: string): RequestInit & { url: string }
@@ -215,6 +228,7 @@ export type WorkbenchHost = {
 }
 
 type AppProps = {
+  uiStore?: EditorUiStore
   shortcutRoot?: HTMLElement
   host?: WorkbenchHost
   initialStyle?: StyleSpecification
@@ -222,6 +236,7 @@ type AppProps = {
 }
 
 export class App extends React.Component<AppProps, AppState> {
+  private readonly invalidRevisions = new WeakSet<StyleSpecificationWithId>()
   private readonly renamedLayers = new WeakMap<LayerSpecification, LayerSpecification>()
   private readonly ai = createCartographySession()
   draftRevision = 0
@@ -243,8 +258,10 @@ export class App extends React.Component<AppProps, AppState> {
   uiUnsubscribe?: () => void
   mapInstance: Map | null = null
   saving = false
-  private writeSequence = 0
-  private saveWarning?: string[]
+  readonly uiStore: EditorUiStore
+  private draftSequence = 0
+  private initializing = false
+  private saveWarning?: { messages: string[]; draft: boolean }
   savedStyle: StyleSpecificationWithId | null = null
   unsavedCache: {
     mapStyle: StyleSpecificationWithId
@@ -278,8 +295,8 @@ export class App extends React.Component<AppProps, AppState> {
     }
     if (
       this.hasUnsavedChanges() ||
-      useEditorUiStore.getState().remoteSaving ||
-      Object.keys(useEditorUiStore.getState().draftErrors).length
+      this.uiStore.getState().remoteSaving ||
+      Object.keys(this.uiStore.getState().draftErrors).length
     ) {
       event.preventDefault()
       event.returnValue = ""
@@ -288,6 +305,7 @@ export class App extends React.Component<AppProps, AppState> {
 
   constructor(props: AppProps) {
     super(props)
+    this.uiStore = props.uiStore ?? (props.host || props.shortcutRoot ? createEditorUiStore() : useEditorUiStore)
 
     this.revisionStore = new RevisionStore<StyleSpecificationWithId>()
 
@@ -300,8 +318,8 @@ export class App extends React.Component<AppProps, AppState> {
     }
 
     this.layerWatcher = new LayerWatcher({
-      onGeometryTypesChange: (geometryTypes) => useEditorUiStore.setState({ geometryTypes }),
-      onVectorLayersChange: (v) => useEditorUiStore.getState().setVectorLayers(v),
+      onGeometryTypesChange: (geometryTypes) => this.uiStore.setState({ geometryTypes }),
+      onVectorLayersChange: (v) => this.uiStore.getState().setVectorLayers(v),
     })
   }
 
@@ -335,15 +353,15 @@ export class App extends React.Component<AppProps, AppState> {
     if (camera) this.onStyleChanged({ ...this.state.mapStyle, ...camera })
   }
 
-  private showSaveWarning(messages: string[]) {
-    this.saveWarning = messages
-    useEditorUiStore.getState().setInfos(messages)
+  private showSaveWarning(messages: string[], draft = false) {
+    this.saveWarning = { messages, draft }
+    this.uiStore.getState().setInfos(messages)
     this.setState({ saveStatus: "error" })
   }
 
   private clearSaveWarning() {
-    const ui = useEditorUiStore.getState()
-    if (ui.infos === this.saveWarning) ui.setInfos([])
+    const ui = this.uiStore.getState()
+    if (ui.infos === this.saveWarning?.messages) ui.setInfos([])
     this.saveWarning = undefined
   }
 
@@ -352,8 +370,8 @@ export class App extends React.Component<AppProps, AppState> {
   }
 
   handleSaveStyle = async () => {
-    const ui = useEditorUiStore.getState()
-    if (!this.styleStore || this.saving || this.state.historyPreview || this.pickingPreview || this.state.assistantBusy || ui.remoteSaving || ui.loadFailed) return
+    const ui = this.uiStore.getState()
+    if (this.initializing || !this.styleStore || this.saving || this.readOnlyPreview || this.state.assistantBusy || ui.remoteSaving || ui.loadFailed) return
     const snapshot = Object.assign(cloneDeep(this.state.mapStyle), this.getCurrentCamera())
     const errors = validateStyleMin(snapshot)
       .map((error) => error.message)
@@ -365,6 +383,7 @@ export class App extends React.Component<AppProps, AppState> {
     // Keep the current camera in the draft and in undo history.
     if (!isEqual(snapshot, this.getDesignSnapshot().style))
       this.onStyleChanged(snapshot, { save: false })
+    this.clearSaveWarning()
     ui.setRemoteSaving(true)
     this.saving = true
     this.validatedDraft = snapshot
@@ -376,14 +395,17 @@ export class App extends React.Component<AppProps, AppState> {
     const hadPendingDraft = this.pendingDraft !== null
     this.pendingDraft = null
     const revision = this.draftRevision
-    const write = ++this.writeSequence
+    const write = ++this.draftSequence
     try {
       if (this.props.host) await this.props.host.save(snapshot, this.getMapLibreMap())
       else await this.styleStore.save(snapshot, "valid")
-      if (this.isUnmounted) return
+      if (this.isUnmounted || this.state.mapStyle.id !== snapshot.id) return
       this.savedStyle = snapshot
       if (revision === this.draftRevision) this.props.host?.saved()
-      if (write !== this.writeSequence) return
+      if (write !== this.draftSequence) {
+        if (!this.saveWarning) this.setState({ saveStatus: this.hasUnsavedChanges() ? "idle" : "success" })
+        return
+      }
       this.clearSaveWarning()
       this.setState(
         {
@@ -393,7 +415,9 @@ export class App extends React.Component<AppProps, AppState> {
         this.setStateInUrl,
       )
     } catch (error) {
-      if (this.isUnmounted || write !== this.writeSequence) return
+      if (this.isUnmounted || this.state.mapStyle.id !== snapshot.id) return
+      // A newer local draft can supersede local feedback, but cannot acknowledge a host save.
+      if (write !== this.draftSequence && (!this.props.host || this.saveWarning?.draft)) return
       if ((this.props.host || hadPendingDraft) && revision === this.draftRevision) this.saveStyle(snapshot)
       this.showSaveWarning([
         i18n.t("Save failed. Please retry."),
@@ -431,18 +455,24 @@ export class App extends React.Component<AppProps, AppState> {
 
   toggleInspect = () => {
     if (this.state.mapTool) this.setMapTool(null)
-    this.setMapState(useEditorUiStore.getState().mapState === "inspect" ? "map" : "inspect")
+    this.setMapState(this.uiStore.getState().mapState === "inspect" ? "map" : "inspect")
   }
 
   setSideView = (view: AppSideView) => {
     if (this.state.mapTool) this.setMapTool(null)
-    useEditorUiStore.getState().setActiveSideView(view)
+    this.uiStore.getState().setActiveSideView(view)
     if (view !== "layers" && this.state.layerPreview) this.setState({ layerPreview: undefined })
     this.setStateInUrl()
   }
 
+  private get readOnlyPreview() {
+    return !!this.state.historyPreview || this.pickingPreview
+  }
+
   toggleModal = (modalName: ModalTypes) => {
-    useEditorUiStore.getState().toggleModal(modalName)
+    const ui = this.uiStore.getState()
+    if ((modalName === "open" || modalName === "export") && !ui.isOpen[modalName] && this.readOnlyPreview) return
+    ui.toggleModal(modalName)
   }
 
   handleExport = () => {
@@ -516,7 +546,7 @@ export class App extends React.Component<AppProps, AppState> {
       // A popup may already have closed and restored focus since keydown.
       if (this.state.mapTool) return
       if (!(e.target instanceof HTMLElement) ||
-          e.target.closest('[role="dialog"], [role="alertdialog"], [aria-haspopup], [data-slot="popover-content"]')) return
+          e.target.closest('[role="dialog"], [role="alertdialog"], [aria-haspopup], [data-slot="popover-content"], [data-wd-key="map:search-control"]')) return
       if (this.props.shortcutRoot) this.props.shortcutRoot.focus({ preventScroll: true })
       else e.target.blur()
       return
@@ -534,7 +564,7 @@ export class App extends React.Component<AppProps, AppState> {
       return
 
     if (
-      useEditorUiStore.getState().isOpen.shortcuts ||
+      this.uiStore.getState().isOpen.shortcuts ||
       document.activeElement === document.body ||
       document.activeElement === this.props.shortcutRoot ||
       document.activeElement === this.getMapLibreMap()?.getCanvas()
@@ -580,24 +610,54 @@ export class App extends React.Component<AppProps, AppState> {
   }
 
   private async initializeStyleStore() {
-    const store = await (this.props.host?.createStore ?? createStyleStore)(
+    this.initializing = true
+    const callbacks = [
       (mapStyle, opts) => {
-        if (!this.isUnmounted) this.onStyleChanged(mapStyle, opts)
+        if (this.isUnmounted || this.uiStore.getState().openFailed) return
+        this.onStyleChanged(mapStyle, this.initializing ? { ...opts, initialLoad: true, save: false } : opts)
+        if (this.initializing && !this.savedStyle && this.props.host) {
+          this.uiStore.setState({ openFailed: true, loadFailed: true })
+          this.setState({ saveStatus: "error" })
+          return
+        }
+        if (this.initializing && this.styleStore) this.finishLoading()
       },
       async (options) =>
         !this.isUnmounted && (await this.props.confirm(options)) && !this.isUnmounted,
       this.props.initialStyle,
-    )
+    ] satisfies Parameters<WorkbenchHost["createStore"]>
+    let store: StyleStorage
+    try {
+      store = this.props.host
+        ? await this.props.host.createStore(...callbacks)
+        : await createStyleStore(...callbacks, { embedded: !!this.props.shortcutRoot, uiStore: this.uiStore })
+    } catch (error) {
+      if (this.isUnmounted) return
+      this.uiStore.setState({
+        openFailed: true,
+        loadFailed: true,
+        infos: [i18n.t("Failed to open style. {{message}}", { message: String(error) })],
+      })
+      this.setState({ saveStatus: "error" })
+      return
+    }
     if (this.isUnmounted) {
       store.dispose?.()
       return
     }
     this.styleStore = store
+    if (this.savedStyle) this.finishLoading()
+  }
+
+  // A host can resolve its store before delivering the initial document.
+  private finishLoading() {
+    if (!this.savedStyle) return
+    this.initializing = false
     this.setState({ loaded: true })
     window.addEventListener("beforeunload", this.handleBeforeUnload)
     window.addEventListener("keydown", this.handleKeyPress)
     document.body.addEventListener("keyup", this.handleShortcutKeyUp)
-    this.uiUnsubscribe = useEditorUiStore.subscribe((next, prev) => {
+    this.uiUnsubscribe = this.uiStore.subscribe((next, prev) => {
       const shouldRender =
         next.selectedLayerIndex !== prev.selectedLayerIndex ||
         next.activeSideView !== prev.activeSideView ||
@@ -649,22 +709,24 @@ export class App extends React.Component<AppProps, AppState> {
     if (!this.pendingDraft) return
     const snapshot = this.pendingDraft
     this.pendingDraft = null
-    const write = this.props.host ? this.writeSequence : ++this.writeSequence
+    const write = ++this.draftSequence
     try {
       await this.styleStore?.save(snapshot, this.pendingValidation)
-      if (this.props.host) return
-      if (this.isUnmounted || write !== this.writeSequence || this.state.mapStyle.id !== snapshot.id) return
+      if (this.isUnmounted || write !== this.draftSequence || this.state.mapStyle.id !== snapshot.id) return
+      // A successful background write cannot clear a failed explicit host save.
+      if (this.props.host && this.saveWarning && !this.saveWarning.draft) return
+      this.clearSaveWarning()
       if (this.state.saveStatus === "saving" || this.state.saveStatus === "error") {
-        this.clearSaveWarning()
         this.setState({ saveStatus: this.hasUnsavedChanges() ? "idle" : "success" })
       }
     } catch (error) {
-      if (this.isUnmounted || write !== this.writeSequence || this.state.mapStyle.id !== snapshot.id) return
-      this.showSaveWarning([i18n.t("Draft could not be saved. Export your changes."), String(error)])
+      if (this.isUnmounted || write !== this.draftSequence || this.state.mapStyle.id !== snapshot.id) return
+      this.showSaveWarning([i18n.t("Draft could not be saved. Export your changes."), String(error)], true)
     }
   }
 
   scheduleSetStateInUrl = () => {
+    if (this.props.shortcutRoot) return
     if (this.urlStateTimer !== null) {
       globalThis.clearTimeout(this.urlStateTimer)
     }
@@ -689,7 +751,7 @@ export class App extends React.Component<AppProps, AppState> {
 
   async updateFonts(urlTemplate: string) {
     const request = ++this.fontsRequest
-    useEditorUiStore.setState(({ spec }) => ({
+    this.uiStore.setState(({ spec }) => ({
       fontNames: {},
       spec: updateRootSpec(spec, "glyphs", []),
     }))
@@ -705,12 +767,12 @@ export class App extends React.Component<AppProps, AppState> {
       if (this.isUnmounted || request !== this.fontsRequest) return
       const fonts = labels ? Object.keys(labels) : await downloadGlyphsMetadata(glyphUrl, this.resources)
       if (this.isUnmounted || request !== this.fontsRequest) return
-      if (labels) useEditorUiStore.setState({ fontNames: labels })
-      const uiState = useEditorUiStore.getState()
+      if (labels) this.uiStore.setState({ fontNames: labels })
+      const uiState = this.uiStore.getState()
       uiState.setSpec(updateRootSpec(uiState.spec, "glyphs", fonts))
     } catch (error) {
       if (this.isUnmounted || request !== this.fontsRequest) return
-      const ui = useEditorUiStore.getState()
+      const ui = this.uiStore.getState()
       ui.setSpec(updateRootSpec(ui.spec, "glyphs", []))
       ui.setInfos([i18n.t("Style resources could not be loaded."), String(error)])
     }
@@ -727,7 +789,7 @@ export class App extends React.Component<AppProps, AppState> {
       id, icons: icons ?? [],
     }))
     const icons = [...new Set(spriteSources.flatMap(source => source.icons))]
-    const state = useEditorUiStore.getState()
+    const state = this.uiStore.getState()
     if (
       state.spec.$root.sprite?.values &&
       isEqual(state.spec.$root.sprite.values, icons) &&
@@ -737,7 +799,7 @@ export class App extends React.Component<AppProps, AppState> {
     ) {
       return
     }
-    useEditorUiStore.setState({
+    this.uiStore.setState({
       spriteSources,
       spritePreviews: previews,
       spec: updateRootSpec(state.spec, "sprite", icons),
@@ -771,7 +833,7 @@ export class App extends React.Component<AppProps, AppState> {
           },
           (error: unknown) => {
             if (this.isUnmounted || this.spriteAtlases.get(key) !== atlas) return
-            useEditorUiStore
+            this.uiStore
               .getState()
               .setInfos([i18n.t("Style resources could not be loaded."), String(error)])
           },
@@ -805,7 +867,9 @@ export class App extends React.Component<AppProps, AppState> {
 
   // InputJson only emits a full document after validateStyleMin succeeds.
   private onValidatedJsonChange = (value: StyleSpecificationWithId) => {
-    this.onStyleChanged(value, { validatedStyle: value })
+    // Text edits belong to the open document. Only imports can allocate a new draft.
+    const edit = { ...value, id: this.state.mapStyle.id }
+    this.onStyleChanged(edit, { validatedStyle: edit })
   }
 
   onStyleChanged = (
@@ -816,6 +880,7 @@ export class App extends React.Component<AppProps, AppState> {
       editedLayerIndex?: number
     } = {},
   ): void => {
+    if (this.initializing && !opts.initialLoad) return
     if (this.state.historyPreview && !opts.restoreHistory && !opts.initialLoad) return
     if (
       !newStyle ||
@@ -826,17 +891,17 @@ export class App extends React.Component<AppProps, AppState> {
       typeof newStyle.sources !== "object" ||
       Array.isArray(newStyle.sources)
     ) {
-      useEditorUiStore
+      this.uiStore
         .getState()
         .setInfos([i18n.t("A style must contain a sources object and a layers array.")])
       return
     }
     if (hasInvalidLayerIds(newStyle.layers)) {
-      useEditorUiStore.getState().setInfos([i18n.t("Names must be non-empty and unique.")])
+      this.uiStore.getState().setInfos([i18n.t("Names must be non-empty and unique.")])
       return
     }
     if (opts.initialLoad || newStyle.id !== this.state.mapStyle.id) {
-      this.ai.setState({ ...emptyConversation, histories: new globalThis.Map(), settings: false })
+      this.ai.setState({ ...emptyConversation, histories: new globalThis.Map(), settings: false, approval: "ask" })
       if (this.state.mapTool === "ai") this.setMapTool(null)
     }
     this.draftRevision++
@@ -958,7 +1023,7 @@ export class App extends React.Component<AppProps, AppState> {
       : undefined
 
     if (newStyle["font-faces"] !== this.state.mapStyle["font-faces"]) {
-      useEditorUiStore.setState({ customFonts: Object.keys(newStyle["font-faces"] ?? {}) })
+      this.uiStore.setState({ customFonts: Object.keys(newStyle["font-faces"] ?? {}) })
     }
     if (newStyle.glyphs !== this.state.mapStyle.glyphs) {
       this.updateFonts(newStyle.glyphs as string)
@@ -968,25 +1033,26 @@ export class App extends React.Component<AppProps, AppState> {
     }
 
     if (opts.addRevision) {
+      if (errors.length) this.invalidRevisions.add(newStyle)
       this.revisionStore.addRevision(newStyle)
     }
     if (opts.save) {
       this.saveStyle(newStyle, errors.length ? "invalid" : "valid")
     }
 
-    const prevErrors = useEditorUiStore.getState().errors
+    const prevErrors = this.uiStore.getState().errors
     if (
       prevErrors.length !== mappedErrors.length ||
       (mappedErrors.length > 0 && !isEqual(prevErrors, mappedErrors))
     ) {
-      useEditorUiStore.getState().setErrors(mappedErrors)
+      this.uiStore.getState().setErrors(mappedErrors)
     }
     this.setState(
       {
         mapStyle: newStyle,
         dirtyMapStyle: dirtyMapStyle,
         layerPreview: undefined,
-        saveStatus: useEditorUiStore.getState().loadFailed
+        saveStatus: this.uiStore.getState().loadFailed
           ? "error"
           : this.saving
             ? "saving"
@@ -996,7 +1062,7 @@ export class App extends React.Component<AppProps, AppState> {
       },
       () => {
         // An open picker holds a local color draft. Resync it after undo/redo commits.
-        if (opts.addRevision === false) useActiveColorStore.getState().clearActiveColor()
+        if (opts.addRevision === false) this.uiStore.colors.getState().clearActiveColor()
         this.scheduleFetchSources()
         this.scheduleSetStateInUrl()
       },
@@ -1005,6 +1071,7 @@ export class App extends React.Component<AppProps, AppState> {
 
   onUndo = () => {
     if (this.state.historyPreview || this.state.assistantBusy) return
+    if (this.revisionStore.currentIdx <= 0) return
     const activeStyle = this.revisionStore.undo()
     if (activeStyle) this.onStyleChanged(activeStyle, { addRevision: false })
   }
@@ -1015,7 +1082,7 @@ export class App extends React.Component<AppProps, AppState> {
   })
 
   assertCartographyRevision = (expectedRevision: unknown, restoring = false) => {
-    const ui = useEditorUiStore.getState()
+    const ui = this.uiStore.getState()
     if (
       this.isUnmounted ||
       !this.state.loaded ||
@@ -1023,7 +1090,8 @@ export class App extends React.Component<AppProps, AppState> {
       (this.state.historyPreview && !restoring) ||
       ui.remoteSaving ||
       ui.loadFailed ||
-      ui.errors.length ||
+      (!restoring && ui.errors.length) ||
+      (restoring && (this.state.assistantBusy || this.saving)) ||
       Object.keys(ui.draftErrors).length
     )
       throw new Error("AI_EDITOR_NOT_READY：请等待加载、保存完成或修正样式错误")
@@ -1064,6 +1132,17 @@ export class App extends React.Component<AppProps, AppState> {
     this.assertCartographyRevision(expectedRevision, restoring)
     if (validateStyleMin(value).length || JSON.stringify(value).length > 4 * 1024 * 1024)
       throw new Error("AI_STYLE_INVALID：样式未通过校验")
+    if (restoring) {
+      const preview = this.state.historyPreview
+      const confirmed = await this.props.confirm({
+        title: "恢复为新草稿？",
+        description: "将用所选版本替换当前编辑内容。可以通过撤销回到当前版本。",
+        confirmText: "恢复",
+        cancelText: "取消",
+      })
+      if (!confirmed || this.state.historyPreview !== preview) return
+      this.assertCartographyRevision(expectedRevision, true)
+    }
     if (this.draftRevision !== expectedRevision) throw new Error("AI_REVISION_CONFLICT")
     this.onStyleChanged(
       { ...value, id: this.getDesignSnapshot().style.id },
@@ -1072,14 +1151,21 @@ export class App extends React.Component<AppProps, AppState> {
     this.setState({ historyPreview: undefined })
   }
 
+  previewRevision = (index: number | null) => {
+    const revision = index === null ? undefined : this.revisionStore.revisions[index]
+    if (revision && this.invalidRevisions.has(revision)) return
+    this.setState({ historyPreview: revision })
+  }
+
   onRedo = () => {
     if (this.state.historyPreview || this.state.assistantBusy) return
+    if (this.revisionStore.currentIdx >= this.revisionStore.revisions.length - 1) return
     const activeStyle = this.revisionStore.redo()
     if (activeStyle) this.onStyleChanged(activeStyle, { addRevision: false })
   }
 
   private reconcileLayerSelection(next: StyleSpecificationWithId) {
-    const ui = useEditorUiStore.getState()
+    const ui = this.uiStore.getState()
     const index = ui.selectedLayerIndex
     if (index === null) return
     const current = this.state.mapStyle.layers[index]
@@ -1153,7 +1239,7 @@ export class App extends React.Component<AppProps, AppState> {
 
   onLayerDestroy = (index: number) => {
     if (this.state.historyPreview || this.state.assistantBusy) return
-    const ui = useEditorUiStore.getState()
+    const ui = this.uiStore.getState()
     if (ui.selectedLayerIndex === index) ui.clearSelectedLayer()
     const layers = this.state.mapStyle.layers
     const remainingLayers = layers.slice(0)
@@ -1190,7 +1276,7 @@ export class App extends React.Component<AppProps, AppState> {
   }
 
   onLayerPreview = (index: number, layer?: LayerSpecification) => {
-    if (this.state.mapTool || useEditorUiStore.getState().selectedLayerIndex !== index) return
+    if (this.state.mapTool || this.uiStore.getState().selectedLayerIndex !== index) return
     this.previewLayer(index, layer)
   }
 
@@ -1230,19 +1316,20 @@ export class App extends React.Component<AppProps, AppState> {
   }
 
   setMapState = (newState: MapState) => {
-    useEditorUiStore.getState().setMapState(newState)
+    this.uiStore.getState().setMapState(newState)
     this.setStateInUrl()
   }
 
   openStyle = (styleObj: StyleSpecificationWithId, fileHandle?: FileSystemFileHandle) => {
-    const ui = useEditorUiStore.getState()
+    if (this.initializing || this.isUnmounted || this.readOnlyPreview) return
+    const ui = this.uiStore.getState()
     try {
       styleObj = prepareImport(parseImportedStyle(styleObj), this.state.mapStyle.id)
     } catch (error) {
       ui.setInfos([i18n.t("Failed to open style. {{message}}", { message: String(error) })])
       return
     }
-    this.ai.setState({ ...emptyConversation, histories: new globalThis.Map(), settings: false })
+    this.ai.setState({ ...emptyConversation, histories: new globalThis.Map(), settings: false, approval: "ask" })
     if (this.state.mapTool === "ai") this.setMapTool(null)
     if (this.pendingDraft) void this.flushPendingDraft()
     ui.setFileHandle(fileHandle ?? null)
@@ -1325,7 +1412,7 @@ export class App extends React.Component<AppProps, AppState> {
         return [id, entry.published.value]
       }),
     )
-    const current = useEditorUiStore.getState()
+    const current = this.uiStore.getState()
     if (
       Object.keys(next).length !== Object.keys(current.sources).length ||
       Object.entries(next).some(([id, entry]) => current.sources[id] !== entry)
@@ -1408,7 +1495,7 @@ export class App extends React.Component<AppProps, AppState> {
       lat: number
     }
   }) => {
-    useEditorUiStore.getState().setMapView(mapView)
+    this.uiStore.getState().setMapView(mapView)
   }
 
   onProjectionChange = (projectionType: ProjectionShortcut) => {
@@ -1446,11 +1533,12 @@ export class App extends React.Component<AppProps, AppState> {
 
   mapRenderer() {
     const { mapStyle, dirtyMapStyle } = this.state
-    const uiState = useEditorUiStore.getState()
+    const uiState = this.uiStore.getState()
     const displayedMapStyle = this.state.historyPreview || dirtyMapStyle || this.state.layerPreview || mapStyle
 
     const mapProps = {
       mapStyle: displayedMapStyle,
+      documentId: this.state.loaded && !dirtyMapStyle && !this.state.historyPreview ? mapStyle.id : undefined,
       replaceAccessTokens: this.replaceMapAccessTokens,
       onMapLoaded: this.handleMapLoaded,
       onMapRemoved: this.handleMapRemoved,
@@ -1463,10 +1551,15 @@ export class App extends React.Component<AppProps, AppState> {
         {...mapProps}
         onDataChange={this.handleMapDataChange}
         onChange={this.onMapChange}
-        options={uiState.maplibreGlDebugOptions}
+        options={this.props.shortcutRoot ? { ...uiState.maplibreGlDebugOptions, hash: false } : uiState.maplibreGlDebugOptions}
         inspectModeEnabled={uiState.mapState === "inspect"}
         designMode={!!this.state.mapTool}
-        onLayerSelect={this.onLayerSelect}
+        onLayerSelect={displayedMapStyle === mapStyle ? this.onLayerSelect : (index) => {
+          const selected = displayedMapStyle.layers[index]
+          if (!selected) return
+          const current = this.state.mapStyle.layers.findIndex(layer => layer.id === selected.id)
+          if (current !== -1) this.onLayerSelect(current)
+        }}
         projectionType={
           typeof displayedMapStyle.projection?.type === "string"
             ? displayedMapStyle.projection.type
@@ -1502,8 +1595,9 @@ export class App extends React.Component<AppProps, AppState> {
   }
 
   setStateInUrl = () => {
+    if (this.props.shortcutRoot) return
     const { mapStyle } = this.state
-    const { mapState, isOpen, selectedLayerIndex } = useEditorUiStore.getState()
+    const { mapState, isOpen, selectedLayerIndex } = this.uiStore.getState()
     const url = new URL(location.href)
     const hashVal = getCachedStyleHash(mapStyle)
     url.searchParams.set("layer", `${hashVal}~${selectedLayerIndex}`)
@@ -1528,49 +1622,29 @@ export class App extends React.Component<AppProps, AppState> {
   }
 
   getInitialStateFromUrl = (mapStyle: StyleSpecification) => {
+    if (this.props.shortcutRoot) return
     const url = new URL(location.href)
     const modalParam = url.searchParams.get("modal")
-    const uiState = useEditorUiStore.getState()
+    const uiState = this.uiStore.getState()
 
-    if (modalParam && modalParam !== "") {
-      const modals = modalParam.split(",")
-      const modalObj: { [key: string]: boolean } = {}
-      modals.forEach((modalName) => {
-        modalObj[modalName] = true
-      })
-
-      uiState.setModalState(modalObj as Record<ModalTypes, boolean>)
+    if (modalParam) {
+      for (const modal of modalParam.split(",")) {
+        if (isModalType(modal)) uiState.setModal(modal, true)
+      }
     }
 
     const view = url.searchParams.get("view")
-    if (view && view !== "") {
-      this.setMapState(view as MapState)
-    }
+    if (view && isMapState(view)) uiState.setMapState(view)
 
-    const path = url.searchParams.get("layer")
-    if (path) {
-      try {
-        const parts = path.split("~")
-        const [hashVal, selectedLayerIndex] = [parts[0], parseInt(parts[1], 10)]
-
-        let valid = true
-        if (hashVal !== "-") {
-          const currentHashVal = getCachedStyleHash(mapStyle)
-          if (currentHashVal !== parseInt(hashVal, 10)) {
-            valid = false
-          }
-        }
-        if (valid && mapStyle.layers[selectedLayerIndex]) {
-          uiState.setSelectedLayer(selectedLayerIndex, mapStyle.layers[selectedLayerIndex].id)
-        }
-      } catch (err) {
-        console.warn(err)
-      }
-    }
+    const match = /^(-|-?\d+)~(\d+)$/.exec(url.searchParams.get("layer") ?? "")
+    if (!match || (match[1] !== "-" && match[1] !== String(getCachedStyleHash(mapStyle)))) return
+    const index = Number(match[2])
+    const layer = mapStyle.layers[index]
+    if (layer) uiState.setSelectedLayer(index, layer.id)
   }
 
   onLayerSelect = (index: number) => {
-    const ui = useEditorUiStore.getState()
+    const ui = this.uiStore.getState()
     const layer = this.state.mapStyle.layers[index]
     if (!layer) return
     if (this.state.layerPreview) this.setState({ layerPreview: undefined })
@@ -1581,23 +1655,23 @@ export class App extends React.Component<AppProps, AppState> {
 
   onLayerClose = () => {
     if (this.state.layerPreview) this.setState({ layerPreview: undefined })
-    useEditorUiStore.getState().clearSelectedLayer()
+    this.uiStore.getState().clearSelectedLayer()
     this.setStateInUrl()
   }
 
   setModal(modalName: ModalTypes, value: boolean) {
-    useEditorUiStore.getState().setModal(modalName, value)
+    this.uiStore.getState().setModal(modalName, value)
     this.setStateInUrl()
   }
 
   onChangeMaplibreGlDebug = (key: string, checked: boolean) => {
-    const uiState = useEditorUiStore.getState()
+    const uiState = this.uiStore.getState()
     uiState.setMaplibreGlDebugOption(key as keyof typeof uiState.maplibreGlDebugOptions, checked)
   }
 
   render() {
     const { mapStyle } = this.state
-    const uiState = useEditorUiStore.getState()
+    const uiState = this.uiStore.getState()
     const { host } = this.props
     if (uiState.openFailed && host) return host.loadError(this)
     const {
@@ -1726,12 +1800,14 @@ export class App extends React.Component<AppProps, AppState> {
 
     return (
       <AppLayout
+        embedded={!!this.props.shortcutRoot}
+        loading={!this.state.loaded}
         toolbar={
           <AppToolbar
             mapStyle={mapStyle}
             actions={host?.actions(this)}
             onStyleNameChange={this.handleStyleNameChange}
-            previewing={!!this.state.historyPreview || this.pickingPreview}
+            previewing={!this.state.loaded || this.readOnlyPreview}
             onTogglePanels={this.state.mapTool ? () => {
               this.setMapTool(null)
               uiState.setPanelsVisible(false)
@@ -1740,19 +1816,19 @@ export class App extends React.Component<AppProps, AppState> {
             onExport={this.handleExport}
             saveDisabled={
               !this.state.loaded || !!this.state.assistantBusy ||
-              useEditorUiStore.getState().remoteSaving ||
+              this.uiStore.getState().remoteSaving ||
               !!this.state.historyPreview ||
               this.pickingPreview ||
               errors.length > 0 ||
-              Object.keys(useEditorUiStore.getState().draftErrors).length > 0 ||
-              useEditorUiStore.getState().loadFailed
+              Object.keys(this.uiStore.getState().draftErrors).length > 0 ||
+              this.uiStore.getState().loadFailed
             }
             saveStatus={this.state.saveStatus}
             saveTime={this.state.saveTime}
             inspectModeEnabled={mapState === "inspect"}
             onToggleModal={this.toggleModal}
           >
-            <div className="flex shrink-0 items-center gap-0 sm:mx-1 sm:gap-1 lg:mx-3">
+            <div className="flex shrink-0 items-center gap-0 @min-[40rem]/workbench:mx-1 @min-[40rem]/workbench:gap-1 @min-[64rem]/workbench:mx-3">
               <ToggleGroup
                 aria-label="地图工具"
                 spacing={1}
@@ -1768,7 +1844,7 @@ export class App extends React.Component<AppProps, AppState> {
                       title={label}
                       disabled={key !== this.state.mapTool && !!Object.keys(uiState.draftErrors).length}>
                       <Icon size={14} stroke={1.75} />
-                      <span className="hidden xl:inline">{label}</span>
+                      <span className="hidden @min-[80rem]/workbench:inline">{label}</span>
                     </ToggleGroupItem>
                   )
                 })}
@@ -1791,10 +1867,10 @@ export class App extends React.Component<AppProps, AppState> {
                   onClick={this.toggleInspect}
                 >
                   <IconListDetails data-icon="inline-start" stroke={1.75} />
-                  <span className="hidden xl:inline">{i18n.t("Inspect properties")}</span>
+                  <span className="hidden @min-[80rem]/workbench:inline">{i18n.t("Inspect properties")}</span>
                 </Button>
               </Tooltip>
-              <Separator orientation="vertical" className="mx-1 hidden h-4 sm:block" />
+              <Separator orientation="vertical" className="mx-1 hidden h-4 @min-[40rem]/workbench:block" />
               <Tooltip content="撤销样式修改" side="bottom">
                 <Button
                   variant="ghost"
@@ -1862,7 +1938,9 @@ export class App extends React.Component<AppProps, AppState> {
                   notes: notes.flatMap(note => saved.filter(item => item.id === note.id)),
                 }))}
                 tab={currentTool[0]}
-                busy={uiState.remoteSaving}
+                busy={uiState.remoteSaving || !!this.state.assistantBusy}
+                invalidRevisions={this.invalidRevisions}
+                canRestore={this.state.loaded && !uiState.loadFailed && !Object.keys(uiState.draftErrors).length}
                 ready={
                   this.state.loaded &&
                   !this.state.historyPreview &&
@@ -1877,11 +1955,7 @@ export class App extends React.Component<AppProps, AppState> {
                 historyTimes={this.revisionStore.createdAt}
                 historyIndex={this.revisionStore.currentIdx}
                 previewIndex={this.state.historyPreview ? this.revisionStore.revisions.indexOf(this.state.historyPreview) : null}
-                onPreview={(index) =>
-                  this.setState({
-                    historyPreview: index === null ? undefined : this.revisionStore.revisions[index],
-                  })
-                }
+                onPreview={this.previewRevision}
                 replace={this.replaceCartography}
                 onPickPreview={this.onPickPreview}
                 apply={this.applyCartography}
@@ -1933,5 +2007,10 @@ export class App extends React.Component<AppProps, AppState> {
 
 export default function ConfirmableApp(props: Omit<React.ComponentProps<typeof App>, "confirm">) {
   const confirm = useConfirm()
-  return <App {...props} confirm={confirm} />
+  const [uiStore] = React.useState(() => props.uiStore ?? createEditorUiStore())
+  return (
+    <EditorUiContext.Provider value={uiStore}>
+      <App {...props} uiStore={uiStore} confirm={confirm} />
+    </EditorUiContext.Provider>
+  )
 }

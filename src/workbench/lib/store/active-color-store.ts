@@ -1,4 +1,4 @@
-import { create } from "zustand"
+import { create, type StateCreator } from "zustand"
 
 interface ActiveColorState {
   activeId: string | null
@@ -8,10 +8,16 @@ interface ActiveColorState {
   clearActiveColor: () => void
 }
 
-export const useActiveColorStore = create<ActiveColorState>((set) => ({
+const initialState: StateCreator<ActiveColorState> = (set) => ({
   activeId: null,
   activeColor: null,
   setActiveColor: (id, color) => set({ activeId: id, activeColor: color }),
   updateColor: (color) => set({ activeColor: color }),
   clearActiveColor: () => set({ activeId: null, activeColor: null }),
-}))
+})
+
+export function createActiveColorStore() {
+  return create<ActiveColorState>(initialState)
+}
+
+export const useActiveColorStore = createActiveColorStore()

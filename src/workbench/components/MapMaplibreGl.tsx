@@ -51,6 +51,7 @@ type MapMaplibreGlInternalProps = {
   onMapRemoved?(map: Map): unknown
   onLayerSelect(index: number): void
   mapStyle: StyleSpecification
+  documentId?: string
   inspectModeEnabled: boolean
   designMode?: boolean
   options?: Partial<MapOptions> & {
@@ -177,6 +178,7 @@ const MapMaplibreGlInternal: React.FC<MapMaplibreGlInternalProps> = React.memo(
     onMapRemoved,
     onLayerSelect,
     mapStyle,
+    documentId,
     inspectModeEnabled,
     useMap = useMapInstance,
     designMode = false,
@@ -189,6 +191,12 @@ const MapMaplibreGlInternal: React.FC<MapMaplibreGlInternalProps> = React.memo(
   }) => {
     const [container, setContainer] = React.useState<HTMLElement | null>(null)
     const initialViewRef = React.useRef<MapViewState | null>(null)
+    const homeDocument = React.useRef<string | undefined>(undefined)
+    React.useLayoutEffect(() => {
+      if (!documentId || documentId === homeDocument.current) return
+      homeDocument.current = documentId
+      initialViewRef.current = { center: mapStyle.center ?? [0, 0], zoom: mapStyle.zoom ?? 0 }
+    }, [documentId, mapStyle])
 
     const resolvedStyle = React.useMemo(
       () => replaceAccessTokens(mapStyle),

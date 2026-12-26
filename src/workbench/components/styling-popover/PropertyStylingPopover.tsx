@@ -8,7 +8,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "../../ui/components/ta
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../ui/components/tooltip"
 import { type LayerFieldMetadata } from "../../hooks/use-layer-field-metadata"
 import labelFromFieldName from "../../lib/label-from-field-name"
-import { useEditorUiStore } from "../../lib/store/editor-ui-store"
+import { useEditorUiApi } from "../../lib/store/editor-ui-store"
 import { validateSpecValue } from "../../../spec-validation"
 import {
   collapseToFixedValue,
@@ -18,6 +18,7 @@ import {
   isStyleList,
   parsePropertyStyle,
   serializePropertyStyle,
+  validateStyleModel,
   type PropertyStyleModel,
   type StyleModeId,
 } from "../../../style-property-mode"
@@ -82,6 +83,7 @@ const PropertyStylingPopoverBody: React.FC<PropertyStylingPopoverBodyProps> = ({
   fixedEditor,
   extraActions,
 }) => {
+  const uiStore = useEditorUiApi()
   const { t } = useTranslation()
   const [view, setView] = useState<"json" | "visual" | null>(null)
   const [invalidJson, setInvalidJson] = useState(false)
@@ -121,14 +123,13 @@ const PropertyStylingPopoverBody: React.FC<PropertyStylingPopoverBodyProps> = ({
   }
 
   const commitModel = (nextModel: PropertyStyleModel) => {
-    const serialized = serializePropertyStyle(nextModel, fieldSpec)
-    const errors = validateSpecValue(serialized, fieldSpec, fieldName, fieldType)
+    const errors = validateStyleModel(nextModel, fieldSpec, fieldName, fieldType)
     if (errors.length > 0) {
       setValidationError(errors.join("; "))
       return
     }
     setValidationError("")
-    onChange(serialized)
+    onChange(serializePropertyStyle(nextModel, fieldSpec))
   }
 
   const switchToMode = (targetMode: StyleModeId) => {
@@ -136,7 +137,7 @@ const PropertyStylingPopoverBody: React.FC<PropertyStylingPopoverBodyProps> = ({
     setPendingMode(null)
     setView("visual")
     if (targetMode === "fixed") {
-      const currentZoom = useEditorUiStore.getState().mapView.zoom
+      const currentZoom = uiStore.getState().mapView.zoom
       const collapsed = collapseToFixedValue(value, fieldSpec, currentZoom)
       setValidationError("")
       onChange(collapsed)

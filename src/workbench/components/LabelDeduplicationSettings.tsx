@@ -15,7 +15,7 @@ export default function LabelDeduplicationSettings({
   const { t } = useTranslation()
   const fields = useLayerFieldMetadata(layer).map(({ name }) => name)
   const config = labelDeduplication(layer)
-  const update = (enabled: boolean, field = config?.field) =>
+  const update = (enabled: boolean, field: string | undefined) =>
     onChange(null, "metadata", {
       ...(typeof layer.metadata === "object" && layer.metadata !== null
         ? (layer.metadata as Record<string, unknown>)
@@ -29,7 +29,7 @@ export default function LabelDeduplicationSettings({
         <Switch
           aria-label={t("Deduplicate polygon labels")}
           checked={!!config}
-          onCheckedChange={(enabled) => update(enabled)}
+          onCheckedChange={(enabled) => update(enabled, config?.field)}
         />
       </div>
       {config && (

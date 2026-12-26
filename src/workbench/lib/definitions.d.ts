@@ -38,6 +38,4 @@ export type MappedError = {
   }
 }
 
-export type MappedLayerErrors = {
-  [key in LayerSpecification as string]: { message: string }
-}
+export type MappedLayerErrors = Record<string, { message: string }>

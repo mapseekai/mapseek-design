@@ -1,4 +1,4 @@
-import { useEditorUiStore } from "../lib/store/editor-ui-store"
+import { useEditorUiApi } from "../lib/store/editor-ui-store"
 import { ExpressionForm } from "./ExpressionForm"
 import { validateSpecValue } from "../../spec-validation"
 import { StructuredExpressionEditor } from "./StructuredValueEditor"
@@ -46,11 +46,12 @@ const ExpressionProperty: React.FC<ExpressionPropertyProps> = ({
   const undoDisabled = canUndo ? !canUndo() : true
   const [draft, setDraft] = React.useState(value)
   const [editError, setEditError] = React.useState("")
+  const uiStore = useEditorUiApi()
   const draftId = React.useId()
   React.useEffect(() => {
-    useEditorUiStore.getState().setDraftErrors(draftId, [])
-    return () => useEditorUiStore.getState().setDraftErrors(draftId, [])
-  }, [value, draftId])
+    uiStore.getState().setDraftErrors(draftId, [])
+    return () => uiStore.getState().setDraftErrors(draftId, [])
+  }, [value, draftId, uiStore])
   const [previousValue, setPreviousValue] = React.useState(value)
   if (!Object.is(previousValue, value)) {
     setPreviousValue(value)
@@ -69,7 +70,7 @@ const ExpressionProperty: React.FC<ExpressionPropertyProps> = ({
         )
         .join("; "),
     )
-    useEditorUiStore.getState().setDraftErrors(draftId, errors)
+    uiStore.getState().setDraftErrors(draftId, errors)
     if (!errors.length && next !== null && typeof next === "object") onChange(next)
   }
   const outputType: string | undefined = fieldSpec?.type

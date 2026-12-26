@@ -6,7 +6,7 @@ import publicSources from "../../config/styles.json"
 import type { StyleStorage, StyleSpecificationWithId } from "../definitions"
 
 const storagePrefix = "mapseek-design"
-const stylePrefix = "style"
+const stylePrefix = storagePrefix + ":style:"
 const storageKeys = {
   latest: [storagePrefix, "latest_style"].join(":"),
   invalid: [storagePrefix, "last_invalid_style"].join(":"),
@@ -25,32 +25,16 @@ function loadStoredStyles() {
   const styles = []
   for (let i = 0; i < window.localStorage.length; i++) {
     const key = window.localStorage.key(i)
-    if (key !== null && isStyleKey(key)) {
-      styles.push(fromKey(key))
+    if (key?.startsWith(stylePrefix) && key.length > stylePrefix.length) {
+      styles.push(key.slice(stylePrefix.length))
     }
   }
   return styles
 }
 
-function isStyleKey(key: string) {
-  const parts = key.split(":")
-  return parts.length === 3 && parts[0] === storagePrefix && parts[1] === stylePrefix
-}
-
-// Load style id from key
-function fromKey(key: string) {
-  if (!isStyleKey(key)) {
-    throw new Error("Key is not a valid style key")
-  }
-
-  const parts = key.split(":")
-  const styleId = parts[2]
-  return styleId
-}
-
 // Calculate key that identifies the style with a version
 function styleKey(styleId: string) {
-  return [storagePrefix, stylePrefix, styleId].join(":")
+  return stylePrefix + styleId
 }
 
 // A file's exported ID is not permission to overwrite a local draft.
@@ -110,9 +94,8 @@ function readDraft(id: string, raw: string) {
 // Include inactive drafts and invalid backups. Never normalize unrelated fields
 // through parseImportedStyle during migration, or overwrite unparseable input.
 function migrateDrafts() {
-  const validPrefix = storagePrefix + ":style:"
   for (const key of Object.keys(window.localStorage)) {
-    const valid = key.startsWith(validPrefix)
+    const valid = key.startsWith(stylePrefix)
     if (!valid && !key.startsWith(storagePrefix + ":invalid:")) continue
     try {
       const raw = window.localStorage.getItem(key)
@@ -122,7 +105,7 @@ function migrateDrafts() {
       const clean = style.stripAccessTokens(draft)
       if (clean === draft || window.localStorage.getItem(key) !== raw) continue
       window.localStorage.setItem(key, JSON.stringify(clean))
-      if (valid) rememberTokens(key.slice(validPrefix.length), draft)
+      if (valid) rememberTokens(key.slice(stylePrefix.length), draft)
     } catch {
       // Leave damaged or unwritable entries available for recovery.
     }

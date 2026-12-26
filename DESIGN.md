@@ -253,8 +253,6 @@ components:
 
 # Mapseek UI Design Rules
 
-[Chinese version](./DESIGN.zh-CN.md)
-
 ## Overview
 
 Mapseek UI is the working interface for GIS analysis, map styling, data inspection, and resource management. Its character is **precision-first technical minimalism**: compact, calm, and explicit about state. It should feel like a calibrated professional instrument, not a marketing site. Maps, rasters, charts, coordinates, schemas, and resource metadata are the visual content; chrome exists to organize and operate on that content.
@@ -272,6 +270,10 @@ The defining visual rhythm is a near-neutral canvas, micro-radius 1px-bounded su
 - Desktop-first data and panel layouts remain understandable when space narrows.
 
 ### Source of Truth
+
+In Mapseek Design, edit the theme in `src/workbench/ui/styles/globals.css`, primitives in `src/workbench/ui/components/` and blocks in `src/workbench/ui/blocks/`. Workbench-specific layout rules live in `src/workbench/styles/editor-overrides.css`. Preview the integrated editor through `demo/workbench.ts` with `bun run dev`.
+
+The following paths and all `registry/` and `packages/docs/` references below belong to the upstream Mapseek UI repository. Consult them when updating the imported components.
 
 - `registry/theme/registry.json` owns the runtime theme variables, including dark-theme values, shadow and elevation scales, motion, charts, categories, and sidebar tokens.
 - `registry/ui/` owns primitive variants, sizing, keyboard behavior, and accessibility.
@@ -410,7 +412,7 @@ Mapseek uses a **token-driven micro-radius scale** derived from `--radius` (defa
 - Icon-only controls are square and follow the 24px, 28px, 32px, 36px, and 40px (`xl`) size scale. The `xl` tier uses a 20px icon and is reserved for toolbars with an inner row at least 40px high.
 - Tabler Icons are the default icon language. Within a toolbar or row, keep icon size and stroke consistent.
 - Separators are 1px; do not stack outlines, use thick strokes, or add decorative frames to create hierarchy.
-- Preserve `public/img/mapseek.png` in its full, transparent, unmodified form.
+- Preserve upstream Mapseek UI’s `public/img/mapseek.png` in its full, transparent, unmodified form. This workbench uses `src/workbench/assets/mapseek-mark.svg`.
 - Checkerboards, color ramps, glyph samples, and map thumbnails belong only inside clearly bounded data-preview regions.
 
 ## Components
@@ -419,7 +421,9 @@ Components follow a fixed ownership model: theme → primitives → domain block
 
 ### Styling ownership and lint
 
-Run `pnpm lint:all` after changes. `shadcn/no-restyle`, `shadcn/no-raw-colors`,
+In this repository run `bun run lint` (Oxlint and Knip), `bun run typecheck` and `bun run test`. Check the integrated UI with `bun run build:demo --base=/mapseek-design/`.
+
+The following lint instructions apply to the upstream Mapseek UI checkout only. Run `pnpm lint:all` there after changes. `shadcn/no-restyle`, `shadcn/no-raw-colors`,
 `shadcn/no-unknown-classes`, and `shadcn/require-static-classes` run via Oxlint
 (`.oxlintrc.json`); `packages/docs/src/showcases` and `examples` also enforce `shadcn/no-inline-styles`.
 `shadcn/no-restyle` checks primitive consumers while `registry/ui` owns the implementations.

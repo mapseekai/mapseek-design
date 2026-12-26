@@ -3,7 +3,7 @@ import { IconPlus, IconTrash } from "@tabler/icons-react"
 import { InputEnum, InputString } from "../ui/blocks/form-inputs/index"
 import { Button } from "../ui/components/button"
 import { useTranslation } from "react-i18next"
-import { useEditorUiStore } from "../lib/store/editor-ui-store"
+import { useEditorUiApi } from "../lib/store/editor-ui-store"
 import Block from "./Block"
 import InputJson from "./InputJson"
 import InputSelect from "./InputSelect"
@@ -21,6 +21,7 @@ export default function SourcePropertyEditor({
   validate(value: unknown): string[]
 }) {
   const { t } = useTranslation()
+  const uiStore = useEditorUiApi()
   const mapping = value !== null && typeof value === "object" && !Array.isArray(value)
   const single = useRef<string | undefined>(undefined)
   const perLayer = useRef<Record<string, unknown>>({})
@@ -54,7 +55,7 @@ export default function SourcePropertyEditor({
               <div key={key} className={grid}>
                 <InputString aria-label={t("Source Layer")} value={key} onChange={next => {
                   if (!next?.trim() || (key !== next && Object.hasOwn(fields, next))) {
-                    useEditorUiStore.getState().setInfos([t("Names must be non-empty and unique.")])
+                    uiStore.getState().setInfos([t("Names must be non-empty and unique.")])
                     return
                   }
                   onChange(Object.fromEntries(rows.map(([k, v]) => [key === k ? next : k, v])))
@@ -82,7 +83,7 @@ export default function SourcePropertyEditor({
   const entries = Object.entries(record)
   const rename = (old: string, next: string | undefined) => {
     if (!next || (next !== old && Object.hasOwn(record, next))) {
-      useEditorUiStore.getState().setInfos([t("Names must be non-empty and unique.")])
+      uiStore.getState().setInfos([t("Names must be non-empty and unique.")])
       return
     }
     onChange(Object.fromEntries(entries.map(([key, item]) => [key === old ? next : key, item])))

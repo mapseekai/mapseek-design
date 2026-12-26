@@ -1,3 +1,4 @@
+import { useEditorUiApi } from "../lib/store/editor-ui-store"
 import { trackRun } from "../lib/ai-run"
 import { direct, PlanDecision, ReviewCards, RunPicker } from "./CartographyRun"
 import { ContextMeter } from "./ContextMeter"
@@ -64,6 +65,7 @@ type Props = Cartography & {
   onBusyChange: (busy: boolean) => void
 }
 export default function AICartographyPanel(props: Props) {
+  const uiStore = useEditorUiApi()
   const { session, ready, onBusyChange } = props
   const profiles = useStore(session, (s) => s.profiles)
   const chatId = useStore(session, (s) => s.chatId)
@@ -150,6 +152,7 @@ export default function AICartographyPanel(props: Props) {
     })
   }
   const { style } = props.getSnapshot()
+  const title = typeof style.name === "string" && style.name ? style.name : "当前地图"
   const visibleNotes = runningNotes.length ? runningNotes : notes
   const order = useMemo(() => {
     const keys = mapNotesStorageKeys(style.id)
@@ -162,8 +165,10 @@ export default function AICartographyPanel(props: Props) {
   }, [style.id, visibleNotes])
   useEffect(() => {
     if (!addingNote) return
+    const root = composerBox.current?.closest<HTMLElement>("[data-workbench-root]")
     const escape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return
+      if (event.key !== "Escape" || event.repeat || event.defaultPrevented || event.isComposing) return
+      if (root && (!(event.target instanceof Element) || event.target.closest("[data-workbench-root]") !== root)) return
       if (event.target instanceof Element && event.target.closest('[role="dialog"], [role="listbox"]')) return
       event.preventDefault()
       event.stopPropagation()
@@ -292,6 +297,7 @@ export default function AICartographyPanel(props: Props) {
               cancelText: "停止",
             }),
           session.getState().approval,
+          uiStore,
         )
         let skippedCompression = false
         let applied = false
@@ -461,8 +467,8 @@ export default function AICartographyPanel(props: Props) {
       )}
       <div className="flex items-center gap-2 border-b border-border px-4 py-2">
         <IconStack2 className="size-4 shrink-0 text-primary" />
-        <span className="truncate text-body-md-medium" title={style.name}>
-          {style.name || "当前地图"}
+        <span className="truncate text-body-md-medium" title={title}>
+          {title}
         </span>
         <span className="shrink-0 text-muted-foreground">{style.layers.length} 个图层</span>
         <Button

@@ -168,83 +168,105 @@ export const useMapInstance = ({
     let hasLoaded = false
     const releasePmtilesProtocol = acquirePmtilesProtocol()
 
-    if (resources) MapLibreGl.addProtocol(resources.protocol, resources.load)
-    const transformRequest = async (url: string, type: ResourceType = "Unknown"): Promise<RequestParameters> => {
-      const request = (await callbacksRef.current.transformRequest?.(url, type)) ?? { url }
-      return resources?.transform(url, type, request) ?? request
-    }
-
-    const mapOpts: MapOptions = {
-      ...options,
-      container,
-      transformRequest,
-      style: resolveStyle
-        ? {
-            version: 8,
-            sources: {},
-            layers: [],
-            ...(mapStyle.center && { center: mapStyle.center }),
-            ...(mapStyle.zoom !== undefined && { zoom: mapStyle.zoom }),
-            ...(mapStyle.pitch !== undefined && { pitch: mapStyle.pitch }),
-            ...(mapStyle.bearing !== undefined && { bearing: mapStyle.bearing }),
-          }
-        : prepareStyle?.(mapStyle) ?? mapStyle,
-      hash: true,
-      maxZoom: 24,
-      attributionControl: false,
-      maplibreLogo: false,
-      localIdeographFontFamily: false,
-    }
-
-    const mapInstance = new MapLibreGl.Map(mapOpts)
-    stylePending.current = true
-    mapRef.current = mapInstance
-    appliedStyle.current = resolveStyle ? null : mapStyle
-
-    const mapViewChange = () => {
-      if (cancelled) return
-      const handleChange = callbacksRef.current.onChange
-      if (!handleChange) return
-      const center = mapInstance.getCenter()
-      const zoom = mapInstance.getZoom()
-      handleChange({ center, zoom })
-    }
-
-    mapInstance.on("style.load", () => {
-      if (cancelled) return
-      stylePending.current = false
-      setMap(mapInstance)
-      if (!hasLoaded) {
-        hasLoaded = true
-        callbacksRef.current.onMapLoaded?.(mapInstance)
-      }
-    })
-
-    mapInstance.on("data", (e) => {
-      if (cancelled || e.dataType !== "source" || !("tile" in e)) return
-      callbacksRef.current.onDataChange?.({ map: mapInstance })
-    })
-
-    mapInstance.on("error", (e) => {
-      console.log("ERROR", e)
-    })
-
-    mapInstance.on("dragend", mapViewChange)
-    // MapLibre emits zoom as the camera animates, before the gesture ends.
-    mapInstance.on("zoom", mapViewChange)
-    mapInstance.on("zoomend", mapViewChange)
-
-    mapViewChange()
-
-    return () => {
+    let resourceRegistered = false
+    const dispose = () => {
       cancelled = true
-      callbacksRef.current.onMapRemoved?.(mapInstance)
-      mapInstance.remove()
-      releasePmtilesProtocol()
-      if (resources) MapLibreGl.removeProtocol(resources.protocol)
+      const instance = mapRef.current
       mapRef.current = null
       appliedStyle.current = null
       setMap(null)
+      try {
+        if (instance) {
+          try {
+            callbacksRef.current.onMapRemoved?.(instance)
+          } finally {
+            instance.remove()
+          }
+        }
+      } finally {
+        try {
+          if (resources && resourceRegistered) MapLibreGl.removeProtocol(resources.protocol)
+        } finally {
+          releasePmtilesProtocol()
+        }
+      }
+    }
+
+    try {
+      if (resources) {
+        MapLibreGl.addProtocol(resources.protocol, resources.load)
+        resourceRegistered = true
+      }
+      const transformRequest = async (url: string, type: ResourceType = "Unknown"): Promise<RequestParameters> => {
+        const request = (await callbacksRef.current.transformRequest?.(url, type)) ?? { url }
+        return resources?.transform(url, type, request) ?? request
+      }
+
+      const mapOpts: MapOptions = {
+        ...options,
+        container,
+        transformRequest,
+        style: resolveStyle
+          ? {
+              version: 8,
+              sources: {},
+              layers: [],
+              ...(mapStyle.center && { center: mapStyle.center }),
+              ...(mapStyle.zoom !== undefined && { zoom: mapStyle.zoom }),
+              ...(mapStyle.pitch !== undefined && { pitch: mapStyle.pitch }),
+              ...(mapStyle.bearing !== undefined && { bearing: mapStyle.bearing }),
+            }
+          : prepareStyle?.(mapStyle) ?? mapStyle,
+        hash: options.hash ?? true,
+        maxZoom: 24,
+        attributionControl: false,
+        maplibreLogo: false,
+        localIdeographFontFamily: false,
+      }
+
+      const mapInstance = new MapLibreGl.Map(mapOpts)
+      stylePending.current = true
+      mapRef.current = mapInstance
+      appliedStyle.current = resolveStyle ? null : mapStyle
+
+      const mapViewChange = () => {
+        if (cancelled) return
+        const handleChange = callbacksRef.current.onChange
+        if (!handleChange) return
+        const center = mapInstance.getCenter()
+        const zoom = mapInstance.getZoom()
+        handleChange({ center, zoom })
+      }
+
+      mapInstance.on("style.load", () => {
+        if (cancelled) return
+        stylePending.current = false
+        setMap(mapInstance)
+        if (!hasLoaded) {
+          hasLoaded = true
+          callbacksRef.current.onMapLoaded?.(mapInstance)
+        }
+      })
+
+      mapInstance.on("data", (e) => {
+        if (cancelled || e.dataType !== "source" || !("tile" in e)) return
+        callbacksRef.current.onDataChange?.({ map: mapInstance })
+      })
+
+      mapInstance.on("error", (e) => {
+        console.log("ERROR", e)
+      })
+
+      mapInstance.on("dragend", mapViewChange)
+      // MapLibre emits zoom as the camera animates, before the gesture ends.
+      mapInstance.on("zoom", mapViewChange)
+      mapInstance.on("zoomend", mapViewChange)
+
+      mapViewChange()
+      return dispose
+    } catch (error) {
+      dispose()
+      throw error
     }
   }, [container, resources])
 

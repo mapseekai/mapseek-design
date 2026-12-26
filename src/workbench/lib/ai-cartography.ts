@@ -4,7 +4,7 @@ import type { MapPlan } from "./ai-run"
 import type { MapDesignHost, PickContext } from "../components/MapDesignTools"
 import { applyAIStyle, boundedAIResult, searchAILayers } from "./ai-style"
 import { captureMap, mapViewport, moveMap, queryMap } from "./ai-map-runtime"
-import { useEditorUiStore } from "./store/editor-ui-store"
+import { type EditorUiStore, useEditorUiStore } from "./store/editor-ui-store"
 
 export type ApprovalMode = "ask" | "assisted" | "full"
 
@@ -17,6 +17,7 @@ export function cartographyTools(
   request: AbortController,
   approve: (title: string, detail: string) => Promise<boolean>,
   mode: ApprovalMode = "ask",
+  uiStore: EditorUiStore = useEditorUiStore,
 ) {
   let expected = current().getSnapshot().revision
   function assertCurrent() {
@@ -73,7 +74,7 @@ export function cartographyTools(
     assertCurrent()
     const { style } = current().getSnapshot()
     if (name === "map_apply_transaction" || name === "map_apply_selection") preview(name, args)
-    if (name === "map_validate" && args.transaction) applyAIStyle(style, args.transaction)
+    if (name === "map_validate" && Object.hasOwn(args, "transaction")) applyAIStyle(style, args.transaction)
     if (name === "map_search_layers") searchAILayers(style, args)
   }
   function review(name: string, args: Args) {
@@ -110,7 +111,7 @@ export function cartographyTools(
     }
     const { map, getSnapshot } = current()
     const { style, revision } = getSnapshot()
-    const ui = useEditorUiStore.getState()
+    const ui = uiStore.getState()
     let result: unknown
     switch (name) {
       case "map_get_context": {
@@ -146,7 +147,7 @@ export function cartographyTools(
         result = { draftRevision: revision, ...searchAILayers(style, args) }
         break
       case "map_validate": {
-        if (args.transaction)
+        if (Object.hasOwn(args, "transaction"))
           result = { valid: true, changedLayers: applyAIStyle(style, args.transaction).changedLayers }
         else {
           const errors = validateStyleMin(style)

@@ -9,6 +9,7 @@ import {
   getSupportedStyleModes,
   parsePropertyStyle,
   serializePropertyStyle,
+  validateStyleModel,
   type PropertyStyleModel,
 } from "./style-property-mode.js"
 
@@ -339,6 +340,69 @@ describe("visual line-width edits", () => {
     const saved = serializePropertyStyle(model, spec)
     for (const zoom of [0, 5, 10]) {
       expect(evaluate(saved, zoom, 5)).toBeCloseTo(evaluate(expr, zoom, 5))
+    }
+  })
+})
+
+describe("visual property round trips", () => {
+  const spec = latest.paint_line["line-width"]
+
+  it.each([[0, 0], [0, 0.8], [0.6, 0], [0.6, 0.9]])("keeps cubic-bezier endpoints %s, %s", (x, y) => {
+    const expr = ["interpolate", ["cubic-bezier", 0.2, 0.3, x, y], ["zoom"], 1, 2, 10, 3]
+    const model = parsePropertyStyle(expr, spec)
+    expect(serializePropertyStyle(model, spec)).toEqual(expr)
+    if (model.mode !== "zoom") throw Error("zoom expected")
+    model.stops[1].value = 4
+    expect(serializePropertyStyle(model, spec)).toEqual([...expr.slice(0, -1), 4])
+  })
+
+  it("distinguishes field names after editing a fallback, a stop and a matrix", () => {
+    const get = ["get", " w "]
+    for (const expr of [
+      ["number", get, 1],
+      ["match", get, 4, 4, 1],
+      ["step", get, 1, 4, 4],
+      ["interpolate", ["linear"], get, 1, 1, 4, 4],
+    ]) {
+      const model = parsePropertyStyle(expr, spec)
+      if (model.mode !== "property") throw Error("property expected")
+      const saved = serializePropertyStyle({ ...model, defaultValue: 3 }, spec)
+      const compiled = createPropertyExpression(saved, "line-width", spec as Parameters<typeof createPropertyExpression>[2])
+      if (compiled.result === "error") throw Error(JSON.stringify(compiled.value))
+      expect(compiled.value.evaluate({ zoom: 1 }, { type: "LineString", properties: { w: 1, " w ": 4 } })).toBe(4)
+    }
+    for (const preferNumericGrid of [true, false]) {
+      const model = createDefaultModelForMode("zoom_property", 2, spec, {
+        defaultProperty: " w ", preferNumericGrid, sampleValues: ["A"],
+      })
+      if (model.mode !== "zoom_property") throw Error("matrix expected")
+      model.matrixFallback[0] = 3
+      model.gridValues[0][0] = 3
+      const saved = serializePropertyStyle(model, spec)
+      expect(JSON.stringify(saved)).toContain(JSON.stringify(get))
+      expect(validateSpecValue(saved, spec, "line-width", "paint")).toEqual([])
+    }
+  })
+
+  it.each(["", "   "])("rejects an empty field %j without substituting a different key", key => {
+    const expr = ["number", ["get", key], 1]
+    const model = parsePropertyStyle(expr, spec)
+    expect(serializePropertyStyle(model, spec)).toEqual(expr)
+    expect(validateStyleModel(model, spec, "line-width", "paint")).toContain("A property name is required.")
+  })
+
+  it("keeps decimal, boolean and mixed samples typed and legal categories unchanged", () => {
+    for (const sampleValues of [[1.5], [false, true], [1, "1", false], [1, 2], ["a", "b"], []]) {
+      for (const mode of ["property", "zoom_property"] as const) {
+        const model = createDefaultModelForMode(mode, 2, spec, { defaultProperty: "w", sampleValues })
+        const saved = serializePropertyStyle(model, spec)
+        expect(validateSpecValue(saved, spec, "line-width", "paint")).toEqual([])
+        if (mode === "property") {
+          if (sampleValues.includes(false) || sampleValues.includes(1.5)) {
+            expect(saved).toEqual(["case", ...sampleValues.flatMap(v => [["==", ["get", "w"], v], 2]), 2])
+          } else expect(saved).toEqual(["match", ["get", "w"], ...(sampleValues.length ? sampleValues : ["primary"]).flatMap(v => [v, 2]), 2])
+        }
+      }
     }
   })
 })

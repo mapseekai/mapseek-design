@@ -10,19 +10,22 @@
 @source "../**/*.{ts,tsx,js,jsx}";
 
 @layer base {
-  html:has(.mapseek-workbench) {
+  html:has(.mapseek-workbench[data-standalone]) {
     box-sizing: border-box;
     height: 100%;
   }
 
-  .mapseek-workbench,
+  .mapseek-workbench {
+    box-sizing: border-box;
+  }
+
   .mapseek-workbench *,
   .mapseek-workbench *::before,
   .mapseek-workbench *::after {
     box-sizing: inherit;
   }
 
-  body:has(.mapseek-workbench) {
+  body:has(.mapseek-workbench[data-standalone]) {
     min-height: 100vh;
     margin: 0;
     overflow: hidden;

@@ -5,7 +5,7 @@ import { IconTrash, IconPlaylistAdd } from "@tabler/icons-react"
 import latest from "../../style-spec"
 
 import JsonFieldButton from "./JsonFieldButton"
-import { useEditorUiStore } from "../lib/store/editor-ui-store"
+import { useEditorUiApi } from "../lib/store/editor-ui-store"
 import { InputString } from "../ui/blocks/form-inputs/index"
 import { Button } from "../ui/components/button"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../ui/components/table"
@@ -32,6 +32,7 @@ type GlobalStateVariable = {
 }
 
 const GlobalStatePanelInternal: React.FC<GlobalStatePanelProps> = (props) => {
+  const uiStore = useEditorUiApi()
   const getGlobalStateVariables = (): GlobalStateVariable[] => {
     const style = props.mapStyle
     const globalState = style.state || {}
@@ -81,7 +82,7 @@ const GlobalStatePanelInternal: React.FC<GlobalStatePanelProps> = (props) => {
   const onChangeVariableKey = (index: number, newKey: string) => {
     const variables = getGlobalStateVariables()
     if (!newKey.trim() || variables.some((variable, i) => i !== index && variable.key === newKey)) {
-      useEditorUiStore.getState().setInfos([props.t("Variable keys must be nonempty and unique.")])
+      uiStore.getState().setInfos([props.t("Variable keys must be nonempty and unique.")])
       return
     }
     variables[index].key = newKey

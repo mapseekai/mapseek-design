@@ -91,6 +91,8 @@ type Props = (MapDesignHost | InlineNotes) & {
   onSelection?(context: PickContext | null): void
   actions?: React.ReactNode
   busy: boolean
+  invalidRevisions?: WeakSet<StyleSpecificationWithId>
+  canRestore?: boolean
   onError(error: string): void
 }
 
@@ -136,9 +138,11 @@ export default function MapDesignTools(props: Props) {
   const snapshot = props.getSnapshot()
   const mapUid = snapshot.style.id
   const storageKey = getNoteKey(mapUid, props.noteKey)
+  const [needsRefresh, setNeedsRefresh] = useState(false)
   const [storedNotes, setStoredNotes] = useState(() => loadNotes(storageKey, props.readNotes))
   const [checked, setChecked] = useState<string[]>([])
   const notes = storedNotes.items
+  const selectedNotes = notes.filter(note => checked.includes(note.id))
   const [savingNote, setSavingNote] = useState(false)
   const layer = hit ? snapshot.style.layers.find((l) => l.id === hit.feature.layer.id) : undefined
   const target = useMemo(() => (hit ? buildCommentTarget(hit.feature, anchor) : null), [hit, anchor])
@@ -206,6 +210,7 @@ export default function MapDesignTools(props: Props) {
     setDestination(null)
     if (previous.storageKey !== storageKey) {
       setStoredNotes(loadNotes(storageKey, props.readNotes))
+      setNeedsRefresh(false)
       setChecked([])
       setEditingNote(null)
       setNoteText("")
@@ -222,6 +227,26 @@ export default function MapDesignTools(props: Props) {
       )
     }
   }, [storageKey, storedNotes.key])
+  // An in-progress edit needs its original conflict base. Reload before sending notes again.
+  if (needsRefresh && !editingNote && !savingNote && previous.storageKey === storageKey) {
+    const next = loadNotes(storageKey, props.readNotes)
+    setNeedsRefresh(false)
+    setStoredNotes(next)
+    setChecked(ids => ids.filter(id => next.items.some(note => note.id === id)))
+  }
+  useEffect(() => {
+    if (tab === "notes" && storageKey && storedNotes.key === storageKey) {
+      latest.current.onNotesChanged?.(storedNotes.items)
+    }
+  }, [tab, storageKey, storedNotes])
+  useEffect(() => {
+    if (tab !== "notes" || !storageKey) return
+    const refresh = (event: StorageEvent) => {
+      if (event.key === storageKey || event.key === null) setNeedsRefresh(true)
+    }
+    window.addEventListener("storage", refresh)
+    return () => window.removeEventListener("storage", refresh)
+  }, [tab, storageKey])
   const saveNotes = useCallback(async (items: Note[]) => {
     setSavingNote(true)
     try {
@@ -238,7 +263,6 @@ export default function MapDesignTools(props: Props) {
       if (props.getSnapshot().style.id !== mapUid) return false
       setStoredNotes({ key: storageKey, items: valid })
       setChecked(ids => ids.filter(id => valid.some(note => note.id === id)))
-      props.onNotesChanged?.(valid)
       return valid
     } catch (error) {
       props.onError(error instanceof MapNoteConflict
@@ -796,10 +820,10 @@ export default function MapDesignTools(props: Props) {
                 <div className="sticky bottom-0 z-10 mt-auto flex flex-col border-t border-border bg-card pt-3">
                   <Button
                     size="sm"
-                    disabled={disabled || !checked.length}
-                    onClick={() => props.onPrompt?.({ notes: notes.filter(n => checked.includes(n.id)) })}
+                    disabled={disabled || needsRefresh || !selectedNotes.length}
+                    onClick={() => props.onPrompt?.({ notes: selectedNotes })}
                   >
-                    将所选批注加入对话{checked.length > 0 && `（${checked.length}）`}
+                    将所选批注加入对话{selectedNotes.length > 0 && `（${selectedNotes.length}）`}
                   </Button>
                 </div>
               )}
@@ -815,6 +839,7 @@ export default function MapDesignTools(props: Props) {
           </div>
           <Timeline render={<ol />} value={0} aria-label="版本时间线">
             {props.history.map((style, index) => {
+              const invalid = props.invalidRevisions?.has(style)
               const current = index === props.historyIndex
               const preview = index === previewIndex
               const selected = previewIndex === null ? current : preview
@@ -836,10 +861,10 @@ export default function MapDesignTools(props: Props) {
                           type="button"
                           className="block w-full cursor-pointer truncate text-left after:absolute after:inset-x-0 after:top-0 after:bottom-0 hover:text-primary disabled:cursor-default"
                           aria-pressed={selected}
-                          disabled={busy}
+                          disabled={busy || (invalid && !current)}
                           onClick={() => props.onPreview(current ? null : index)}
                         >
-                          草稿 {index + 1}
+                          草稿 {index + 1}{invalid && " · 校验未通过"}
                         </button>
                       </TimelineTitle>
                       {current && <Tag color="green">当前版本</Tag>}
@@ -849,7 +874,9 @@ export default function MapDesignTools(props: Props) {
                   </TimelineHeader>
                   <TimelineContent>
                     <div className="flex min-w-0 items-center gap-2 py-1">
-                      <span className="truncate text-foreground">{style.name || "未命名地图"}</span>
+                      <span className="truncate text-foreground">
+                        {typeof style.name === "string" && style.name ? style.name : "未命名地图"}
+                      </span>
                       <span className="shrink-0">{style.layers.length} 个图层</span>
                     </div>
                   </TimelineContent>
@@ -864,7 +891,7 @@ export default function MapDesignTools(props: Props) {
               </Button>
               <Button
                 size="sm"
-                disabled={busy}
+                disabled={busy || props.canRestore === false}
                 onClick={() =>
                   run(() => props.replace(props.history[previewIndex], props.getSnapshot().revision, true))
                 }

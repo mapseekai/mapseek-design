@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, expect, it, vi } from "vitest"
 import { App } from "./App"
-import { useEditorUiStore } from "../lib/store/editor-ui-store"
+import { MapSearchControl } from "./MapSearchControl"
 import ModalShortcuts from "./modals/ModalShortcuts"
 import { ThemeProvider, useTheme } from "../ui/components/theme-provider"
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/components/popover"
@@ -128,7 +128,7 @@ it("returns Escape focus to the editor and toggles help from its own portal", ()
     fireEvent.keyUp(root, { key: "d" })
     expect(app.setSideView).toHaveBeenCalledWith("sources")
     fireEvent.keyUp(root, { key: "?", shiftKey: true })
-    expect(useEditorUiStore.getState().isOpen.shortcuts).toBe(true)
+    expect(app.uiStore.getState().isOpen.shortcuts).toBe(true)
     render(
       <ThemeProvider scope={root} defaultTheme="light">
         <ModalShortcuts isOpen onOpenToggle={vi.fn()} />
@@ -137,11 +137,40 @@ it("returns Escape focus to the editor and toggles help from its own portal", ()
     const dialog = screen.getByRole("dialog")
     expect(root.contains(dialog)).toBe(false)
     fireEvent.keyUp(dialog, { key: "?" })
-    expect(useEditorUiStore.getState().isOpen.shortcuts).toBe(false)
+    expect(app.uiStore.getState().isOpen.shortcuts).toBe(false)
     expect(second.toggleModal).not.toHaveBeenCalled()
   } finally {
     document.body.removeEventListener("keyup", app.handleShortcutKeyUp)
     document.body.removeEventListener("keyup", second.handleShortcutKeyUp)
-    useEditorUiStore.getState().setModal("shortcuts", false)
+    app.uiStore.getState().setModal("shortcuts", false)
+  }
+})
+
+it("returns focus to embedded search before Escape closes the active tool", () => {
+  const root = container()
+  const app = new App({ confirm: async () => true, shortcutRoot: root })
+  app.state = { ...app.state, mapTool: "history" }
+  app.setMapTool = vi.fn()
+  window.addEventListener("keydown", app.handleKeyPress)
+  document.body.addEventListener("keyup", app.handleShortcutKeyUp)
+  try {
+    render(<MapSearchControl map={null} placeholder="Search" />, { container: root })
+    fireEvent.click(screen.getByRole("button", { name: "Search" }))
+    fireEvent.keyDown(screen.getByRole("textbox"), { key: "Escape" })
+    const button = screen.getByRole("button", { name: "Search" })
+    fireEvent.keyUp(button, { key: "Escape" })
+    expect(document.activeElement).toBe(button)
+    fireEvent.keyDown(button, { key: "Escape", repeat: true })
+    expect(app.setMapTool).not.toHaveBeenCalled()
+    fireEvent.keyDown(button, { key: "Escape" })
+    expect(app.setMapTool).toHaveBeenCalledExactlyOnceWith(null)
+    app.state = { ...app.state, mapTool: null }
+    fireEvent.click(button)
+    fireEvent.keyDown(screen.getByRole("textbox"), { key: "Escape" })
+    fireEvent.keyUp(document.activeElement ?? document.body, { key: "Escape" })
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Search" }))
+  } finally {
+    window.removeEventListener("keydown", app.handleKeyPress)
+    document.body.removeEventListener("keyup", app.handleShortcutKeyUp)
   }
 })
