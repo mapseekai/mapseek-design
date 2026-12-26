@@ -89,6 +89,15 @@ it("leaves the invalid backup intact on no-op keyboard undo and redo", async () 
   expect(localStorage.getItem("mapseek-design:invalid:draft")).toBeNull()
 })
 
+it("resets chat approvals when a different document is opened", async () => {
+  const app = editor()
+  await app.componentDidMount()
+  const chat = app["ai"]
+  chat.setState({ approval: "full", prompt: "old request" })
+  app.openStyle({ ...style, id: "next" })
+  expect(chat.getState()).toMatchObject({ approval: "ask", prompt: "" })
+})
+
 it("leaves the host route intact including the style parameter and hash", async () => {
   const url = "/?style=dark&view=inspect&layer=host&modal=help#route"
   history.replaceState({ page: 7 }, "", url)

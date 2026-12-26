@@ -339,6 +339,7 @@ it("only includes selected notes that survive a local or cross-tab deletion", as
   }))
   localStorage.setItem(key, JSON.stringify(notes))
   const onPrompt = vi.fn()
+  const onNotesChanged = vi.fn()
   try {
     const container = document.createElement("div")
     const map = {
@@ -346,7 +347,8 @@ it("only includes selected notes that survive a local or cross-tab deletion", as
       project: () => ({ x: 80, y: 90 }), easeTo: vi.fn(), on: vi.fn(), off: vi.fn(),
     } as unknown as MapDesignHost["map"]
     render(<MapDesignTools tab="notes" map={map} busy={false} ready
-      onPrompt={onPrompt} getSnapshot={() => ({ style, revision: 1 })} apply={vi.fn()} onError={vi.fn()}
+      onPrompt={onPrompt} onNotesChanged={onNotesChanged}
+      getSnapshot={() => ({ style, revision: 1 })} apply={vi.fn()} onError={vi.fn()}
       onPickPreview={vi.fn()} history={[]} historyIndex={0} previewIndex={null}
       onPreview={vi.fn()} replace={vi.fn()} />)
     const send = () => screen.getByRole<HTMLButtonElement>("button", { name: /^将所选批注加入对话/ })
@@ -361,10 +363,27 @@ it("only includes selected notes that survive a local or cross-tab deletion", as
     fireEvent.click(within(container).getByText("取消"))
     fireEvent.click(send())
     expect(onPrompt).toHaveBeenCalledOnce()
+    expect(onNotesChanged).toHaveBeenLastCalledWith([notes[2]])
     expect(onPrompt).toHaveBeenCalledWith({ notes: [notes[2]] })
   } finally {
     localStorage.removeItem(key)
   }
+})
+
+it("keeps valid history accessible when an invalid revision has an object name", () => {
+  const first = { id: "city", name: "base", version: 8 as const, sources: {}, layers: [] }
+  const bad = { ...first, name: { label: "untrusted" } as unknown as string }
+  const current = { ...first, name: "latest" }
+  const preview = vi.fn()
+  render(<MapDesignTools tab="history" map={null} busy={false} ready
+    getSnapshot={() => ({ style: current, revision: 3 })} apply={vi.fn()} onError={vi.fn()}
+    onPickPreview={vi.fn()} history={[first, bad, current]} historyIndex={2} previewIndex={null}
+    invalidRevisions={new WeakSet([bad])} onPreview={preview} replace={vi.fn()} />)
+  expect(screen.getByText("未命名地图")).toBeTruthy()
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: /草稿 2 · 校验未通过/ }).disabled).toBe(true)
+  fireEvent.click(screen.getByText("草稿 1"))
+  expect(preview).toHaveBeenCalledWith(0)
+  expect(bad.name).toEqual({ label: "untrusted" })
 })
 
 it("keeps marker numbers while sorting history by creation time and showing live draft status", () => {

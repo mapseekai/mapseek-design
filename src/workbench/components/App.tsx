@@ -901,7 +901,7 @@ export class App extends React.Component<AppProps, AppState> {
       return
     }
     if (opts.initialLoad || newStyle.id !== this.state.mapStyle.id) {
-      this.ai.setState({ ...emptyConversation, histories: new globalThis.Map(), settings: false })
+      this.ai.setState({ ...emptyConversation, histories: new globalThis.Map(), settings: false, approval: "ask" })
       if (this.state.mapTool === "ai") this.setMapTool(null)
     }
     this.draftRevision++
@@ -1329,7 +1329,7 @@ export class App extends React.Component<AppProps, AppState> {
       ui.setInfos([i18n.t("Failed to open style. {{message}}", { message: String(error) })])
       return
     }
-    this.ai.setState({ ...emptyConversation, histories: new globalThis.Map(), settings: false })
+    this.ai.setState({ ...emptyConversation, histories: new globalThis.Map(), settings: false, approval: "ask" })
     if (this.state.mapTool === "ai") this.setMapTool(null)
     if (this.pendingDraft) void this.flushPendingDraft()
     ui.setFileHandle(fileHandle ?? null)

@@ -210,6 +210,7 @@ export default function MapDesignTools(props: Props) {
     setDestination(null)
     if (previous.storageKey !== storageKey) {
       setStoredNotes(loadNotes(storageKey, props.readNotes))
+      setNeedsRefresh(false)
       setChecked([])
       setEditingNote(null)
       setNoteText("")
@@ -227,10 +228,17 @@ export default function MapDesignTools(props: Props) {
     }
   }, [storageKey, storedNotes.key])
   // An in-progress edit needs its original conflict base. Reload before sending notes again.
-  if (needsRefresh && !editingNote && !savingNote) {
+  if (needsRefresh && !editingNote && !savingNote && previous.storageKey === storageKey) {
+    const next = loadNotes(storageKey, props.readNotes)
     setNeedsRefresh(false)
-    setStoredNotes(loadNotes(storageKey, props.readNotes))
+    setStoredNotes(next)
+    setChecked(ids => ids.filter(id => next.items.some(note => note.id === id)))
   }
+  useEffect(() => {
+    if (tab === "notes" && storageKey && storedNotes.key === storageKey) {
+      latest.current.onNotesChanged?.(storedNotes.items)
+    }
+  }, [tab, storageKey, storedNotes])
   useEffect(() => {
     if (tab !== "notes" || !storageKey) return
     const refresh = (event: StorageEvent) => {
@@ -255,7 +263,6 @@ export default function MapDesignTools(props: Props) {
       if (props.getSnapshot().style.id !== mapUid) return false
       setStoredNotes({ key: storageKey, items: valid })
       setChecked(ids => ids.filter(id => valid.some(note => note.id === id)))
-      props.onNotesChanged?.(valid)
       return valid
     } catch (error) {
       props.onError(error instanceof MapNoteConflict
@@ -867,7 +874,9 @@ export default function MapDesignTools(props: Props) {
                   </TimelineHeader>
                   <TimelineContent>
                     <div className="flex min-w-0 items-center gap-2 py-1">
-                      <span className="truncate text-foreground">{style.name || "未命名地图"}</span>
+                      <span className="truncate text-foreground">
+                        {typeof style.name === "string" && style.name ? style.name : "未命名地图"}
+                      </span>
                       <span className="shrink-0">{style.layers.length} 个图层</span>
                     </div>
                   </TimelineContent>

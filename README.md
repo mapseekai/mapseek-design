@@ -46,7 +46,7 @@ Design 保留了嵌入式主题与浮层归属、字段无障碍关联、坐标�
 
 在「AI 配图」输入框底部点击「添加批注」，点选地图并填写批注后点击「提交到对话」。也可以在「批注历史」勾选已有批注加入对话。批注历史按创建时间倒序显示，已加入当前输入框的批注显示「已添加」。AI 成功应用地图修改并完成对话后，对应批注保留并标为「已处理」。批注仅保存在当前浏览器。可以先检查输入内容，再发送给可信服务。模型可读取地图视图和图层信息，默认在获取要素属性、请求截图或修改样式前询问。选择「帮我批准」可自动批准图层绘制及布局调整。「完全访问权限」允许上述操作免确认，仅对可信服务开启。修改会先校验，写入草稿后可撤销。停止请求不会撤回已确认的修改。
 
-点选范围与可编辑的提示词分开显示。发送前可悬停或聚焦范围标签，核对图层、属性和匹配条件。移除标签会保留提示词，发送时不再附带这项选择。
+「点选要素改样式」仅用于手动编辑，点选操作不会把要素写进 AI 对话。要把地图位置交给 AI，可以添加批注。发送前可查看批注标签，移除标签会保留已输入的文字。
 
 ## 在宿主应用中使用编辑器
 
@@ -78,6 +78,16 @@ export default {
   },
   worker: { format: "es" },
 }
+```
+
+如果包管理器把 Streamdown 提升到宿主根目录，工作台样式中的相对路径可能找不到 Markdown 组件。在宿主根目录新建 `host.css`，在工作台入口导入之后加入 `import "./host.css"`。下面的路径适用于两个依赖都安装在宿主根目录 `node_modules` 下的情况。按实际安装位置调整路径，确保列表、表头和引用块的样式会生成。
+
+```css
+@layer theme, base, components, utilities;
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+@reference "@mapseekai/mapseek-design/workbench/ui/styles/globals.css";
+@source "./node_modules/streamdown/dist/*.js";
+@source "./node_modules/@streamdown/cjk/dist/*.js";
 ```
 
 用 TypeScript 对宿主做类型检查时，参考仓库根目录的 `tsconfig.json`。示例使用 `moduleResolution: "Bundler"`、`jsx: "react-jsx"`、`resolveJsonModule: true`、`allowImportingTsExtensions: true` 和 `noEmit: true`，加载 `vite/client`、`node`、`geojson` 和 `@types/wicg-file-system-access` 类型。其他构建器需要等价的资源转换。部署时保留构建生成的语言分块、字体和 Worker 文件。

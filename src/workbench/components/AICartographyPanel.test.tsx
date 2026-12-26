@@ -484,6 +484,31 @@ it("keeps the original marker number and edits a submitted note from the map or 
   }
 })
 
+it("does not consume Escape outside the annotating workbench or on repeat", () => {
+  const canvas = document.createElement("canvas")
+  const map = { getCanvas: () => canvas, getContainer: () => canvas, on: vi.fn(), off: vi.fn() }
+  const { show } = setup(map as unknown as import("maplibre-gl").Map)
+  const { container } = show()
+  container.dataset.workbenchRoot = "left"
+  const right = document.createElement("div")
+  right.dataset.workbenchRoot = "right"
+  const search = document.createElement("button")
+  right.append(search)
+  document.body.append(right)
+  try {
+    const toggle = screen.getByLabelText("添加批注")
+    fireEvent.click(toggle)
+    expect(fireEvent.keyDown(search, { key: "Escape" })).toBe(true)
+    expect(fireEvent.keyDown(document.body, { key: "Escape" })).toBe(true)
+    fireEvent.keyDown(toggle, { key: "Escape", repeat: true })
+    expect(toggle.getAttribute("aria-pressed")).toBe("true")
+    fireEvent.keyDown(toggle, { key: "Escape" })
+    expect(toggle.getAttribute("aria-pressed")).toBe("false")
+  } finally {
+    right.remove()
+  }
+})
+
 it("toggles map annotation from the composer and adds a saved card without sending or losing text", async () => {
   const container = document.createElement("div")
   const canvas = document.createElement("canvas")
