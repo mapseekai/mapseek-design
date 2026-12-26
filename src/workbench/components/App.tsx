@@ -11,7 +11,7 @@ import { Button } from "../ui/components/button"
 import { Separator } from "../ui/components/separator"
 import { Tooltip } from "../ui/components/tooltip"
 import { ToggleGroup, ToggleGroupItem } from "../ui/components/toggle-group"
-import { createCartographySession, emptyConversation } from "../lib/store/cartography-session"
+import { createCartographySession, emptyConversation, mapPrompt, type MapContext } from "../lib/store/cartography-session"
 import type { MapTool, PickContext } from "./MapDesignTools"
 import { useConfirm, type ConfirmOptions } from "../ui/components/confirm-dialog"
 import cloneDeep from "lodash.clonedeep"
@@ -190,8 +190,8 @@ function isMapState(value: string): value is MapState {
 const mapTools = [
   ["ai", "AI 配图", IconSparkles],
   ["pick", "点选要素改样式", IconPointer],
-  ["notes", "地图批注", IconMessage],
-  ["history", "历史", IconHistory],
+  ["notes", "批注历史", IconMessage],
+  ["history", "版本历史", IconHistory],
 ] as const
 
 type AppState = {
@@ -429,15 +429,17 @@ export class App extends React.Component<AppProps, AppState> {
     }
   }
 
-  private openAI = (text = "", picked?: PickContext, settings = false) => {
+  private openAI = (context: MapContext = {}, settings = false) => {
     if (this.props.host) {
-      this.props.host.onPrompt?.(text, picked)
+      this.props.host.onPrompt?.(mapPrompt(context), context.picked)
       this.setState({ toolsOpen: true, editingMode: "tools", mapTool: null, layerPreview: undefined, historyPreview: undefined })
       return
     }
-    this.ai.setState(({ prompt }) => ({
-      prompt: picked ? prompt : [prompt, text].filter(Boolean).join("\n"),
-      picked,
+    this.ai.setState(({ notes }) => ({
+      ...context,
+      notes: context.notes
+        ? [...notes.filter((note) => !context.notes?.some((next) => next.id === note.id)), ...context.notes]
+        : notes,
       settings,
     }))
     this.setMapTool("ai")
@@ -1703,7 +1705,7 @@ export class App extends React.Component<AppProps, AppState> {
         case "settings":
           return (
             <SettingsPanel
-              onAISettings={host ? undefined : () => this.openAI("", undefined, true)}
+              onAISettings={host ? undefined : () => this.openAI({}, true)}
               mapStyle={mapStyle}
               onUseCurrentView={this.getMapLibreMap() ? this.applyCurrentView : undefined}
               onStyleChanged={this.onStyleChanged}
@@ -1931,6 +1933,10 @@ export class App extends React.Component<AppProps, AppState> {
               <MapDesignTools
                 key={currentTool[0]}
                 onPrompt={!host || host.onPrompt ? this.openAI : undefined}
+                attachedNotes={this.ai.getState().notes}
+                onNotesChanged={(saved) => this.ai.setState(({ notes }) => ({
+                  notes: notes.flatMap(note => saved.filter(item => item.id === note.id)),
+                }))}
                 tab={currentTool[0]}
                 busy={uiState.remoteSaving || !!this.state.assistantBusy}
                 invalidRevisions={this.invalidRevisions}
@@ -1946,6 +1952,7 @@ export class App extends React.Component<AppProps, AppState> {
                 getSnapshot={this.getDesignSnapshot}
                 map={this.getMapLibreMap()}
                 history={this.revisionStore.revisions}
+                historyTimes={this.revisionStore.createdAt}
                 historyIndex={this.revisionStore.currentIdx}
                 previewIndex={this.state.historyPreview ? this.revisionStore.revisions.indexOf(this.state.historyPreview) : null}
                 onPreview={this.previewRevision}

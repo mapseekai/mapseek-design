@@ -62,7 +62,7 @@
     margin-bottom: 10px;
   }
 
-  .mapseek-workbench p:not([data-slot="dialog-description"], [data-slot="alert-dialog-description"]) {
+  .mapseek-workbench p:not([data-slot="dialog-description"], [data-slot="alert-dialog-description"], [data-slot="message-response"] p) {
     @apply text-body-md;
     margin-top: 6px;
     margin-bottom: 6px;
@@ -221,7 +221,7 @@
   overflow-wrap: anywhere;
   line-height: 16px;
   vertical-align: baseline;
-  color: var(--primary);
+  color: var(--secondary-foreground);
   background-color: var(--selection-bg);
   @apply rounded-sm;
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--primary) 35%, transparent);
@@ -237,7 +237,7 @@
     box-shadow: none;
   }
   .cm-scroller {
-    min-height: 72px;
+    min-height: 48px;
     max-height: 144px;
     font: inherit;
     line-height: 28px;

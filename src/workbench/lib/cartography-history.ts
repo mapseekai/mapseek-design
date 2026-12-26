@@ -1,3 +1,4 @@
+import { reportSchema } from "./ai-run"
 import { z } from "zod"
 import type { AIMessage } from "./ai-client"
 
@@ -8,6 +9,9 @@ const record = z.object({
     z.object({
       role: z.enum(["user", "assistant", "tool"]),
       content: z.string(),
+      report: reportSchema.optional(),
+      compression: reportSchema.optional(),
+      summary: z.string().optional(),
       layerIds: z.array(z.string()).optional(),
       step: z
         .object({ name: z.string(), title: z.string(), detail: z.string(), error: z.string().optional() })

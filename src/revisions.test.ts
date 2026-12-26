@@ -1,5 +1,5 @@
 import type { StyleSpecification } from '@maplibre/maplibre-gl-style-spec'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { RevisionStore } from './revisions'
 
 it('keeps document identity and closes the redo path after a new edit', () => {
@@ -21,4 +21,18 @@ it('leaves an empty history empty when navigating', () => {
   const history = new RevisionStore()
   expect(history.undo()).toBeUndefined()
   expect(history.redo()).toBeUndefined()
+})
+
+it('keeps timestamps aligned after undo and a new edit', () => {
+  const history = new RevisionStore(['initial'])
+  const clock = vi.spyOn(Date, 'now').mockReturnValueOnce(1000).mockReturnValueOnce(2000)
+  try {
+    history.addRevision('discarded')
+    expect(history.createdAt).toEqual([undefined, 1000])
+    history.undo()
+    history.addRevision('replacement')
+    expect(history.createdAt).toEqual([undefined, 2000])
+  } finally {
+    clock.mockRestore()
+  }
 })

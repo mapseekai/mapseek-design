@@ -11,6 +11,7 @@
   "ignoreExportsUsedInFile": true,
   "ignoreIssues": {
     "src/workbench/ui/components/*.tsx": ["exports", "types"],
+    "src/workbench/ui/ai-elements/*.tsx": ["exports", "types"],
     "src/workbench/ui/blocks/*/index.ts": ["exports", "types"],
     "src/workbench/ui/blocks/form-inputs/{InputCheckbox,InputFont}.tsx": ["exports"],
     "src/workbench/ui/blocks/layout/Collapser.tsx": ["exports"],

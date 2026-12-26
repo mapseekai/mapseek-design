@@ -4,6 +4,12 @@ export type MapImage = { data: string; label: string }
 export const MAX_IMAGES = 4
 export const MAX_IMAGE_BYTES = 512 * 1024
 
+// SDK 7 represents image attachments as file parts. Keep binary data out of text budgets.
+export function isImagePart(part: unknown) {
+  return !!part && typeof part === "object" && "type" in part && part.type === "file" &&
+    "mediaType" in part && typeof part.mediaType === "string" && part.mediaType.startsWith("image/")
+}
+
 export function mapViewport(map: MapLibreMap) {
   const center = map.getCenter()
   return {

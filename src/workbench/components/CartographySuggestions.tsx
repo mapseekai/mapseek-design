@@ -1,5 +1,5 @@
 import { IconArrowUpRight, IconSparkles } from "@tabler/icons-react"
-import { Button } from "../ui/components/button"
+import { Suggestion } from "../ui/ai-elements/suggestion"
 
 const suggestions = [
   {
@@ -98,12 +98,13 @@ export function CartographySuggestions({ onSelect }: { onSelect: (text: string) 
         <p className="text-body-sm text-muted-foreground">选择一个起点，或直接描述你的想法</p>
       </div>
       {suggestions.map(({ title, detail, prompt }, i) => (
-        <Button
+        <Suggestion
           key={title}
           variant="outline"
           size="item"
           className="group w-full sm:justify-start sm:text-start"
-          onClick={() => onSelect(prompt)}
+          suggestion={prompt}
+          onClick={onSelect}
         >
           <span className="hidden h-12 w-16 shrink-0 sm:block">
             <SampleMap index={i} />
@@ -113,7 +114,7 @@ export function CartographySuggestions({ onSelect }: { onSelect: (text: string) 
             <span className="hidden text-body-sm text-muted-foreground sm:block">{detail}</span>
           </span>
           <IconArrowUpRight className="me-1 hidden size-4 text-muted-foreground group-hover:text-primary sm:block" />
-        </Button>
+        </Suggestion>
       ))}
     </div>
   )

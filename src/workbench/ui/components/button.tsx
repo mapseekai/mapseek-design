@@ -110,7 +110,8 @@ function Button({
   const classes = (extra?: string) =>
     cn(
       buttonVariants({ variant, size }),
-      "aria-pressed:bg-selection-bg aria-pressed:text-primary aria-pressed:hover:bg-selection-bg aria-pressed:hover:text-primary aria-checked:bg-selection-bg aria-checked:text-primary aria-checked:hover:bg-selection-bg aria-checked:hover:text-primary data-[active=true]:bg-selection-bg data-[active=true]:text-primary data-[active=true]:hover:bg-selection-bg data-[active=true]:hover:text-primary",
+      // Primitives such as MessageScroller use data-active for visibility. Only selection gets a tint.
+      "aria-pressed:bg-selection-bg aria-pressed:text-primary aria-pressed:hover:bg-selection-bg aria-pressed:hover:text-primary aria-checked:bg-selection-bg aria-checked:text-primary aria-checked:hover:bg-selection-bg aria-checked:hover:text-primary",
       reveal &&
         "opacity-0 transition-opacity group-hover:opacity-100 group-hover/stop:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 motion-reduce:transition-none [@media(hover:none)]:opacity-100",
       tone === "muted" && "text-muted-foreground hover:text-foreground",

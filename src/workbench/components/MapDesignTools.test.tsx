@@ -8,14 +8,19 @@ const highlight = vi.hoisted(() => vi.fn())
 vi.mock("../lib/map-design-highlight", () => ({ useFeatureHighlight: highlight }))
 vi.mock("maplibre-gl", () => ({
   Marker: class {
+    element: HTMLElement
+    constructor({ element }: { element: HTMLElement }) { this.element = element }
     setLngLat() { return this }
-    addTo() { return this }
-    remove() {}
+    addTo(map: { getContainer(): HTMLElement }) {
+      map.getContainer().append(this.element)
+      return this
+    }
+    remove() { this.element.remove() }
   },
 }))
 afterEach(cleanup)
 
-function setup(overlap = false) {
+function renderPick() {
   const container = document.createElement("div")
   const canvas = document.createElement("canvas")
   let click: () => void
@@ -43,13 +48,39 @@ function setup(overlap = false) {
   let revision = 1
   const apply = vi.fn(async () => { revision++ })
   const onError = vi.fn()
+  const onPrompt = vi.fn()
   render(<MapDesignTools tab="pick" map={map} busy={false} ready
-    getSnapshot={() => ({ style, revision })} apply={apply} onError={onError}
+    getSnapshot={() => ({ style, revision })} apply={apply} onError={onError} onPrompt={onPrompt}
     onPickPreview={vi.fn()} history={[]} historyIndex={0} previewIndex={null}
     onPreview={vi.fn()} replace={vi.fn()} />)
   const pick = (next: string) => act(() => { id = next; click() })
   const opacity = () => screen.getByLabelText<HTMLInputElement>("fill-opacity", { selector: "[data-slot=input-number-input]" })
   pick("river")
+  return { apply, onError, onPrompt, opacity, pick, container, map }
+}
+
+it("edits the picked layer directly even when chat is available", async () => {
+  const { apply, onPrompt, opacity } = renderPick()
+  expect(screen.queryByRole("button", { name: "交给 AI" })).toBeNull()
+  fireEvent.change(opacity(), { target: { value: "0.4" } })
+  fireEvent.blur(opacity())
+  fireEvent.click(screen.getByRole("button", { name: "取消" }))
+  expect(opacity().value).toBe("1")
+  expect(apply).not.toHaveBeenCalled()
+
+  fireEvent.change(opacity(), { target: { value: "0.6" } })
+  fireEvent.blur(opacity())
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "应用配置" })) })
+  expect(apply).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    transaction: { operations: [expect.objectContaining({
+      op: "setLayerProperties", layerId: "river", paint: { "fill-opacity": 0.6 },
+    })] },
+  }))
+  expect(onPrompt).not.toHaveBeenCalled()
+})
+
+function setup(overlap = false) {
+  const { apply, onError, opacity, pick, container, map } = renderPick()
   fireEvent.change(opacity(), { target: { value: "0.4" } })
   pick("")
   pick("river")
@@ -130,7 +161,7 @@ it("uses grouped fixed controls with evaluated line values and never edits the o
   expect(screen.queryByLabelText("line-dasharray")).toBeNull()
 })
 
-it("opens the coordinate editor on the map, leaving only the list in the notes panel", () => {
+it("opens the coordinate editor and submits the saved note to chat", async () => {
   const canvas = document.createElement("canvas")
   const container = document.createElement("div")
   container.append(canvas)
@@ -146,7 +177,10 @@ it("opens the coordinate editor on the map, leaving only the list in the notes p
     queryRenderedFeatures: () => [],
   } as unknown as MapDesignHost["map"]
   const style = { id: "note-test", version: 8 as const, sources: {}, layers: [] }
+  const onPrompt = vi.fn()
+  const key = "mapseek-design:notes:note-test"
   const view = render(<MapDesignTools tab="notes" map={map} busy={false} ready
+    onPrompt={onPrompt} noteKey={() => key}
     getSnapshot={() => ({ style, revision: 1 })} apply={vi.fn()} onError={vi.fn()}
     onPickPreview={vi.fn()} history={[]} historyIndex={0} previewIndex={null}
     onPreview={vi.fn()} replace={vi.fn()} />)
@@ -158,6 +192,20 @@ it("opens the coordinate editor on the map, leaving only the list in the notes p
   fireEvent.keyDown(field, { key: "Escape" })
   expect(container.querySelector("textarea")).toBeNull()
   expect(view.getByText(/批注 · 0/)).toBeTruthy()
+  act(() => click())
+  const popup = within(container)
+  const submit = popup.getByText<HTMLButtonElement>("提交到对话")
+  expect(submit.disabled).toBe(true)
+  fireEvent.change(popup.getByLabelText("批注内容"), { target: { value: " 调整颜色 " } })
+  try {
+    await act(async () => { fireEvent.click(submit) })
+    const notes = JSON.parse(localStorage.getItem(key) ?? "null")
+    expect(notes).toEqual([expect.objectContaining({ text: "调整颜色", target: { anchor: [121, 31] } })])
+    expect(onPrompt).toHaveBeenCalledExactlyOnceWith({ notes })
+    expect(popup.queryByLabelText("批注内容")).toBeNull()
+  } finally {
+    localStorage.removeItem(key)
+  }
 })
 
 it("keeps 50 note rows cached while typing and saves only the next selected target", async () => {
@@ -301,7 +349,7 @@ it("only includes selected notes that survive a local or cross-tab deletion", as
       onPrompt={onPrompt} getSnapshot={() => ({ style, revision: 1 })} apply={vi.fn()} onError={vi.fn()}
       onPickPreview={vi.fn()} history={[]} historyIndex={0} previewIndex={null}
       onPreview={vi.fn()} replace={vi.fn()} />)
-    const send = () => screen.getByRole<HTMLButtonElement>("button", { name: "将所选批注加入对话" })
+    const send = () => screen.getByRole<HTMLButtonElement>("button", { name: /^将所选批注加入对话/ })
     fireEvent.click(screen.getByLabelText("选择批注 1"))
     await act(async () => { fireEvent.click(screen.getAllByText("删除")[0]) })
     expect(send().disabled).toBe(true)
@@ -313,9 +361,98 @@ it("only includes selected notes that survive a local or cross-tab deletion", as
     fireEvent.click(within(container).getByText("取消"))
     fireEvent.click(send())
     expect(onPrompt).toHaveBeenCalledOnce()
-    expect(onPrompt.mock.calls[0][0]).toContain("three")
-    expect(onPrompt.mock.calls[0][0]).not.toContain("two")
+    expect(onPrompt).toHaveBeenCalledWith({ notes: [notes[2]] })
   } finally {
     localStorage.removeItem(key)
   }
+})
+
+it("keeps marker numbers while sorting history by creation time and showing live draft status", () => {
+  const style = { id: "timeline", version: 8 as const, sources: {}, layers: [] }
+  const base = { scope: "location" as const, target: { anchor: [0, 0] as [number, number] }, resolved: false }
+  const notes = [
+    { ...base, id: "a", text: "旧记录" },
+    { ...base, id: "b", text: "调整水系", createdAt: 1000, resolved: true },
+    { ...base, id: "c", text: "调整道路", createdAt: 3000 },
+    { ...base, id: "d", text: "调整公园", createdAt: 2000 },
+  ]
+  const history = (attached: typeof notes) => (
+    <MapDesignTools tab="notes" map={null} busy={false} ready
+      attachedNotes={attached} readNotes={() => notes} noteKey={() => "timeline"}
+      getSnapshot={() => ({ style, revision: 1 })} apply={vi.fn()} onError={vi.fn()}
+      onPickPreview={vi.fn()} history={[]} historyIndex={0} previewIndex={null}
+      onPreview={vi.fn()} replace={vi.fn()} />
+  )
+  const view = render(history([notes[2]]))
+  const rows = within(screen.getByLabelText("批注时间线")).getAllByRole("listitem")
+  expect(rows.map(row => row.querySelector("p")?.textContent)).toEqual(["调整道路", "调整公园", "调整水系", "旧记录"])
+  expect(rows.map(row => row.hasAttribute("data-completed"))).toEqual([false, false, true, false])
+  expect(rows[0].closest('[data-slot="timeline"]')).toBeTruthy()
+  expect(rows[0].querySelector('[data-slot="timeline-date"]')?.getAttribute("datetime")).toBe(new Date(3000).toISOString())
+  expect(rows[0].textContent).toContain("3. 位置批注")
+  expect(rows[0].textContent).toContain("已添加")
+  expect(rows[1].textContent).toContain("未处理")
+  expect(rows[2].textContent).toContain("已处理")
+  expect(rows[3].textContent).toContain("时间未知")
+  view.rerender(history([]))
+  expect(rows[0].textContent).toContain("未处理")
+})
+
+it("reveals only the selected processed marker and hides it when the popup closes", () => {
+  const container = document.createElement("div")
+  const canvas = document.createElement("canvas")
+  const map = {
+    getContainer: () => container, getCanvas: () => canvas, easeTo: vi.fn(),
+    project: () => ({ x: 100, y: 90 }), on: vi.fn(), off: vi.fn(),
+  }
+  const style = { id: "markers", version: 8 as const, sources: {}, layers: [] }
+  const notes = ["河流", "道路", "公园"].map((text, i) => ({
+    id: String(i), text, resolved: i !== 1, scope: "location" as const,
+    target: { anchor: [i, 30] as [number, number] },
+  }))
+  render(<MapDesignTools tab="notes" map={map as unknown as MapDesignHost["map"]} busy={false} ready
+    readNotes={() => notes} noteKey={() => "markers"}
+    getSnapshot={() => ({ style, revision: 1 })} apply={vi.fn()} onError={vi.fn()}
+    onPickPreview={vi.fn()} history={[]} historyIndex={0} previewIndex={null}
+    onPreview={vi.fn()} replace={vi.fn()} />)
+  const markers = () => within(container).queryAllByLabelText(/^批注 \d+:/).map(el => el.textContent)
+  expect(markers()).toEqual(["2"])
+  fireEvent.click(screen.getByText("河流"))
+  expect(map.easeTo).toHaveBeenCalledWith({ center: [0, 30] })
+  expect(markers()).toEqual(["1", "2"])
+  fireEvent.click(screen.getByText("3. 位置批注"))
+  expect(markers()).toEqual(["2", "3"])
+  fireEvent.click(within(container).getByText("取消"))
+  expect(markers()).toEqual(["2"])
+})
+
+it("shows version times newest first and restores the original preview index after undo", async () => {
+  const history = ["初稿", "道路", "水系"].map(name => ({
+    id: "city", name, version: 8 as const, sources: {}, layers: [],
+  }))
+  const onPreview = vi.fn()
+  const replace = vi.fn()
+  const panel = (previewIndex: number | null) => (
+    <MapDesignTools tab="history" map={null} busy={false} ready
+      getSnapshot={() => ({ style: history[1], revision: 9 })} apply={vi.fn()} onError={vi.fn()}
+      onPickPreview={vi.fn()} history={history} historyTimes={[1000, 2000, 3000]} historyIndex={1}
+      previewIndex={previewIndex} onPreview={onPreview} replace={replace} />
+  )
+  const view = render(panel(null))
+  const list = screen.getByLabelText("版本时间线")
+  expect(list.getAttribute("data-slot")).toBe("timeline")
+  const rows = within(list).getAllByRole("listitem")
+  expect(rows.map(row => row.querySelector("button")?.textContent)).toEqual(["草稿 3", "草稿 2", "草稿 1"])
+  expect(rows[0].querySelector("time")?.dateTime).toBe(new Date(3000).toISOString())
+  expect(rows[1].textContent).toContain("当前版本")
+  fireEvent.click(screen.getByText("草稿 1"))
+  expect(onPreview).toHaveBeenCalledWith(0)
+  expect(replace).not.toHaveBeenCalled()
+  view.rerender(panel(0))
+  expect(rows[2].textContent).toContain("预览中")
+  expect(rows[1].textContent).toContain("当前版本")
+  fireEvent.click(screen.getByText("回到当前草稿"))
+  expect(onPreview).toHaveBeenLastCalledWith(null)
+  await act(async () => { fireEvent.click(screen.getByText("恢复为新草稿")) })
+  expect(replace).toHaveBeenCalledWith(history[0], 9, true)
 })

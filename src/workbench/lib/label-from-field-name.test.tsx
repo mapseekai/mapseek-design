@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import type { ComponentType, ReactNode } from "react"
-import { cleanup } from "@testing-library/react"
+import { cleanup, render } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { useEditorUiStore } from "./store/editor-ui-store"
 import { maplibreStyleSpec as latest } from "../../index"
@@ -29,6 +29,13 @@ describe("spec-alignment", () => {
   afterEach(() => {
     cleanup()
     useEditorUiStore.setState(useEditorUiStore.getInitialState(), true)
+  })
+  it("shows the line cap help without requesting unbundled style spec illustrations", async () => {
+    const { default: Doc } = await import("../components/Doc")
+    const { container } = render(<Doc fieldSpec={latest.layout_line["line-cap"]} />)
+    expect(container.textContent).toContain("The display of line endings.")
+    expect(container.textContent).toContain("round")
+    expect(container.querySelector("img")).toBeNull()
   })
   it("keeps distinct cartographic labels and Chinese descriptions for every layer property", async () => {
     const { default: label } = await import("./label-from-field-name")

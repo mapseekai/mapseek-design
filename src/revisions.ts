@@ -1,9 +1,11 @@
 export class RevisionStore<Style> {
   revisions: Style[]
   currentIdx: number
+  createdAt: (number | undefined)[]
 
   constructor(initialRevisions: Style[] = []) {
     this.revisions = initialRevisions
+    this.createdAt = initialRevisions.map(() => undefined)
     this.currentIdx = initialRevisions.length - 1
   }
 
@@ -18,6 +20,8 @@ export class RevisionStore<Style> {
   addRevision(revision: Style) {
     this.revisions = this.revisions.slice(0, this.currentIdx + 1)
     this.revisions.push(revision)
+    this.createdAt = this.createdAt.slice(0, this.currentIdx + 1)
+    this.createdAt.push(Date.now())
     this.currentIdx++
   }
 
