@@ -2,106 +2,90 @@
 
 English | [简体中文](README.zh-CN.md)
 
-Mapseek Design is the standalone MapLibre style editor extracted from Muse. It ships with a sample street map for immediate preview, opens local MapLibre Style JSON files, and loads public style URLs.
+Mapseek Design is a visual editor for MapLibre Style v8 documents. You can run it as a standalone web app or embed the workbench inside a React host application.
 
-Release history lives in [CHANGELOG.md](CHANGELOG.md) ([中文版](CHANGELOG.zh-CN.md)). Visual tokens and component rules live in [DESIGN.md](DESIGN.md) ([中文版](DESIGN.zh-CN.md)). Third-party notices live in [NOTICE.md](NOTICE.md) ([中文版](NOTICE.zh-CN.md)).
+Live demo: https://mapseekai.github.io/mapseek-design/
 
-## Run the standalone editor
+Documentation: [Changelog](CHANGELOG.md) ([中文](CHANGELOG.zh-CN.md)) · [Design rules](DESIGN.md) ([中文](DESIGN.zh-CN.md)) · [Notices](NOTICE.md) ([中文](NOTICE.zh-CN.md)) · [Translations](src/workbench/i18n/README.md) ([中文](src/workbench/i18n/README.zh-CN.md))
 
-Install Node.js 22.13.0 or newer and Bun 1.3.5.
+## What it does
+
+- **Visual style editing.** Browse, search, filter, reorder, duplicate, and toggle layers. Edit paint and layout properties, data-driven expressions, zoom functions, inline filters, and raw JSON side by side.
+- **Source and asset management.** Configure GeoJSON, TileJSON, tile URLs, PMTiles, image sources, video sources, sprite sheets, and glyph URLs.
+- **Direct map styling.** Click features on the map to adjust their style directly with scoped edits. When multiple features overlap, pick the target from a highlighted candidate list.
+- **AI-assisted cartography.** Connect OpenAI-compatible or Anthropic models to inspect layers, propose a step-by-step plan, or apply validated style edits from natural-language prompts and map annotations.
+- **Draft safety and history.** Preview session revisions on a timeline and restore any version as a new draft. Export the current style as MapLibre Style JSON or a PNG snapshot.
+
+## Key characteristics
+
+- **Standalone or embedded.** Ship `demo-dist/` as a static app, or mount the full workbench into any React container with `mountDesignWorkbench`.
+- **Container-scoped isolation.** Embedded mode keeps keyboard shortcuts, theme state, layer selection, color picking, and save status inside each container without changing the host URL, router state, document direction, or scroll position.
+- **Host-owned storage and resources.** Pass a [`WorkbenchHost`](src/workbench/components/App.tsx) adapter to own document loading, project saves, authenticated requests, font lists, map rendering, and custom panels.
+- **Guarded AI execution.** Every model-generated edit validates against the MapLibre Style Spec before touching the draft, remains undoable, and runs under explicit approval modes.
+- **Built-in multilingual UI.** English is the default UI language, with 7 additional locales loaded on demand.
+
+## Quick start
+
+Requires Node.js `>=22.13.0` and Bun `1.3.5`.
 
 ```sh
 bun install --frozen-lockfile
 bun run dev
 ```
 
-Open the local URL that Vite prints. The left rail switches between layers, sources, JSON code, and style settings. Selecting a layer opens its property editor.
+Open the local URL printed by Vite. The app loads a built-in street map so you can test editing right away, or open a local Style JSON file or public style URL.
 
-- Search, filter by layer type, reorder, toggle visibility, duplicate, and add layers in the layer list. The layer panel edits paint and layout properties, filters, and raw JSON.
-- Add GeoJSON, TileJSON, tile URLs, PMTiles, image sources, video sources, sprite URLs, and glyph URLs in the sources panel.
-- Open **AI Cartography**, **Pick feature to style**, **Annotation history**, and **Version history** from the top bar. After you click a feature on the map, choose the target scope, adjust style values, and click **Apply**. You can also place local map annotations. Selecting a past revision previews it only. Click **Restore as new draft** to apply it. Click the active tool again or press `Esc` to exit.
-- **Save** stores the current style in the browser. **Export** downloads Style JSON or a PNG snapshot. To continue editing on another machine, open the exported JSON file there.
-
-## Lint and code health
-
-Local checks and CI run `bun run lint`, which executes Oxlint and then Knip.
-
-Oxlint runs `@shadcn/lint` and React rules. Checks fail on invalid hook calls or dependency arrays, missing or unstable list keys, `useMemo` callbacks without return values, state derived inside effects, unstable default props or context values, and components defined inside other components. Static rules cover only the statically checkable part of React best practices. Request parallelism, asset loading order, and render cost still need code review and profiling.
-
-Knip checks unused dependencies, files, exports, and unresolved imports. `vite.config.ts` supplies the library entry points, and `knip.json` adds the workbench, the AI map runtime, the demo, and test files. The `./workbench/*` subpath export stays available for host imports while Knip still inspects standalone files under that tree. Shared UI primitives and selected re-exported types and controls remain importable by hosts. `@types/randomcolor` stays listed because MapLibre Inspect's TypeScript source references it indirectly. Check host imports before removing any workbench subpath.
-
-## Workbench UI
-
-Shared components and theme tokens under `src/workbench/ui` come from [Mapseek UI v0.1.3](https://github.com/mapseekai/mapseek-ui/releases/tag/v0.1.3) (`af52f71f`). The timeline component comes from [Mapseek UI v0.1.5](https://github.com/mapseekai/mapseek-ui/blob/eb61eaeab466e88555666b429e834de5d1306dd7/registry/ui/timeline.tsx).
-
-Mapseek Design consumes component source from the [shadcn registry](https://mapseekai.github.io/mapseek-ui/r/registry.json) rather than an npm package. The registry URL tracks new releases. Before upgrading a component, compare local changes with a command such as `bunx --no-install --bun shadcn add @mapseek/button --diff`, then merge the diff. Keep relative imports inside source files distributed to hosts.
-
-This repository keeps embedded theme and portal scoping, accessible field associations, coordinate keyboard navigation, and the layer, color, range, filter, and function editors removed upstream. Numeric editor inputs must accept invalid draft text and revert cleanly, so do not replace them with controls that truncate input on keystroke.
+- Use the left rail to switch between layers, sources, JSON code, and style settings.
+- Use the top bar to open **AI Cartography**, **Pick feature to style**, **Annotation history**, or **Version history**. Click the active tool again or press `Esc` to exit.
+- Click **Save** to store drafts in the browser, or **Export** to download Style JSON or a PNG image.
 
 ## AI cartography
 
-Open model settings from **AI Cartography** in the top bar or **Settings** in the left rail. You can configure multiple OpenAI Chat Completions and Anthropic Messages profiles and switch between them in the chat composer. Enter a service endpoint (such as `https://api.anthropic.com/v1`) and a model name that supports tool calling. Cross-origin endpoints must allow browser requests.
+Open model settings from **AI Cartography** in the top bar or **Settings** in the left rail. You can save multiple OpenAI Chat Completions and Anthropic Messages profiles and switch models from the chat composer.
 
-Model profiles and chat history stay in browser storage, grouped by map and profile. API keys remain in page memory only. Use the history button next to **New chat** to resume or delete a thread. Image attachments are not stored in history.
-
-### Execution modes and specialist reviews
-
-The lightning icon at the bottom of the composer runs **Direct execution** (the default). The route icon runs **Plan mode**. Hover to inspect the active mode and selected reviews, or click to switch.
-
-In **Plan mode**, the model reads your prompt and a layer summary and outputs a plan with steps, exact layer IDs, and planned changes (up to 12 steps). Map editing tools unlock only after you click **Execute plan**, and execution still enforces the active approval level and checks layer scope. Clicking **Keep plan only** saves the plan in the thread and restores the composer.
-
-You can toggle optional read-only specialist reviews for **Color**, **Labels**, and **Map check**. Each selected review and each plan generation sends a separate request to the active model, requires the matching output format, and can incur extra model cost.
-
-### Tool orchestration and limits
-
-Map editing runs through Vercel AI SDK's `ToolLoopAgent`. Both OpenAI-compatible and Anthropic endpoints stream replies. Tools execute sequentially under these hard limits:
-
-- Up to 12 model steps per send.
-- Up to 32 tool calls per step.
-- Up to 262,144 cumulative input and output tokens per send.
-- Up to 2 automatic repair attempts for fixable tool arguments, re-validated and re-approved before execution.
-- Automatic stop on the third identical consecutive tool call, the second consecutive failed edit, or the third consecutive failed tool call.
-
-Stopping generation cancels subsequent tool calls. Changes already applied to the draft remain undoable.
-
-The chat thread uses Mapseek UI Chat with streaming replies and Markdown tables. Referenced layers render as tags above the sent prompt. Expand **Cartography actions** to inspect step results and error details. Scrolling up pauses auto-scroll. Click the down arrow at the bottom to jump to the latest message.
-
-### Context usage and compaction
-
-Per-turn duration and token usage save locally with each conversation. The ring indicator at the bottom of the composer shows usage from the latest main request while idle and estimates the next request while you edit. Click the ring to inspect reasoning tokens, cache hits, cumulative conversation totals, compaction summaries, or trigger manual compaction. When a provider omits usage counts, the editor shows estimates. Check your provider for billing totals.
-
-Long runs prune older read-only tool calls and results. Before sending and after tool calls, if estimated context reaches 80% of the model's context window or leaves less room than the reserved max output, the editor calls the active model to summarize earlier turns. Compaction requests omit map tools, raw screenshots, and tool payloads. Recent turns and active work stay intact, and older messages remain readable in the thread. Split tasks that exceed the window on their own.
-
-### Annotations and approvals
-
-Click **Add annotation** at the bottom of the **AI Cartography** composer, click a location or feature on the map, write your note, and click **Add to chat**. You can also pick saved notes from **Annotation history**, which sorts newest first and marks notes already in the composer as **Added**. Once AI finishes a turn after applying map edits, notes submitted in that turn are marked **Resolved**. Annotations stay in the current browser only.
-
-Review your prompt before sending it to a trusted endpoint. Models can read the current map view and layer metadata. By default (**Ask for approval**), the editor prompts before reading feature properties, taking screenshots, or editing the style. **Auto-approve edits** approves layer paint and layout changes automatically. **Full access** runs all of those actions without confirmation. Enable it only for trusted endpoints. Every edit validates before writing to the draft and can be undone. Stopping a request does not revert already confirmed edits.
-
-**Pick feature to style** is strictly for manual editing and never inserts picked features into AI chat. Use map annotations to hand a map location to AI. You can inspect annotation chips before sending. Removing a chip leaves your typed text untouched.
+- **Local privacy.** Profiles and chat threads stay in browser storage, grouped by map and profile. API keys live in page memory only and are never written to disk. Image attachments are not saved in history. Cross-origin endpoints must allow browser requests.
+- **Execution modes.** Switch between **Direct execution** (default, lightning icon) and **Plan mode** (route icon). Plan mode produces a structured plan of up to 12 steps with exact layer IDs and waits for **Execute plan** before unlocking map tools.
+- **Specialist reviews.** Optionally enable read-only reviews for **Color**, **Labels**, and **Map check**. Each selected review and plan step sends a separate model request.
+- **Map annotations vs. feature picking.** **Pick feature to style** applies manual edits only. To pass a map location or feature to AI, click **Add annotation** in the composer or select saved items from **Annotation history**. Annotations submitted in a turn are marked **Resolved** once AI finishes applying edits.
+- **Approval levels.** Models can read the current view and layer metadata. **Ask for approval** (default) confirms before reading feature properties, taking screenshots, or editing styles. **Auto-approve edits** approves layer paint and layout edits automatically. **Full access** skips confirmation and should be enabled only for trusted endpoints.
 
 ## Embed in a host app
 
-Download `mapseekai-mapseek-design-0.4.2.tgz` and `SHA256SUMS` from the GitHub release, then verify the checksum in the download directory before installing the archive in your host app:
+### 1. Install and verify
+
+Download `mapseekai-mapseek-design-0.4.2.tgz` and `SHA256SUMS` from the [GitHub release](https://github.com/mapseekai/mapseek-design/releases), verify the archive, and install it in your host project:
 
 ```sh
-shasum -a 256 -c SHA256SUMS
+shasum -a 256 -c SHA256SUMS && npm install ./mapseekai-mapseek-design-0.4.2.tgz
 ```
 
-The host must supply `react`, `react-dom`, and `maplibre-gl` matching the peer dependency ranges in [package.json](package.json).
+Provide `react`, `react-dom`, and `maplibre-gl` matching the peer dependency ranges in [package.json](package.json).
+
+### 2. Mount the workbench
+
+Give the target element an explicit width and height (for example `width: 100%; height: 600px`), then mount the editor and keep the returned cleanup function:
 
 ```ts
 import { mountDesignWorkbench } from "@mapseekai/mapseek-design/workbench"
 
 const unmount = mountDesignWorkbench(document.getElementById("editor")!)
-// Call unmount() when the host page leaves or tears down the container.
+// Call unmount() when leaving the page or removing the container.
 ```
 
-### Host build setup
+`mountDesignWorkbench(container, initialStyle?, host?, options?)` accepts four arguments:
 
-`./workbench` ships source files rather than prebuilt bundles. The host build must compile TypeScript, TSX, `.ts`-extension imports, JSON, CSS, and static assets from this package. Locale files and style thumbnails load through `import.meta.glob`, icons use `?url`, and MapLibre loads its worker through `?worker&url`. The legacy style-operation and small-widget entry points (`.`, `./editor`, `./line-choice`) still ship compiled output under `dist/`.
+| Argument | Purpose |
+|---|---|
+| `container` | Host `HTMLElement` that owns the mounted workbench. |
+| `initialStyle` | Seed style for the built-in browser store when no readable recent draft exists on the same origin. |
+| `host` | [`WorkbenchHost`](src/workbench/components/App.tsx) implementation for custom storage, resource requests, map view, and panels. |
+| `options` | `{ themeStorageKey?: string, standalone?: boolean }`. Embedded mode defaults to `mapseek-design:embedded:theme`. Set `standalone: true` only when the editor owns the full page (`mapseek-design:theme`, global shortcuts, and `?style=` URL loading). |
 
-The `vite.config.mts` example below targets Vite 8, `@vitejs/plugin-react` 6, and `@tailwindcss/vite` 4. Give `#editor` an explicit size such as `width: 500px; height: 400px`. The workbench entry imports its stylesheet automatically. Tailwind 4 must process [globals.css](src/workbench/ui/styles/globals.css) and its `@source` directives so it scans TSX files under `node_modules/@mapseekai/mapseek-design/src/workbench`. If your host restricts Tailwind scanning, add `@source "./node_modules/@mapseekai/mapseek-design/src/workbench";` to your root Tailwind stylesheet.
+### 3. Configure the host build
+
+`./workbench` ships TypeScript, TSX, CSS, and static assets directly as source files. Your bundler must compile `.ts`-extension imports, JSON, CSS, `import.meta.glob` (locales and style thumbnails), `?url` (icons), and `?worker&url` (MapLibre worker). The package entry points `.`, `./editor`, and `./line-choice` ship prebuilt output in `dist/`.
+
+For Vite 8, `@vitejs/plugin-react` 6, and `@tailwindcss/vite` 4:
 
 ```ts
 import react from "@vitejs/plugin-react"
@@ -118,7 +102,8 @@ export default {
 }
 ```
 
-If your package manager hoists `streamdown` to the host root `node_modules`, the relative `@source` paths in `globals.css` may miss Markdown classes. Create `host.css` at the host root and import `./host.css` after the workbench entry. Adjust the paths below to match where both packages live so lists, table headers, and blockquotes keep their styles.
+- **Tailwind scanning.** The workbench entry imports [globals.css](src/workbench/ui/styles/globals.css) automatically. If your host limits Tailwind scanning, add `@source "./node_modules/@mapseekai/mapseek-design/src/workbench";` to your root stylesheet.
+- **Hoisted Streamdown.** If your package manager hoists `streamdown` to the host root `node_modules`, import a small `host.css` after the workbench entry so Markdown lists, tables, and blockquotes keep their styles:
 
 ```css
 @layer theme, base, components, utilities;
@@ -128,13 +113,11 @@ If your package manager hoists `streamdown` to the host root `node_modules`, the
 @source "./node_modules/@streamdown/cjk/dist/*.js";
 ```
 
-For host type-checking, match the compiler options in [tsconfig.json](tsconfig.json): `moduleResolution: "Bundler"`, `jsx: "react-jsx"`, `resolveJsonModule: true`, `allowImportingTsExtensions: true`, `noEmit: true`, and the `vite/client`, `node`, `geojson`, and `@types/wicg-file-system-access` types. Other bundlers must perform equivalent asset transforms. Deploy the emitted locale chunks, fonts, and worker files alongside the app.
+- **TypeScript.** Align your host `tsconfig.json` with [tsconfig.json](tsconfig.json) (`moduleResolution: "Bundler"`, `jsx: "react-jsx"`, `resolveJsonModule: true`, `allowImportingTsExtensions: true`, `noEmit: true`, and types `vite/client`, `node`, `geojson`, `@types/wicg-file-system-access`). Deploy emitted locale chunks, fonts, and worker files alongside your app.
 
-### Initial style and project isolation
+### 4. Isolate projects and drafts
 
-The second argument, `initialStyle`, seeds the built-in browser store. If the same origin already has a readable recent draft A, passing style B still opens A. Style B loads when no recent draft exists. Omitting it falls back to the built-in default style. If the latest draft is missing or corrupted, the editor tries the previous revision and other readable drafts before opening `initialStyle` or a blank style under a new ID. When raw text is recoverable, the recovery banner lets the user expand and copy it. Standalone mode also supports opening a `?style=` URL after user confirmation.
-
-The third argument, [`WorkbenchHost`](src/workbench/components/App.tsx), lets the host own storage, resource requests, the map view, and panels. Multiple mounted instances keep separate UI state, while built-in drafts still share same-origin storage. To open a specific project deterministically, select the document in `createStore`, pass it to the initial `changed` callback, and persist explicit saves in `host.save`. The example below stores drafts per project in memory and resets on reload. Replace it with your own persistence layer in production. Annotations bind to document IDs, so give each project a distinct document ID.
+Multiple mounted workbenches keep independent UI state, while the built-in browser store shares same-origin drafts. To bind each project to its own document, implement `createStore` and `save` on `WorkbenchHost` and assign each project a distinct document ID (annotations bind to document IDs):
 
 ```ts
 import type { WorkbenchHost } from "@mapseekai/mapseek-design/workbench"
@@ -159,27 +142,28 @@ function forProject(host: WorkbenchHost, projectId: string, seed: DocumentStyle)
 }
 ```
 
-Inside host callbacks, read per-instance state through `editor.uiStore`. The workbench ignores stale autosave results, but the host must still preserve write ordering for a given document, for example by serializing writes or rejecting stale versions.
+Read per-instance state inside host callbacks through `editor.uiStore`, and preserve async write ordering per document in your persistence layer.
 
-Pass `{ themeStorageKey: "my-app:map-theme" }` as the fourth argument to isolate theme preferences. Embedded mode defaults to `mapseek-design:embedded:theme` and scopes keyboard shortcuts to the workbench container. Pass `{ standalone: true }` only when the editor owns the entire page (default theme key `mapseek-design:theme`).
+When using the built-in browser store, `maputnik:*_access_token` metadata keys for OpenMapTiles, Thunderforest, Stadia, and LocationIQ are stripped from stored drafts and backups and kept only in tab-scoped `sessionStorage`. This protection does not apply to credentials placed directly in URLs or custom host stores.
 
-The built-in draft store strips OpenMapTiles, Thunderforest, Stadia, and LocationIQ `maputnik:*_access_token` metadata keys from valid drafts and invalid backups. Tokens from valid drafts stay in tab-scoped `sessionStorage` keyed by draft ID, so users may need to re-enter them after closing the tab or disabling session storage. Startup migrates legacy drafts and leaves unparseable or unwritable records untouched. This handling does not cover credentials embedded in URLs or custom host stores.
+## Development and deployment
 
-## Check and build
+| Command | Purpose |
+|---|---|
+| `bun run dev` | Start the local standalone editor |
+| `bun run lint` | Run Oxlint (`@shadcn/lint` and React rules) and Knip unused-code checks |
+| `bun run typecheck` | Run TypeScript type checking (`tsc --noEmit`) |
+| `bun run test` | Run the Vitest test suite |
+| `bun run build` | Build library entry points under `dist/` |
+| `bun run build:demo` | Build the static standalone app into `demo-dist/` |
+| `bun run preview` | Preview `demo-dist/` with precompressed asset negotiation |
 
-```sh
-bun run typecheck
-bun run test
-bun run build:demo
-```
+### Static deployment and caching
 
-`demo-dist/` contains the static standalone app. Run `bun run build` to build the library entry points under `dist/`.
+`bun run build:demo` writes smaller `.br` and `.gz` copies next to HTML, JS, and CSS files of at least 1 KiB while keeping the uncompressed originals.
 
-### Precompressed assets and caching
+- Upload the full `demo-dist/` directory to a static server with `Accept-Encoding` negotiation that preserves the original MIME type and sends `Content-Encoding` and `Vary: Accept-Encoding`.
+- Serve entry HTML with `Cache-Control: no-cache`.
+- Serve content-hashed JS, CSS, and WOFF2 files under `assets/` with `Cache-Control: public, max-age=31536000, immutable`. Upload new assets before replacing `index.html`.
 
-After `bun run build:demo`, run `bun run preview` to verify the standalone build. The demo build writes smaller `.br` and `.gz` copies next to HTML, JS, and CSS files that are at least 1 KiB, while keeping the original files. Library builds skip precompression.
-
-Upload all of `demo-dist/` to a static server with precompressed content negotiation enabled. Browsers request the original URL. The server picks `.br` or `.gz` from `Accept-Encoding`, preserves the original MIME type, and sets `Content-Encoding` and `Vary: Accept-Encoding`. Basic static file servers may serve only the uncompressed files.
-
-- Serve the entry HTML with `Cache-Control: no-cache` so clients revalidate on every load.
-- Serve content-hashed JS, CSS, and WOFF2 files under `assets/` with `Cache-Control: public, max-age=31536000, immutable`. Upload new assets before replacing `index.html`, and keep older hashed assets available for open sessions.
+For UI styling rules, component reuse, and repository conventions, see [DESIGN.md](DESIGN.md) and [AGENTS.md](AGENTS.md).
