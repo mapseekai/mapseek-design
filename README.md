@@ -1,86 +1,124 @@
 # Mapseek Design
 
-Mapseek Design 是原 Muse 的独立地图样式编辑器。内置街区样例可以直接预览，也可以打开本地的 MapLibre Style JSON 或加载公开样式 URL。
+English | [简体中文](README.zh-CN.md)
 
-## 启动独立界面
+Mapseek Design is the standalone MapLibre style editor extracted from Muse. It ships with a sample street map for immediate preview, opens local MapLibre Style JSON files, and loads public style URLs.
 
-需要 Node 22.13.0 或更新版本，以及 Bun 1.3.5。
+Release history lives in [CHANGELOG.md](CHANGELOG.md) ([中文版](CHANGELOG.zh-CN.md)). Visual tokens and component rules live in [DESIGN.md](DESIGN.md) ([中文版](DESIGN.zh-CN.md)). Third-party notices live in [NOTICE.md](NOTICE.md) ([中文版](NOTICE.zh-CN.md)).
+
+## Run the standalone editor
+
+Install Node.js 22.13.0 or newer and Bun 1.3.5.
 
 ```sh
 bun install --frozen-lockfile
 bun run dev
 ```
 
-本地和 CI 都用 `bun run lint` 依次运行 Oxlint 和 Knip。Oxlint 包含 `@shadcn/lint` 和 React 规则。Hooks 调用及依赖、列表 key、无返回值的 useMemo、在 Effect 中派生状态、不稳定的默认属性和 Context 值、组件内定义组件等问题会使检查失败。
+Open the local URL that Vite prints. The left rail switches between layers, sources, JSON code, and style settings. Selecting a layer opens its property editor.
 
-Knip 检查未使用的依赖、文件、导出和无法解析的引用。Vite 配置提供组件包入口，`knip.json` 补充工作台、Muse 的 AI 地图接口、示例与测试入口。保留 `./workbench/*` 供宿主按路径引入，同时让 Knip 检查这些路径下的独立文件。共享 UI 组件及部分再导出的类型和控件允许宿主单独使用。`@types/randomcolor` 由 MapLibre Inspect 的 TypeScript 源码间接引用。删除工作台子路径前需核对宿主引用。
+- Search, filter by layer type, reorder, toggle visibility, duplicate, and add layers in the layer list. The layer panel edits paint and layout properties, filters, and raw JSON.
+- Add GeoJSON, TileJSON, tile URLs, PMTiles, image sources, video sources, sprite URLs, and glyph URLs in the sources panel.
+- Open **AI Cartography**, **Pick feature to style**, **Annotation history**, and **Version history** from the top bar. After you click a feature on the map, choose the target scope, adjust style values, and click **Apply**. You can also place local map annotations. Selecting a past revision previews it only. Click **Restore as new draft** to apply it. Click the active tool again or press `Esc` to exit.
+- **Save** stores the current style in the browser. **Export** downloads Style JSON or a PNG snapshot. To continue editing on another machine, open the exported JSON file there.
 
-React 规则覆盖 Vercel React Best Practices 中可静态判断的部分。请求是否可以并行、资源加载时机和实际渲染开销仍需结合代码审查和性能分析。
+## Lint and code health
 
-打开命令显示的本地地址。左侧是图层、数据源、代码和样式设置，选择图层后会显示原来的属性编辑面板。
+Local checks and CI run `bun run lint`, which executes Oxlint and then Knip.
 
-- 图层列表支持搜索、按类型筛选、排序、显隐、复制和新增。图层面板包含属性、筛选条件和 JSON 编辑。
-- 数据源面板支持自定义 GeoJSON、TileJSON、瓦片 URL、PMTiles、影像和视频，以及精灵图和字体 URL。
-- 顶部可直接打开 **AI 配图**、**点选要素改样式**、**批注历史** 和 **版本历史**。点选地图要素后，选择作用范围，调整样式并点击「应用配置」。也可以在地图上添加本地批注。选择历史版本只会预览，点击「恢复为新草稿」才会应用。再次点击工具或按 Esc 退出。
-- **保存**把样式保存在当前浏览器。**导出**可以下载 Style JSON 或地图 PNG。要在另一台电脑继续编辑，可以打开已下载的 JSON 文件。
+Oxlint runs `@shadcn/lint` and React rules. Checks fail on invalid hook calls or dependency arrays, missing or unstable list keys, `useMemo` callbacks without return values, state derived inside effects, unstable default props or context values, and components defined inside other components. Static rules cover only the statically checkable part of React best practices. Request parallelism, asset loading order, and render cost still need code review and profiling.
 
-## 工作台 UI
+Knip checks unused dependencies, files, exports, and unresolved imports. `vite.config.ts` supplies the library entry points, and `knip.json` adds the workbench, the AI map runtime, the demo, and test files. The `./workbench/*` subpath export stays available for host imports while Knip still inspects standalone files under that tree. Shared UI primitives and selected re-exported types and controls remain importable by hosts. `@types/randomcolor` stays listed because MapLibre Inspect's TypeScript source references it indirectly. Check host imports before removing any workbench subpath.
 
-`src/workbench/ui` 的共享组件和主题基于 [Mapseek UI v0.1.3](https://github.com/mapseekai/mapseek-ui/releases/tag/v0.1.3)（`af52f71f`），时间线组件来自 [Mapseek UI v0.1.5](https://github.com/mapseekai/mapseek-ui/blob/eb61eaeab466e88555666b429e834de5d1306dd7/registry/ui/timeline.tsx)。组件通过 [shadcn 注册表](https://mapseekai.github.io/mapseek-ui/r/registry.json) 分发源码，不依赖同名 npm 包。注册表地址会随发布更新，升级时先用 `bunx --no-install --bun shadcn add @mapseek/button --diff` 等命令比较，再合并差异。源码分发给宿主时保留相对导入。
+## Workbench UI
 
-Design 保留了嵌入式主题与浮层归属、字段无障碍关联、坐标系键盘导航，以及上游已移除的图层、颜色、范围、筛选和函数编辑器。编辑器数字草稿需要支持无效值回退，不能直接替换成会自动截断输入的控件。
+Shared components and theme tokens under `src/workbench/ui` come from [Mapseek UI v0.1.3](https://github.com/mapseekai/mapseek-ui/releases/tag/v0.1.3) (`af52f71f`). The timeline component comes from [Mapseek UI v0.1.5](https://github.com/mapseekai/mapseek-ui/blob/eb61eaeab466e88555666b429e834de5d1306dd7/registry/ui/timeline.tsx).
 
-## AI 配图
+Mapseek Design consumes component source from the [shadcn registry](https://mapseekai.github.io/mapseek-ui/r/registry.json) rather than an npm package. The registry URL tracks new releases. Before upgrading a component, compare local changes with a command such as `bunx --no-install --bun shadcn add @mapseek/button --diff`, then merge the diff. Keep relative imports inside source files distributed to hosts.
 
-从顶部「AI 配图」或左侧「设置」进入模型设置。支持添加多套 OpenAI Chat Completions 和 Anthropic Messages 配置，输入区可切换模型。填写服务地址（如 `https://api.anthropic.com/v1`）和支持工具调用的模型名称。跨域服务需要允许浏览器请求。配置保存在当前浏览器，API Key 仅保留在当前页面内存中。历史对话按地图和模型配置保存在当前浏览器，可从「新对话」旁的历史按钮继续或删除。图片附件不存入历史。
+This repository keeps embedded theme and portal scoping, accessible field associations, coordinate keyboard navigation, and the layer, color, range, filter, and function editors removed upstream. Numeric editor inputs must accept invalid draft text and revert cleanly, so do not replace them with controls that truncate input on keystroke.
 
-输入框底部的闪电图标表示「直接执行」，路线图标表示「计划模式」。悬停可查看当前模式和已选的专业分析，点击可切换。默认选择「直接执行」。选择「计划模式」后，模型会根据当前任务和图层摘要列出步骤、图层 ID 和修改内容。点击「按计划执行」才会开放地图工具，执行时仍按当前授权设置审批，并校验图层范围。点击「仅保留方案」会将方案保存在对话中并恢复输入。可单独勾选配色、标注和地图检查，分别由只读助手分析。每项分析和生成计划各调用一次当前模型，需要服务支持相应的输出格式，可能产生额外费用。
+## AI cartography
 
-配图使用 Vercel AI SDK 的 `ToolLoopAgent` 调度。OpenAI 兼容和 Anthropic 服务支持流式显示回复。工具按顺序执行，单次发送最多 12 轮，每轮最多调用 32 次工具，跨轮累计输入和输出上限为 262,144 tokens。可修复的参数错误每次发送最多尝试纠正两次，修正后重新校验和审批。连续第三次以相同参数调用同一工具、连续两次修改失败或连续三次工具失败时会停止。停止生成会取消后续调用，已应用的修改仍可撤销。
+Open model settings from **AI Cartography** in the top bar or **Settings** in the left rail. You can configure multiple OpenAI Chat Completions and Anthropic Messages profiles and switch between them in the chat composer. Enter a service endpoint (such as `https://api.anthropic.com/v1`) and a model name that supports tool calling. Cross-origin endpoints must allow browser requests.
 
-对话使用 Mapseek UI 的 Chat，支持流式回复和 Markdown 表格。发送后，引用的图层以标签单独显示在问题上方。展开「配图操作」可以查看各步骤的结果和失败原因。上翻时暂停跟随，点击底部向下箭头可回到最新消息。
+Model profiles and chat history stay in browser storage, grouped by map and profile. API keys remain in page memory only. Use the history button next to **New chat** to resume or delete a thread. Image attachments are not stored in history.
 
-每轮耗时和用量统计随对话保存在本机。输入框底部的圆环在空闲时显示最近主请求的用量，编辑时估算下次请求的上下文。点击可查看思考、缓存命中、对话累计用量和历史摘要，或手动压缩。没有收到服务用量时使用估算值，实际账单以服务商为准。
+### Execution modes and specialist reviews
 
-长任务会清理较早的只读工具调用和对应结果。发送前及工具调用后，预计上下文达到窗口的 80% 或剩余空间不足以预留最大输出时，会调用当前模型压缩历史。摘要请求不带地图工具、原始截图或工具返回数据。尽量保留最近两轮和当前操作，旧消息仍可在原对话中查阅。当前任务本身过大时请拆分。
+The lightning icon at the bottom of the composer runs **Direct execution** (the default). The route icon runs **Plan mode**. Hover to inspect the active mode and selected reviews, or click to switch.
 
-在「AI 配图」输入框底部点击「添加批注」，点选地图并填写批注后点击「提交到对话」。也可以在「批注历史」勾选已有批注加入对话。批注历史按创建时间倒序显示，已加入当前输入框的批注显示「已添加」。AI 成功应用地图修改并完成对话后，对应批注保留并标为「已处理」。批注仅保存在当前浏览器。可以先检查输入内容，再发送给可信服务。模型可读取地图视图和图层信息，默认在获取要素属性、请求截图或修改样式前询问。选择「帮我批准」可自动批准图层绘制及布局调整。「完全访问权限」允许上述操作免确认，仅对可信服务开启。修改会先校验，写入草稿后可撤销。停止请求不会撤回已确认的修改。
+In **Plan mode**, the model reads your prompt and a layer summary and outputs a plan with steps, exact layer IDs, and planned changes (up to 12 steps). Map editing tools unlock only after you click **Execute plan**, and execution still enforces the active approval level and checks layer scope. Clicking **Keep plan only** saves the plan in the thread and restores the composer.
 
-「点选要素改样式」仅用于手动编辑，点选操作不会把要素写进 AI 对话。要把地图位置交给 AI，可以添加批注。发送前可查看批注标签，移除标签会保留已输入的文字。
+You can toggle optional read-only specialist reviews for **Color**, **Labels**, and **Map check**. Each selected review and each plan generation sends a separate request to the active model, requires the matching output format, and can incur extra model cost.
 
-## 在宿主应用中使用编辑器
+### Tool orchestration and limits
 
-从本仓库的 GitHub Release 下载 `mapseekai-mapseek-design-0.4.1.tgz` 和 `SHA256SUMS`，在下载目录运行 `shasum -a 256 -c SHA256SUMS`。校验通过后，在宿主应用中安装该归档。宿主需要提供 React、React DOM 和 MapLibre GL，版本范围见 [package.json](package.json)。
+Map editing runs through Vercel AI SDK's `ToolLoopAgent`. Both OpenAI-compatible and Anthropic endpoints stream replies. Tools execute sequentially under these hard limits:
+
+- Up to 12 model steps per send.
+- Up to 32 tool calls per step.
+- Up to 262,144 cumulative input and output tokens per send.
+- Up to 2 automatic repair attempts for fixable tool arguments, re-validated and re-approved before execution.
+- Automatic stop on the third identical consecutive tool call, the second consecutive failed edit, or the third consecutive failed tool call.
+
+Stopping generation cancels subsequent tool calls. Changes already applied to the draft remain undoable.
+
+The chat thread uses Mapseek UI Chat with streaming replies and Markdown tables. Referenced layers render as tags above the sent prompt. Expand **Cartography actions** to inspect step results and error details. Scrolling up pauses auto-scroll. Click the down arrow at the bottom to jump to the latest message.
+
+### Context usage and compaction
+
+Per-turn duration and token usage save locally with each conversation. The ring indicator at the bottom of the composer shows usage from the latest main request while idle and estimates the next request while you edit. Click the ring to inspect reasoning tokens, cache hits, cumulative conversation totals, compaction summaries, or trigger manual compaction. When a provider omits usage counts, the editor shows estimates. Check your provider for billing totals.
+
+Long runs prune older read-only tool calls and results. Before sending and after tool calls, if estimated context reaches 80% of the model's context window or leaves less room than the reserved max output, the editor calls the active model to summarize earlier turns. Compaction requests omit map tools, raw screenshots, and tool payloads. Recent turns and active work stay intact, and older messages remain readable in the thread. Split tasks that exceed the window on their own.
+
+### Annotations and approvals
+
+Click **Add annotation** at the bottom of the **AI Cartography** composer, click a location or feature on the map, write your note, and click **Add to chat**. You can also pick saved notes from **Annotation history**, which sorts newest first and marks notes already in the composer as **Added**. Once AI finishes a turn after applying map edits, notes submitted in that turn are marked **Resolved**. Annotations stay in the current browser only.
+
+Review your prompt before sending it to a trusted endpoint. Models can read the current map view and layer metadata. By default (**Ask for approval**), the editor prompts before reading feature properties, taking screenshots, or editing the style. **Auto-approve edits** approves layer paint and layout changes automatically. **Full access** runs all of those actions without confirmation. Enable it only for trusted endpoints. Every edit validates before writing to the draft and can be undone. Stopping a request does not revert already confirmed edits.
+
+**Pick feature to style** is strictly for manual editing and never inserts picked features into AI chat. Use map annotations to hand a map location to AI. You can inspect annotation chips before sending. Removing a chip leaves your typed text untouched.
+
+## Embed in a host app
+
+Download `mapseekai-mapseek-design-0.4.1.tgz` and `SHA256SUMS` from the GitHub release, then verify the checksum in the download directory before installing the archive in your host app:
+
+```sh
+shasum -a 256 -c SHA256SUMS
+```
+
+The host must supply `react`, `react-dom`, and `maplibre-gl` matching the peer dependency ranges in [package.json](package.json).
 
 ```ts
 import { mountDesignWorkbench } from "@mapseekai/mapseek-design/workbench"
 
 const unmount = mountDesignWorkbench(document.getElementById("editor")!)
-// 宿主页面退出时调用 unmount()
+// Call unmount() when the host page leaves or tears down the container.
 ```
 
-### 宿主构建
+### Host build setup
 
-`./workbench` 分发源码。宿主需转换依赖包里的 TypeScript、TSX、带 `.ts` 扩展名的导入、JSON、CSS 和静态资源。语言包和样式缩略图使用 `import.meta.glob`，图标使用 `?url`，MapLibre 使用 `?worker&url` 加载独立 Worker。原有样式操作和小组件入口仍使用编译产物。
+`./workbench` ships source files rather than prebuilt bundles. The host build must compile TypeScript, TSX, `.ts`-extension imports, JSON, CSS, and static assets from this package. Locale files and style thumbnails load through `import.meta.glob`, icons use `?url`, and MapLibre loads its worker through `?worker&url`. The legacy style-operation and small-widget entry points (`.`, `./editor`, `./line-choice`) still ship compiled output under `dist/`.
 
-下面的 `vite.config.mts` 适用于 Vite 8、`@vitejs/plugin-react` 6 和 `@tailwindcss/vite` 4。给上例的 `#editor` 设置明确的宽度和高度，例如 `width: 500px; height: 400px`。工作台入口已导入 CSS。Tailwind 4 必须处理包内的 [globals.css](src/workbench/ui/styles/globals.css) 及其 `@source`，扫描 `node_modules/@mapseekai/mapseek-design/src/workbench` 下的 TSX。如果宿主限定扫描范围，可在宿主根目录的 Tailwind 样式表中显式添加 `@source "./node_modules/@mapseekai/mapseek-design/src/workbench";`。
+The `vite.config.mts` example below targets Vite 8, `@vitejs/plugin-react` 6, and `@tailwindcss/vite` 4. Give `#editor` an explicit size such as `width: 500px; height: 400px`. The workbench entry imports its stylesheet automatically. Tailwind 4 must process [globals.css](src/workbench/ui/styles/globals.css) and its `@source` directives so it scans TSX files under `node_modules/@mapseekai/mapseek-design/src/workbench`. If your host restricts Tailwind scanning, add `@source "./node_modules/@mapseekai/mapseek-design/src/workbench";` to your root Tailwind stylesheet.
 
 ```ts
 import react from "@vitejs/plugin-react"
 import tailwindcss from "@tailwindcss/vite"
 
 export default {
-  plugins: [react(), tailwindcss()],
-  define: { global: "globalThis" },
-  resolve: {
-    alias: { "@tabler/icons-react": "@tabler/icons-react/dist/esm/icons/index.mjs" },
-    dedupe: ["@codemirror/state", "@codemirror/view", "@codemirror/language"],
-  },
-  worker: { format: "es" },
+	plugins: [react(), tailwindcss()],
+	define: { global: "globalThis" },
+	resolve: {
+		alias: { "@tabler/icons-react": "@tabler/icons-react/dist/esm/icons/index.mjs" },
+		dedupe: ["@codemirror/state", "@codemirror/view", "@codemirror/language"],
+	},
+	worker: { format: "es" },
 }
 ```
 
-如果包管理器把 Streamdown 提升到宿主根目录，工作台样式中的相对路径可能找不到 Markdown 组件。在宿主根目录新建 `host.css`，在工作台入口导入之后加入 `import "./host.css"`。下面的路径适用于两个依赖都安装在宿主根目录 `node_modules` 下的情况。按实际安装位置调整路径，确保列表、表头和引用块的样式会生成。
+If your package manager hoists `streamdown` to the host root `node_modules`, the relative `@source` paths in `globals.css` may miss Markdown classes. Create `host.css` at the host root and import `./host.css` after the workbench entry. Adjust the paths below to match where both packages live so lists, table headers, and blockquotes keep their styles.
 
 ```css
 @layer theme, base, components, utilities;
@@ -90,13 +128,13 @@ export default {
 @source "./node_modules/@streamdown/cjk/dist/*.js";
 ```
 
-用 TypeScript 对宿主做类型检查时，参考仓库根目录的 `tsconfig.json`。示例使用 `moduleResolution: "Bundler"`、`jsx: "react-jsx"`、`resolveJsonModule: true`、`allowImportingTsExtensions: true` 和 `noEmit: true`，加载 `vite/client`、`node`、`geojson` 和 `@types/wicg-file-system-access` 类型。其他构建器需要等价的资源转换。部署时保留构建生成的语言分块、字体和 Worker 文件。
+For host type-checking, match the compiler options in [tsconfig.json](tsconfig.json): `moduleResolution: "Bundler"`, `jsx: "react-jsx"`, `resolveJsonModule: true`, `allowImportingTsExtensions: true`, `noEmit: true`, and the `vite/client`, `node`, `geojson`, and `@types/wicg-file-system-access` types. Other bundlers must perform equivalent asset transforms. Deploy the emitted locale chunks, fonts, and worker files alongside the app.
 
-### 初始样式和项目隔离
+### Initial style and project isolation
 
-第二个参数 `initialStyle` 是内置存储的初始值。同源已有可读的最近草稿 A 时，传入 B 仍打开 A。没有最近稿时使用 B，未传入时尝试加载默认样式。最近稿丢失或损坏时，先尝试上一份和其他可读草稿，再以新 ID 打开初始样式或空白样式。有可恢复的原文时，可在恢复提示中展开并复制。独占页面另支持用户确认后优先打开 `?style=` 链接。
+The second argument, `initialStyle`, seeds the built-in browser store. If the same origin already has a readable recent draft A, passing style B still opens A. Style B loads when no recent draft exists. Omitting it falls back to the built-in default style. If the latest draft is missing or corrupted, the editor tries the previous revision and other readable drafts before opening `initialStyle` or a blank style under a new ID. When raw text is recoverable, the recovery banner lets the user expand and copy it. Standalone mode also supports opening a `?style=` URL after user confirmation.
 
-第三个参数 [WorkbenchHost](src/workbench/components/App.tsx) 允许宿主接管存储、资源请求、地图视图和面板。多个挂载点的界面状态各自独立，内置草稿仍共享同源存储。要强制打开指定项目，由宿主的 `createStore` 选择文档并调用初始化回调，显式保存走 `host.save`。以下示例复用宿主已有的其他接口，按项目保存在内存，刷新后清空。生产环境可换成宿主的持久化服务。批注按文档 ID 关联，不同项目也应使用不同的文档 ID。
+The third argument, [`WorkbenchHost`](src/workbench/components/App.tsx), lets the host own storage, resource requests, the map view, and panels. Multiple mounted instances keep separate UI state, while built-in drafts still share same-origin storage. To open a specific project deterministically, select the document in `createStore`, pass it to the initial `changed` callback, and persist explicit saves in `host.save`. The example below stores drafts per project in memory and resets on reload. Replace it with your own persistence layer in production. Annotations bind to document IDs, so give each project a distinct document ID.
 
 ```ts
 import type { WorkbenchHost } from "@mapseekai/mapseek-design/workbench"
@@ -105,29 +143,29 @@ type DocumentStyle = Parameters<WorkbenchHost["save"]>[0]
 const drafts = new Map<string, DocumentStyle>()
 
 function forProject(host: WorkbenchHost, projectId: string, seed: DocumentStyle): WorkbenchHost {
-  const read = () => structuredClone(drafts.get(projectId) ?? seed)
-  const write = (style: DocumentStyle) => {
-    drafts.set(projectId, structuredClone(style))
-    return style
-  }
-  return {
-    ...host,
-    async createStore(changed) {
-      changed(read(), { initialLoad: true, save: false })
-      return { getLatestStyle: async () => read(), save: write }
-    },
-    async save(style) { write(style) },
-  }
+	const read = () => structuredClone(drafts.get(projectId) ?? seed)
+	const write = (style: DocumentStyle) => {
+		drafts.set(projectId, structuredClone(style))
+		return style
+	}
+	return {
+		...host,
+		async createStore(changed) {
+			changed(read(), { initialLoad: true, save: false })
+			return { getLatestStyle: async () => read(), save: write }
+		},
+		async save(style) { write(style) },
+	}
 }
 ```
 
-在宿主回调中通过 `editor.uiStore` 访问该实例的状态。工作台会忽略过期的自动保存反馈。宿主仍需保证同一文档的异步写入顺序，例如串行写入或按版本拒绝过期数据。
+Inside host callbacks, read per-instance state through `editor.uiStore`. The workbench ignores stale autosave results, but the host must still preserve write ordering for a given document, for example by serializing writes or rejecting stale versions.
 
-第四个参数可传入 `{ themeStorageKey: "my-app:map-theme" }` 隔离主题偏好。嵌入模式默认使用 `mapseek-design:embedded:theme`，编辑器快捷键限定在工作台内。只有独占整个页面时才应使用 `{ standalone: true }`。
+Pass `{ themeStorageKey: "my-app:map-theme" }` as the fourth argument to isolate theme preferences. Embedded mode defaults to `mapseek-design:embedded:theme` and scopes keyboard shortcuts to the workbench container. Pass `{ standalone: true }` only when the editor owns the entire page (default theme key `mapseek-design:theme`).
 
-内置草稿存储会从有效草稿和无效备份中移除 OpenMapTiles、Thunderforest、Stadia 和 LocationIQ 的 `maputnik:*_access_token` 元数据。有效草稿的这些令牌按草稿 ID 暂存在当前标签页的 sessionStorage 中，关闭标签页或禁用会话存储后可能需要重新填写。启动时会尝试迁移旧草稿。无法解析或无法写入的旧记录会保留原文。此处理不覆盖 URL 中的凭据和宿主自定义存储。
+The built-in draft store strips OpenMapTiles, Thunderforest, Stadia, and LocationIQ `maputnik:*_access_token` metadata keys from valid drafts and invalid backups. Tokens from valid drafts stay in tab-scoped `sessionStorage` keyed by draft ID, so users may need to re-enter them after closing the tab or disabling session storage. Startup migrates legacy drafts and leaves unparseable or unwritable records untouched. This handling does not cover credentials embedded in URLs or custom host stores.
 
-## 检查与构建
+## Check and build
 
 ```sh
 bun run typecheck
@@ -135,13 +173,13 @@ bun run test
 bun run build:demo
 ```
 
-`demo-dist/` 是独立界面的静态产物。原有样式操作和小组件包仍可用 `bun run build` 构建。
+`demo-dist/` contains the static standalone app. Run `bun run build` to build the library entry points under `dist/`.
 
-### 静态资源压缩与缓存
+### Precompressed assets and caching
 
-运行 `bun run build:demo` 后，用 `bun run preview` 验证独立界面。构建会为至少 1 KiB 的 HTML、JS 和 CSS 生成体积更小的 `.br` 和 `.gz` 副本，保留原文件。组件包构建不生成这些副本。
+After `bun run build:demo`, run `bun run preview` to verify the standalone build. The demo build writes smaller `.br` and `.gz` copies next to HTML, JS, and CSS files that are at least 1 KiB, while keeping the original files. Library builds skip precompression.
 
-部署时将整个 `demo-dist/` 上传到静态服务器，并启用预压缩文件协商。浏览器仍请求原始 URL，服务器根据 `Accept-Encoding` 返回对应内容，保留原文件的 MIME 类型，设置 `Content-Encoding` 和 `Vary: Accept-Encoding`。普通静态文件服务器可能只返回原文件。
+Upload all of `demo-dist/` to a static server with precompressed content negotiation enabled. Browsers request the original URL. The server picks `.br` or `.gz` from `Accept-Encoding`, preserves the original MIME type, and sets `Content-Encoding` and `Vary: Accept-Encoding`. Basic static file servers may serve only the uncompressed files.
 
-- 入口 HTML 使用 `Cache-Control: no-cache`，每次访问都向服务器确认版本。
-- `assets/` 下带内容哈希的 JS、CSS 和 WOFF2 使用 `Cache-Control: public, max-age=31536000, immutable`。发布时先上传静态资源，再更新 HTML，并为仍在使用旧页面的用户保留旧资源。
+- Serve the entry HTML with `Cache-Control: no-cache` so clients revalidate on every load.
+- Serve content-hashed JS, CSS, and WOFF2 files under `assets/` with `Cache-Control: public, max-age=31536000, immutable`. Upload new assets before replacing `index.html`, and keep older hashed assets available for open sessions.
