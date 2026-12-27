@@ -10,7 +10,7 @@ Documentation: [Changelog](CHANGELOG.md) ([中文](CHANGELOG.zh-CN.md)) · [Desi
 
 ## What it does
 
-- **Visual style editing.** Browse, search, filter, reorder, duplicate, and toggle layers. Edit paint and layout properties, data-driven expressions, zoom functions, inline filters, and raw JSON side by side.
+- **Visual style editing.** Browse, search, filter, reorder, duplicate, and toggle layers. Edit paint and layout properties, data-driven expressions, zoom functions, inline filters, or raw JSON.
 - **Source and asset management.** Configure GeoJSON, TileJSON, tile URLs, PMTiles, image sources, video sources, sprite sheets, and glyph URLs.
 - **Direct map styling.** Click features on the map to adjust their style directly with scoped edits. When multiple features overlap, pick the target from a highlighted candidate list.
 - **AI-assisted cartography.** Connect OpenAI-compatible or Anthropic models to inspect layers, propose a step-by-step plan, or apply validated style edits from natural-language prompts and map annotations.
@@ -21,8 +21,8 @@ Documentation: [Changelog](CHANGELOG.md) ([中文](CHANGELOG.zh-CN.md)) · [Desi
 - **Standalone or embedded.** Ship `demo-dist/` as a static app, or mount the full workbench into any React container with `mountDesignWorkbench`.
 - **Container-scoped isolation.** Embedded mode keeps keyboard shortcuts, theme state, layer selection, color picking, and save status inside each container without changing the host URL, router state, document direction, or scroll position.
 - **Host-owned storage and resources.** Pass a [`WorkbenchHost`](src/workbench/components/App.tsx) adapter to own document loading, project saves, authenticated requests, font lists, map rendering, and custom panels.
-- **Guarded AI execution.** Every model-generated edit validates against the MapLibre Style Spec before touching the draft, remains undoable, and runs under explicit approval modes.
-- **Built-in multilingual UI.** English is the default UI language, with 7 additional locales loaded on demand.
+- **Controlled AI edits.** Every model-generated edit validates against the MapLibre Style Spec before touching the draft, stays undoable, and follows explicit approval rules.
+- **Multilingual UI.** Automatically detects the browser language with English as the fallback, and loads 7 additional locales on demand (Chinese covers the core editor, while other locales fall back to English for untranslated keys).
 
 ## Quick start
 
@@ -35,19 +35,21 @@ bun run dev
 
 Open the local URL printed by Vite. The app loads a built-in street map so you can test editing right away, or open a local Style JSON file or public style URL.
 
-- Use the left rail to switch between layers, sources, JSON code, and style settings.
-- Use the top bar to open **AI Cartography**, **Pick feature to style**, **Annotation history**, or **Version history**. Click the active tool again or press `Esc` to exit.
+- Use the left rail to switch between **Layers**, **Data Sources**, **Fonts**, **Icons**, **Code**, and **Settings**.
+- Use the top bar to open AI cartography, feature picking, annotation history, or version history. Click the active tool again or press `Esc` to exit.
 - Click **Save** to store drafts in the browser, or **Export** to download Style JSON or a PNG image.
 
 ## AI cartography
 
-Open model settings from **AI Cartography** in the top bar or **Settings** in the left rail. You can save multiple OpenAI Chat Completions and Anthropic Messages profiles and switch models from the chat composer.
+Open model settings from the AI cartography tool in the top bar or **Settings** in the left rail (when a custom `WorkbenchHost` is supplied, the host owns the assistant entry and hides the built-in AI model settings). You can save multiple OpenAI Chat Completions and Anthropic Messages profiles and switch models from the chat composer.
+
+Note: the AI cartography, feature-picking, annotation-history, and version-history panels currently render Chinese labels in the UI (`AI 配图`, `点选要素改样式`, `批注历史`, `版本历史`).
 
 - **Local privacy.** Profiles and chat threads stay in browser storage, grouped by map and profile. API keys live in page memory only and are never written to disk. Image attachments are not saved in history. Cross-origin endpoints must allow browser requests.
-- **Execution modes.** Switch between **Direct execution** (default, lightning icon) and **Plan mode** (route icon). Plan mode produces a structured plan of up to 12 steps with exact layer IDs and waits for **Execute plan** before unlocking map tools.
-- **Specialist reviews.** Optionally enable read-only reviews for **Color**, **Labels**, and **Map check**. Each selected review and plan step sends a separate model request.
-- **Map annotations vs. feature picking.** **Pick feature to style** applies manual edits only. To pass a map location or feature to AI, click **Add annotation** in the composer or select saved items from **Annotation history**. Annotations submitted in a turn are marked **Resolved** once AI finishes applying edits.
-- **Approval levels.** Models can read the current view and layer metadata. **Ask for approval** (default) confirms before reading feature properties, taking screenshots, or editing styles. **Auto-approve edits** approves layer paint and layout edits automatically. **Full access** skips confirmation and should be enabled only for trusted endpoints.
+- **Execution modes.** Switch between direct execution (default, lightning icon) and plan mode (route icon). Plan mode produces a structured plan of up to 12 steps with exact layer IDs and waits for confirmation before unlocking map tools.
+- **Specialist reviews.** Optionally enable read-only reviews for color, labels, and map checks. Each selected review and each plan generation sends one separate model request.
+- **Map annotations vs. feature picking.** Feature picking applies manual edits only. To pass a map location or feature to AI, add a map annotation from the composer or pick saved items from annotation history. Unchanged annotations submitted in a turn are marked resolved once AI finishes applying edits.
+- **Approval levels.** Models can read the current view and layer metadata, validate styles, and adjust the map viewport without confirmation. Ask-for-approval mode (default) prompts before reading feature properties, taking screenshots, or editing styles. Auto-approve mode approves layer paint and layout edits automatically. Full-access mode skips confirmation and should be enabled only for trusted endpoints.
 
 ## Embed in a host app
 
@@ -77,8 +79,8 @@ const unmount = mountDesignWorkbench(document.getElementById("editor")!)
 | Argument | Purpose |
 |---|---|
 | `container` | Host `HTMLElement` that owns the mounted workbench. |
-| `initialStyle` | Seed style for the built-in browser store when no readable recent draft exists on the same origin. |
-| `host` | [`WorkbenchHost`](src/workbench/components/App.tsx) implementation for custom storage, resource requests, map view, and panels. |
+| `initialStyle` | Seed style for the built-in browser store (when no readable recent draft exists on the same origin), the sample style in the Open dialog, and the third argument forwarded to `host.createStore`. |
+| `host` | [`WorkbenchHost`](src/workbench/components/App.tsx) implementation for custom storage, resource requests, map view, assistant, and panels. |
 | `options` | `{ themeStorageKey?: string, standalone?: boolean }`. Embedded mode defaults to `mapseek-design:embedded:theme`. Set `standalone: true` only when the editor owns the full page (`mapseek-design:theme`, global shortcuts, and `?style=` URL loading). |
 
 ### 3. Configure the host build
@@ -102,8 +104,8 @@ export default {
 }
 ```
 
-- **Tailwind scanning.** The workbench entry imports [globals.css](src/workbench/ui/styles/globals.css) automatically. If your host limits Tailwind scanning, add `@source "./node_modules/@mapseekai/mapseek-design/src/workbench";` to your root stylesheet.
-- **Hoisted Streamdown.** If your package manager hoists `streamdown` to the host root `node_modules`, import a small `host.css` after the workbench entry so Markdown lists, tables, and blockquotes keep their styles:
+- **Tailwind scanning.** The workbench entry imports [globals.css](src/workbench/ui/styles/globals.css) automatically. If your host limits Tailwind scanning, add `@source` pointing to `node_modules/@mapseekai/mapseek-design/src/workbench` relative to your CSS file (for example `./node_modules/...` at the project root, or `../node_modules/...` inside `src/`).
+- **Hoisted Streamdown.** If your package manager hoists `streamdown` to the host root `node_modules`, import a small `host.css` after the workbench entry (adjusting the relative paths to your CSS file location) so Markdown lists, tables, and blockquotes keep their styles:
 
 ```css
 @layer theme, base, components, utilities;
@@ -117,7 +119,7 @@ export default {
 
 ### 4. Isolate projects and drafts
 
-Multiple mounted workbenches keep independent UI state, while the built-in browser store shares same-origin drafts. To bind each project to its own document, implement `createStore` and `save` on `WorkbenchHost` and assign each project a distinct document ID (annotations bind to document IDs):
+Multiple mounted workbenches keep independent UI state, while the built-in browser store shares same-origin drafts. To bind each project to its own document, implement `createStore` and `save` on `WorkbenchHost` and give each project a unique document `id` (annotations bind to document IDs):
 
 ```ts
 import type { WorkbenchHost } from "@mapseekai/mapseek-design/workbench"
@@ -126,10 +128,14 @@ type DocumentStyle = Parameters<WorkbenchHost["save"]>[0]
 const drafts = new Map<string, DocumentStyle>()
 
 function forProject(host: WorkbenchHost, projectId: string, seed: DocumentStyle): WorkbenchHost {
-	const read = () => structuredClone(drafts.get(projectId) ?? seed)
+	const read = (): DocumentStyle => {
+		const stored = drafts.get(projectId)
+		return stored ? structuredClone(stored) : { ...structuredClone(seed), id: projectId }
+	}
 	const write = (style: DocumentStyle) => {
-		drafts.set(projectId, structuredClone(style))
-		return style
+		const next = { ...structuredClone(style), id: projectId }
+		drafts.set(projectId, next)
+		return next
 	}
 	return {
 		...host,

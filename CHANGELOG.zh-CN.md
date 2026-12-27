@@ -6,28 +6,31 @@
 
 在线体验：https://mapseekai.github.io/mapseek-design/
 
+在宿主项目中安装任意版本时，从对应 GitHub Release 下载 `mapseekai-mapseek-design-<version>.tgz` 与 `SHA256SUMS` 到项目根目录，校验后安装：
+
+```sh
+shasum -a 256 -c SHA256SUMS && npm install ./mapseekai-mapseek-design-<version>.tgz
+```
+
 ## 未发布
 
-暂无未发布的代码变更。
+### 文档
+
+- 从仓库作用、核心能力与特色出发重构 [README.md](README.md) 与 [README.zh-CN.md](README.zh-CN.md)，移除偏底层的运行护栏表与历史背景说明。
+- 按当前仓库真实目录、令牌、组件清单与 `.oxlintrc.json` 规则对齐 [DESIGN.md](DESIGN.md) 与 [DESIGN.zh-CN.md](DESIGN.zh-CN.md)，并精简 [NOTICE.md](NOTICE.md)、[NOTICE.zh-CN.md](NOTICE.zh-CN.md)、[AGENTS.md](AGENTS.md) 与 [AGENTS.zh-CN.md](AGENTS.zh-CN.md)。
 
 ## [0.4.2] (2026-12-27)
 
 ### 文档
 
-- 将 [README.md](README.md)、[DESIGN.md](DESIGN.md)、[NOTICE.md](NOTICE.md)、[AGENTS.md](AGENTS.md) 与 [src/workbench/i18n/README.md](src/workbench/i18n/README.md) 重写为英文默认版本，清理冗余套话。
-- 配套新增简体中文版本（[README.zh-CN.md](README.zh-CN.md)、[DESIGN.zh-CN.md](DESIGN.zh-CN.md)、[NOTICE.zh-CN.md](NOTICE.zh-CN.md)、[AGENTS.zh-CN.md](AGENTS.zh-CN.md) 与 [src/workbench/i18n/README.zh-CN.md](src/workbench/i18n/README.zh-CN.md)），在文件顶部互相链接。
-- 新增中英文双语发布变更日志 [CHANGELOG.md](CHANGELOG.md)（英文默认）与 [CHANGELOG.zh-CN.md](CHANGELOG.zh-CN.md)，补全自 `v0.1.0-alpha.3` 起的全部版本记录。
-- 按当前工作台多语言结构和测试重写 [src/workbench/i18n/README.md](src/workbench/i18n/README.md)，移除已失效的 Muse 路径与提取命令，并在 [NOTICE.md](NOTICE.md) 中明确 `@maplibre/maplibre-gl-style-spec/src/reference/v8.json` 的真实引用路径。
+- 将 [README.md](README.md)、[DESIGN.md](DESIGN.md)、[NOTICE.md](NOTICE.md)、[AGENTS.md](AGENTS.md) 与 [src/workbench/i18n/README.md](src/workbench/i18n/README.md) 重写为英文默认版本。
+- 配套新增简体中文版本（`*.zh-CN.md`），并在文件顶部互相链接。
+- 新增中英文双语发布变更日志 [CHANGELOG.md](CHANGELOG.md) 与 [CHANGELOG.zh-CN.md](CHANGELOG.zh-CN.md)，补全自 `v0.1.0-alpha.3` 起的全部版本记录。
+- 按当前多语言目录与测试对齐 [src/workbench/i18n/README.md](src/workbench/i18n/README.md)，并在 [NOTICE.md](NOTICE.md) 中明确 `@maplibre/maplibre-gl-style-spec/src/reference/v8.json` 路径。
 
-### 安装与校验
+### 发布信息
 
-从 [v0.4.2 发布页](https://github.com/mapseekai/mapseek-design/releases/tag/v0.4.2) 下载 `mapseekai-mapseek-design-0.4.2.tgz` 和 `SHA256SUMS` 到宿主项目根目录，校验后安装：
-
-```sh
-shasum -a 256 -c SHA256SUMS && npm install ./mapseekai-mapseek-design-0.4.2.tgz
-```
-
-- SHA256：`c86999f3584cd47bfb7707c47c06635aa60a971ab24ae860c09be32862c0711f`
+- 发布归档：[v0.4.2](https://github.com/mapseekai/mapseek-design/releases/tag/v0.4.2)（SHA256：`c86999f3584cd47bfb7707c47c06635aa60a971ab24ae860c09be32862c0711f`）
 - 宿主依赖要求：Node.js `>=22.13.0`，`react` 和 `react-dom` `^19.3.1`，`maplibre-gl` `6.23.0`。
 
 ## [0.4.1] (2026-12-27)
@@ -48,15 +51,9 @@ shasum -a 256 -c SHA256SUMS && npm install ./mapseekai-mapseek-design-0.4.2.tgz
 
 - 默认嵌入模式保留宿主 URL、路由状态、页面方向和滚动位置。多个工作台实例各自隔离选层、保存状态和取色器状态，内置草稿仍共享同源存储。独占页面继续传入 `{ standalone: true }`。接入细节见 [README.zh-CN.md](README.zh-CN.md#在宿主应用中使用编辑器)。
 
-### 安装与校验
+### 发布信息
 
-从 [v0.4.1 发布页](https://github.com/mapseekai/mapseek-design/releases/tag/v0.4.1) 下载 `mapseekai-mapseek-design-0.4.1.tgz` 和 `SHA256SUMS` 到宿主项目根目录，校验后安装：
-
-```sh
-shasum -a 256 -c SHA256SUMS && npm install ./mapseekai-mapseek-design-0.4.1.tgz
-```
-
-- SHA256：`c5bc3228184920c105e5961435a7f07f39bfdd7bdd8979b7dec2119cb89d9b42`
+- 发布归档：[v0.4.1](https://github.com/mapseekai/mapseek-design/releases/tag/v0.4.1)（SHA256：`c5bc3228184920c105e5961435a7f07f39bfdd7bdd8979b7dec2119cb89d9b42`）
 - 宿主依赖要求：Node.js `>=22.13.0`，`react` 和 `react-dom` `^19.3.1`，`maplibre-gl` `6.23.0`。
 
 ## [0.4.0] (2026-12-26)
@@ -81,7 +78,7 @@ shasum -a 256 -c SHA256SUMS && npm install ./mapseekai-mapseek-design-0.4.1.tgz
 
 - 在 AI 输入框点击 **添加批注** 即可点选地图位置或要素并提交到对话，同时保留已输入文本。
 - 拾取范围和批注以引用卡片展示。悬停查看详情，点击卡片或地图标记可编辑，移除卡片不会删除原批注。
-- **批注历史** 按时间倒序显示未处理、已添加和已处理条目。AI 应用地图修改并结束本轮对话后，本轮提交且未改动内容的批注自动标为已处理，对应地图标记默认隐藏，可从历史记录重新定位。
+- **批注历史** 按时间倒序显示 **未处理**、**已添加** 和 **已处理** 条目。AI 应用地图修改并结束本轮对话后，本轮提交且未改动内容的批注自动标为 **已处理**，对应地图标记默认隐藏，可从历史记录重新定位。
 
 ### 版本历史
 

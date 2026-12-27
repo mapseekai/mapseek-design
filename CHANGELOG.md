@@ -2,32 +2,35 @@
 
 English | [简体中文](CHANGELOG.zh-CN.md)
 
-This file tracks all releases of `@mapseekai/mapseek-design`. English is the default release changelog language, with a matching Chinese edition in [CHANGELOG.zh-CN.md](CHANGELOG.zh-CN.md).
+This file tracks all releases of `@mapseekai/mapseek-design`. English is the default release changelog language, paired with [CHANGELOG.zh-CN.md](CHANGELOG.zh-CN.md).
 
 Live demo: https://mapseekai.github.io/mapseek-design/
 
+To install any release archive in a host project, download `mapseekai-mapseek-design-<version>.tgz` and `SHA256SUMS` from the corresponding GitHub release into your host project root, verify, then install:
+
+```sh
+shasum -a 256 -c SHA256SUMS && npm install ./mapseekai-mapseek-design-<version>.tgz
+```
+
 ## Unreleased
 
-No unreleased code changes.
+### Documentation
+
+- Restructure [README.md](README.md) and [README.zh-CN.md](README.zh-CN.md) around repository purpose, capabilities, and key characteristics, removing low-level runtime tables and historical background.
+- Align [DESIGN.md](DESIGN.md) and [DESIGN.zh-CN.md](DESIGN.zh-CN.md) with actual repository paths, tokens, components, and `.oxlintrc.json` rules, and streamline [NOTICE.md](NOTICE.md), [NOTICE.zh-CN.md](NOTICE.zh-CN.md), [AGENTS.md](AGENTS.md), and [AGENTS.zh-CN.md](AGENTS.zh-CN.md).
 
 ## [0.4.2] (2026-12-27)
 
 ### Documentation
 
-- Rewrite [README.md](README.md), [DESIGN.md](DESIGN.md), [NOTICE.md](NOTICE.md), [AGENTS.md](AGENTS.md), and [src/workbench/i18n/README.md](src/workbench/i18n/README.md) with English as the default language and remove boilerplate prose.
-- Add Simplified Chinese companion files ([README.zh-CN.md](README.zh-CN.md), [DESIGN.zh-CN.md](DESIGN.zh-CN.md), [NOTICE.zh-CN.md](NOTICE.zh-CN.md), [AGENTS.zh-CN.md](AGENTS.zh-CN.md), and [src/workbench/i18n/README.zh-CN.md](src/workbench/i18n/README.zh-CN.md)) with top-level cross-links.
-- Add bilingual release changelogs in [CHANGELOG.md](CHANGELOG.md) (default English) and [CHANGELOG.zh-CN.md](CHANGELOG.zh-CN.md) covering all releases from `v0.1.0-alpha.3` onward.
-- Align [src/workbench/i18n/README.md](src/workbench/i18n/README.md) with the current workbench locale layout and tests, removing obsolete Muse paths and extractor commands, and clarify the `@maplibre/maplibre-gl-style-spec/src/reference/v8.json` path in [NOTICE.md](NOTICE.md).
+- Rewrite [README.md](README.md), [DESIGN.md](DESIGN.md), [NOTICE.md](NOTICE.md), [AGENTS.md](AGENTS.md), and [src/workbench/i18n/README.md](src/workbench/i18n/README.md) with English as the default language.
+- Add Simplified Chinese companion files (`*.zh-CN.md`) with top-level cross-links.
+- Add bilingual release changelogs in [CHANGELOG.md](CHANGELOG.md) and [CHANGELOG.zh-CN.md](CHANGELOG.zh-CN.md) covering all releases from `v0.1.0-alpha.3` onward.
+- Align [src/workbench/i18n/README.md](src/workbench/i18n/README.md) with the current locale files and tests, and specify `@maplibre/maplibre-gl-style-spec/src/reference/v8.json` in [NOTICE.md](NOTICE.md).
 
-### Install and verify
+### Release
 
-Download `mapseekai-mapseek-design-0.4.2.tgz` and `SHA256SUMS` from the [v0.4.2 release](https://github.com/mapseekai/mapseek-design/releases/tag/v0.4.2) into your host project root, verify, then install:
-
-```sh
-shasum -a 256 -c SHA256SUMS && npm install ./mapseekai-mapseek-design-0.4.2.tgz
-```
-
-- SHA256: `c86999f3584cd47bfb7707c47c06635aa60a971ab24ae860c09be32862c0711f`
+- Archive: [v0.4.2](https://github.com/mapseekai/mapseek-design/releases/tag/v0.4.2) (SHA256: `c86999f3584cd47bfb7707c47c06635aa60a971ab24ae860c09be32862c0711f`)
 - Host requirements: Node.js `>=22.13.0`, `react` and `react-dom` `^19.3.1`, `maplibre-gl` `6.23.0`.
 
 ## [0.4.1] (2026-12-27)
@@ -42,21 +45,15 @@ shasum -a 256 -c SHA256SUMS && npm install ./mapseekai-mapseek-design-0.4.2.tgz
 
 - Preserve zero values in cubic-bezier curves and leading or trailing spaces in property names. Allow decimal, boolean, and mixed-type samples when creating data-driven property styles.
 - Fix wrong layer selection during preview, Home jumping to a previous document's viewport, and leaked map resources on abnormal teardown.
-- Add only still-existing checked items from annotation history into chat. Reset AI permissions to **Ask for approval** when switching documents. Pressing `Esc` in the search box now collapses and returns focus first, and exits the active tool on the second press.
+- Add only still-existing checked items from annotation history into chat. Reset AI permissions to **Ask for approval** when switching documents. Pressing `Esc` in the search box collapses and returns focus first, and exits the active tool on the second press.
 
 ### Host upgrade notes
 
 - Default embedded mode preserves the host URL, router state, document direction, and scroll position. Multiple mounted workbenches isolate selected layer, save state, and color picker state while built-in drafts still share same-origin storage. Standalone pages keep using `{ standalone: true }`. Check host integration details in [README.md](README.md#embed-in-a-host-app).
 
-### Install and verify
+### Release
 
-Download `mapseekai-mapseek-design-0.4.1.tgz` and `SHA256SUMS` from the [v0.4.1 release](https://github.com/mapseekai/mapseek-design/releases/tag/v0.4.1) into your host project root, verify, then install:
-
-```sh
-shasum -a 256 -c SHA256SUMS && npm install ./mapseekai-mapseek-design-0.4.1.tgz
-```
-
-- SHA256: `c5bc3228184920c105e5961435a7f07f39bfdd7bdd8979b7dec2119cb89d9b42`
+- Archive: [v0.4.1](https://github.com/mapseekai/mapseek-design/releases/tag/v0.4.1) (SHA256: `c5bc3228184920c105e5961435a7f07f39bfdd7bdd8979b7dec2119cb89d9b42`)
 - Host requirements: Node.js `>=22.13.0`, `react` and `react-dom` `^19.3.1`, `maplibre-gl` `6.23.0`.
 
 ## [0.4.0] (2026-12-26)

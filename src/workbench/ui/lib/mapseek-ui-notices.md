@@ -2,7 +2,7 @@
 
 ## shadcn/ui
 
-The UI primitives in `registry/ui` include adaptations of the [base-lyra registry](https://ui.shadcn.com/r/styles/base-lyra/message.json). Mapseek changes include logical positioning, Tabler icons, semantic tokens and compatibility props.
+The UI primitives in `src/workbench/ui/components` include adaptations of the [base-lyra registry](https://ui.shadcn.com/r/styles/base-lyra/message.json). Mapseek changes include logical positioning, Tabler icons, semantic tokens and compatibility props.
 
 MIT License
 
@@ -29,7 +29,7 @@ SOFTWARE.
 
 ## Vercel AI Elements
 
-The components in `registry/ai-elements` adapt the [Vercel AI Elements registry](https://elements.ai-sdk.dev/api/registry/registry.json) for Base UI, SDK-independent props, and separate Markdown rendering. The [upstream notice](https://github.com/vercel/ai-elements/blob/main/LICENSE) follows.
+The components in `src/workbench/ui/ai-elements` adapt the [Vercel AI Elements registry](https://elements.ai-sdk.dev/api/registry/registry.json) for Base UI, SDK-independent props, and separate Markdown rendering. The [upstream notice](https://github.com/vercel/ai-elements/blob/main/LICENSE) follows.
 
 Copyright 2023 Vercel, Inc.
 
