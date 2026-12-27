@@ -10,6 +10,26 @@
 
 暂无未发布的代码变更。
 
+## [0.4.2] (2026-12-27)
+
+### 文档
+
+- 将 [README.md](README.md)、[DESIGN.md](DESIGN.md)、[NOTICE.md](NOTICE.md)、[AGENTS.md](AGENTS.md) 与 [src/workbench/i18n/README.md](src/workbench/i18n/README.md) 重写为英文默认版本，清理冗余套话。
+- 配套新增简体中文版本（[README.zh-CN.md](README.zh-CN.md)、[DESIGN.zh-CN.md](DESIGN.zh-CN.md)、[NOTICE.zh-CN.md](NOTICE.zh-CN.md)、[AGENTS.zh-CN.md](AGENTS.zh-CN.md) 与 [src/workbench/i18n/README.zh-CN.md](src/workbench/i18n/README.zh-CN.md)），在文件顶部互相链接。
+- 新增中英文双语发布变更日志 [CHANGELOG.md](CHANGELOG.md)（英文默认）与 [CHANGELOG.zh-CN.md](CHANGELOG.zh-CN.md)，补全自 `v0.1.0-alpha.3` 起的全部版本记录。
+- 按当前工作台多语言结构和测试重写 [src/workbench/i18n/README.md](src/workbench/i18n/README.md)，移除已失效的 Muse 路径与提取命令，并在 [NOTICE.md](NOTICE.md) 中明确 `@maplibre/maplibre-gl-style-spec/src/reference/v8.json` 的真实引用路径。
+
+### 安装与校验
+
+从 [v0.4.2 发布页](https://github.com/mapseekai/mapseek-design/releases/tag/v0.4.2) 下载 `mapseekai-mapseek-design-0.4.2.tgz` 和 `SHA256SUMS` 到宿主项目根目录，校验后安装：
+
+```sh
+shasum -a 256 -c SHA256SUMS && npm install ./mapseekai-mapseek-design-0.4.2.tgz
+```
+
+- SHA256：`c86999f3584cd47bfb7707c47c06635aa60a971ab24ae860c09be32862c0711f`
+- 宿主依赖要求：Node.js `>=22.13.0`，`react` 和 `react-dom` `^19.3.1`，`maplibre-gl` `6.23.0`。
+
 ## [0.4.1] (2026-12-27)
 
 ### 草稿与历史
@@ -100,6 +120,7 @@ shasum -a 256 -c SHA256SUMS && npm install ./mapseekai-mapseek-design-0.4.1.tgz
 - 包含 Mapseek Design 的线帽（line cap）和线连接（line join）控件。
 - 提供独立编辑器，支持打开、预览、编辑和导出 Style JSON。
 
+[0.4.2]: https://github.com/mapseekai/mapseek-design/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/mapseekai/mapseek-design/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/mapseekai/mapseek-design/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/mapseekai/mapseek-design/compare/v0.2.0...v0.3.0

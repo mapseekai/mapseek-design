@@ -10,6 +10,26 @@ Live demo: https://mapseekai.github.io/mapseek-design/
 
 No unreleased code changes.
 
+## [0.4.2] (2026-12-27)
+
+### Documentation
+
+- Rewrite [README.md](README.md), [DESIGN.md](DESIGN.md), [NOTICE.md](NOTICE.md), [AGENTS.md](AGENTS.md), and [src/workbench/i18n/README.md](src/workbench/i18n/README.md) with English as the default language and remove boilerplate prose.
+- Add Simplified Chinese companion files ([README.zh-CN.md](README.zh-CN.md), [DESIGN.zh-CN.md](DESIGN.zh-CN.md), [NOTICE.zh-CN.md](NOTICE.zh-CN.md), [AGENTS.zh-CN.md](AGENTS.zh-CN.md), and [src/workbench/i18n/README.zh-CN.md](src/workbench/i18n/README.zh-CN.md)) with top-level cross-links.
+- Add bilingual release changelogs in [CHANGELOG.md](CHANGELOG.md) (default English) and [CHANGELOG.zh-CN.md](CHANGELOG.zh-CN.md) covering all releases from `v0.1.0-alpha.3` onward.
+- Align [src/workbench/i18n/README.md](src/workbench/i18n/README.md) with the current workbench locale layout and tests, removing obsolete Muse paths and extractor commands, and clarify the `@maplibre/maplibre-gl-style-spec/src/reference/v8.json` path in [NOTICE.md](NOTICE.md).
+
+### Install and verify
+
+Download `mapseekai-mapseek-design-0.4.2.tgz` and `SHA256SUMS` from the [v0.4.2 release](https://github.com/mapseekai/mapseek-design/releases/tag/v0.4.2) into your host project root, verify, then install:
+
+```sh
+shasum -a 256 -c SHA256SUMS && npm install ./mapseekai-mapseek-design-0.4.2.tgz
+```
+
+- SHA256: `c86999f3584cd47bfb7707c47c06635aa60a971ab24ae860c09be32862c0711f`
+- Host requirements: Node.js `>=22.13.0`, `react` and `react-dom` `^19.3.1`, `maplibre-gl` `6.23.0`.
+
 ## [0.4.1] (2026-12-27)
 
 ### Drafts and history
@@ -100,6 +120,7 @@ Pre-release.
 - Include line cap and line join controls from Mapseek Design.
 - Provide a standalone editor for opening, previewing, editing, and exporting Style JSON.
 
+[0.4.2]: https://github.com/mapseekai/mapseek-design/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/mapseekai/mapseek-design/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/mapseekai/mapseek-design/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/mapseekai/mapseek-design/compare/v0.2.0...v0.3.0

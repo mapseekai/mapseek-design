@@ -82,7 +82,7 @@ Knip 检查未使用的依赖、文件、导出和无法解析的引用。`vite.
 
 ## 在宿主应用中使用编辑器
 
-从 GitHub Release 下载 `mapseekai-mapseek-design-0.4.1.tgz` 和 `SHA256SUMS`，在下载目录校验后再安装到宿主项目中：
+从 GitHub Release 下载 `mapseekai-mapseek-design-0.4.2.tgz` 和 `SHA256SUMS`，在下载目录校验后再安装到宿主项目中：
 
 ```sh
 shasum -a 256 -c SHA256SUMS

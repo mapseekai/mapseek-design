@@ -82,7 +82,7 @@ Review your prompt before sending it to a trusted endpoint. Models can read the 
 
 ## Embed in a host app
 
-Download `mapseekai-mapseek-design-0.4.1.tgz` and `SHA256SUMS` from the GitHub release, then verify the checksum in the download directory before installing the archive in your host app:
+Download `mapseekai-mapseek-design-0.4.2.tgz` and `SHA256SUMS` from the GitHub release, then verify the checksum in the download directory before installing the archive in your host app:
 
 ```sh
 shasum -a 256 -c SHA256SUMS
