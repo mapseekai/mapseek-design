@@ -41,7 +41,7 @@ Open the local URL printed by Vite. The app loads a built-in street map so you c
 
 ## AI cartography
 
-Open model settings from the AI cartography tool in the top bar or **Settings** in the left rail (when a custom `WorkbenchHost` is supplied, the host owns the assistant entry and hides the built-in AI model settings). You can save multiple OpenAI Chat Completions and Anthropic Messages profiles and switch models from the chat composer.
+In standalone mode, use **AI cartography** or **Settings** to configure OpenAI Chat Completions and Anthropic Messages profiles. Supply `host.cartography` to use host models in the same panel. Hosts with an existing custom panel can keep using `host.assistant`.
 
 Note: the AI cartography, feature-picking, annotation-history, and version-history panels currently render Chinese labels in the UI (`AI 配图`, `点选要素改样式`, `批注历史`, `版本历史`).
 
@@ -55,10 +55,10 @@ Note: the AI cartography, feature-picking, annotation-history, and version-histo
 
 ### 1. Install and verify
 
-Download `mapseekai-mapseek-design-0.4.2.tgz` and `SHA256SUMS` from the [GitHub release](https://github.com/mapseekai/mapseek-design/releases), verify the archive, and install it in your host project:
+Download `mapseekai-mapseek-design-0.5.0.tgz` and `SHA256SUMS` from the [0.5.0 release](https://github.com/mapseekai/mapseek-design/releases/tag/v0.5.0). In the host project, verify the archive before installing it.
 
 ```sh
-shasum -a 256 -c SHA256SUMS && npm install ./mapseekai-mapseek-design-0.4.2.tgz
+shasum -a 256 -c SHA256SUMS && npm install ./mapseekai-mapseek-design-0.5.0.tgz
 ```
 
 Provide `react`, `react-dom`, and `maplibre-gl` matching the peer dependency ranges in [package.json](package.json).
@@ -119,36 +119,9 @@ export default {
 
 ### 4. Isolate projects and drafts
 
-Multiple mounted workbenches keep independent UI state, while the built-in browser store shares same-origin drafts. To bind each project to its own document, implement `createStore` and `save` on `WorkbenchHost` and give each project a unique document `id` (annotations bind to document IDs):
+Mounted editors share same-origin browser drafts by default. Provide `createStore` for local drafts and `save` for explicit project saves. Assign a stable document `id` and pass the saved version and approved draft together to `open({ savedStyle, draftStyle })`. Users can then undo back to the saved version.
 
-```ts
-import type { WorkbenchHost } from "@mapseekai/mapseek-design/workbench"
-
-type DocumentStyle = Parameters<WorkbenchHost["save"]>[0]
-const drafts = new Map<string, DocumentStyle>()
-
-function forProject(host: WorkbenchHost, projectId: string, seed: DocumentStyle): WorkbenchHost {
-	const read = (): DocumentStyle => {
-		const stored = drafts.get(projectId)
-		return stored ? structuredClone(stored) : { ...structuredClone(seed), id: projectId }
-	}
-	const write = (style: DocumentStyle) => {
-		const next = { ...structuredClone(style), id: projectId }
-		drafts.set(projectId, next)
-		return next
-	}
-	return {
-		...host,
-		async createStore(changed) {
-			changed(read(), { initialLoad: true, save: false })
-			return { getLatestStyle: async () => read(), save: write }
-		},
-		async save(style) { write(style) },
-	}
-}
-```
-
-Read per-instance state inside host callbacks through `editor.uiStore`, and preserve async write ordering per document in your persistence layer.
+Run `bun run dev` and append `?host=1` to try the [in-memory host](demo/host.tsx). The [0.5.0 integration guide](docs/host-integration.md) covers revision history, async storage, resource panels, note isolation, rendering requests, AI cartography and migration. Add `?host=1&draft=1` to try undo after recovery.
 
 When using the built-in browser store, `maputnik:*_access_token` metadata keys for OpenMapTiles, Thunderforest, Stadia, and LocationIQ are stripped from stored drafts and backups and kept only in tab-scoped `sessionStorage`. This protection does not apply to credentials placed directly in URLs or custom host stores.
 

@@ -1,6 +1,6 @@
 {
   "name": "@mapseekai/mapseek-design",
-  "version": "0.4.2",
+  "version": "0.5.0",
   "description": "MapLibre style editing and preview for Mapseek Design",
   "type": "module",
   "private": true,
@@ -16,6 +16,13 @@
   "files": [
     "dist",
     "src",
+    "docs/host-integration.md",
+    "docs/host-integration.zh-CN.md",
+    "demo/host.tsx",
+    "demo/sample-style.ts",
+    "README.zh-CN.md",
+    "CHANGELOG.md",
+    "CHANGELOG.zh-CN.md",
     "LICENSES",
     "LICENSE",
     "NOTICE.md"

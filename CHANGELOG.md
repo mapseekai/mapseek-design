@@ -12,12 +12,28 @@ To install any release archive in a host project, download `mapseekai-mapseek-de
 shasum -a 256 -c SHA256SUMS && npm install ./mapseekai-mapseek-design-<version>.tgz
 ```
 
-## Unreleased
+## [0.5.0] (2026-12-30)
+
+### Workbench integration
+
+- Open a saved style and an optional local draft together. Recovery preserves the saved checkpoint, undo and the unsaved-changes warning.
+- Add host actions below the native source, font and icon lists. A single commit can add a source and its layers together. Display labels keep project sources visible.
+- Scope map notes to a host storage key and reuse a host reader for existing notes. Returning `null` disables storage for that scope.
+- Resolve TileJSON and transform render requests in the built-in map. Preview URLs stay out of the editable document and exports.
+- Connect a model list and a streaming service to the built-in AI cartography panel. The host can keep its own settings and session storage.
+- Optionally store working revisions, incomplete input, annotations and AI conversations in separate asynchronous collections. The toolbar reports sync failures and conflicts. Retrying a write preserves its operation ID.
+- Preview old revisions, restore them as new drafts and associate explicit saves with server versions. Recover unsent text or review a stopped conversation without running a model.
+- See the [integration guide](docs/host-integration.md) and [local host example](demo/host.tsx). Existing host implementations can keep their initial style callback, custom panels and map view.
 
 ### Documentation
 
 - Restructure [README.md](README.md) and [README.zh-CN.md](README.zh-CN.md) around repository purpose, capabilities, and key characteristics, removing low-level runtime tables and historical background.
 - Align [DESIGN.md](DESIGN.md) and [DESIGN.zh-CN.md](DESIGN.zh-CN.md) with actual repository paths, tokens, components, and `.oxlintrc.json` rules, and streamline [NOTICE.md](NOTICE.md), [NOTICE.zh-CN.md](NOTICE.zh-CN.md), [AGENTS.md](AGENTS.md), and [AGENTS.zh-CN.md](AGENTS.zh-CN.md).
+
+### Release
+
+- Download the [0.5.0 archive](https://github.com/mapseekai/mapseek-design/releases/download/v0.5.0/mapseekai-mapseek-design-0.5.0.tgz) and verify it with [SHA256SUMS](https://github.com/mapseekai/mapseek-design/releases/download/v0.5.0/SHA256SUMS).
+- Hosts require Node.js `>=22.13.0`, React and React DOM `^19.3.1`, and MapLibre GL `6.23.0`.
 
 ## [0.4.2] (2026-12-27)
 
@@ -117,6 +133,7 @@ Pre-release.
 - Include line cap and line join controls from Mapseek Design.
 - Provide a standalone editor for opening, previewing, editing, and exporting Style JSON.
 
+[0.5.0]: https://github.com/mapseekai/mapseek-design/compare/v0.4.2...v0.5.0
 [0.4.2]: https://github.com/mapseekai/mapseek-design/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/mapseekai/mapseek-design/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/mapseekai/mapseek-design/compare/v0.3.0...v0.4.0

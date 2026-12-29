@@ -12,12 +12,28 @@
 shasum -a 256 -c SHA256SUMS && npm install ./mapseekai-mapseek-design-<version>.tgz
 ```
 
-## 未发布
+## [0.5.0] (2026-12-30)
+
+### 工作台接入
+
+- 加载时可同时交付已保存样式和本地草稿。恢复后保留已保存基准、撤销和离开提醒。
+- 允许宿主在原生数据源、字体和图标列表底部提供操作。数据源与图层可一次提交，项目源设置显示名后仍保留在列表中。
+- 允许宿主指定批注存储键和读取方式，沿用已有批注。返回 `null` 时停用当前范围的批注存储。
+- 内置地图支持异步解析 TileJSON 和转换渲染请求。预览地址只用于绘制，编辑与导出保留原始地址。
+- 原生 AI 配图面板可接入宿主的模型列表和流式服务。模型设置与会话持久化可由宿主管理。
+- 工作稿修订、未完成的输入、批注和 AI 会话均可单独接入异步存储。工具栏显示同步失败和冲突，写入重试沿用相同的操作 ID。
+- 可预览历史修订、恢复为新稿，并将显式保存关联到服务端版本。恢复未发送输入和回看中断会话均不会调用模型。
+- 参见[接入指南](docs/host-integration.zh-CN.md)和[本地宿主示例](demo/host.tsx)。已有宿主仍可使用原来的样式加载回调、自定义面板和地图视图。
 
 ### 文档
 
 - 从仓库作用、核心能力与特色出发重构 [README.md](README.md) 与 [README.zh-CN.md](README.zh-CN.md)，移除偏底层的运行护栏表与历史背景说明。
 - 按当前仓库真实目录、令牌、组件清单与 `.oxlintrc.json` 规则对齐 [DESIGN.md](DESIGN.md) 与 [DESIGN.zh-CN.md](DESIGN.zh-CN.md)，并精简 [NOTICE.md](NOTICE.md)、[NOTICE.zh-CN.md](NOTICE.zh-CN.md)、[AGENTS.md](AGENTS.md) 与 [AGENTS.zh-CN.md](AGENTS.zh-CN.md)。
+
+### 发布信息
+
+- 下载 [0.5.0 正式版归档](https://github.com/mapseekai/mapseek-design/releases/download/v0.5.0/mapseekai-mapseek-design-0.5.0.tgz)，使用 [SHA256SUMS](https://github.com/mapseekai/mapseek-design/releases/download/v0.5.0/SHA256SUMS) 校验。
+- 宿主需使用 Node.js `>=22.13.0`、React 和 React DOM `^19.3.1`、MapLibre GL `6.23.0`。
 
 ## [0.4.2] (2026-12-27)
 
@@ -117,6 +133,7 @@ shasum -a 256 -c SHA256SUMS && npm install ./mapseekai-mapseek-design-<version>.
 - 包含 Mapseek Design 的线帽（line cap）和线连接（line join）控件。
 - 提供独立编辑器，支持打开、预览、编辑和导出 Style JSON。
 
+[0.5.0]: https://github.com/mapseekai/mapseek-design/compare/v0.4.2...v0.5.0
 [0.4.2]: https://github.com/mapseekai/mapseek-design/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/mapseekai/mapseek-design/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/mapseekai/mapseek-design/compare/v0.3.0...v0.4.0

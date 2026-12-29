@@ -41,7 +41,7 @@ bun run dev
 
 ## AI 配图
 
-从顶部 **AI 配图** 或左侧 **设置** 进入模型配置（传入自定义 `WorkbenchHost` 时，内置 AI 入口与设置页中的 AI 模型配置会隐藏，由宿主 `assistant` 接管）。支持保存多套 OpenAI Chat Completions 与 Anthropic Messages 配置，并在输入框直接切换。
+独立版可从顶部 **AI 配图** 或左侧 **设置** 进入模型配置，保存多套 OpenAI Chat Completions 与 Anthropic Messages 配置。要在同一面板里使用宿主模型，请提供 `host.cartography`。原有的 `host.assistant` 自定义面板仍可单独使用。
 
 - **本地隐私保护。** 模型配置和对话历史按地图与配置保存在当前浏览器中，API Key 只停留在页面内存里，不写入磁盘。图片附件不存入历史。跨域接口需允许浏览器请求。
 - **执行模式。** 可在 **直接执行**（默认，闪电图标）与 **计划模式**（路线图标）之间切换。计划模式先输出最多 12 步、带确切图层 ID 的修改方案，点击 **按计划执行** 后才开放地图工具。
@@ -53,10 +53,10 @@ bun run dev
 
 ### 1. 安装与校验
 
-从 [GitHub Release](https://github.com/mapseekai/mapseek-design/releases) 下载 `mapseekai-mapseek-design-0.4.2.tgz` 和 `SHA256SUMS`，校验后安装到宿主项目：
+从 [0.5.0 正式版](https://github.com/mapseekai/mapseek-design/releases/tag/v0.5.0) 下载 `mapseekai-mapseek-design-0.5.0.tgz` 和 `SHA256SUMS`，在宿主项目中校验归档后安装。
 
 ```sh
-shasum -a 256 -c SHA256SUMS && npm install ./mapseekai-mapseek-design-0.4.2.tgz
+shasum -a 256 -c SHA256SUMS && npm install ./mapseekai-mapseek-design-0.5.0.tgz
 ```
 
 宿主项目需自行提供 `react`、`react-dom` 和 `maplibre-gl`，版本范围见 [package.json](package.json)。
@@ -117,36 +117,9 @@ export default {
 
 ### 4. 项目隔离与自定义存储
 
-多个挂载实例会自动隔离界面状态，但内置浏览器存储仍共享同源草稿。要将工作台绑定到指定项目，在 `WorkbenchHost` 中实现 `createStore` 和 `save`，并为每个项目分配独立文档 `id`（批注按文档 ID 关联）：
+同源实例默认共享浏览器草稿。宿主可用 `createStore` 提供本地草稿存储，用 `save` 处理显式保存。为文档分配稳定的 `id`，用 `open({ savedStyle, draftStyle })` 一次交付已保存版本和用户确认恢复的草稿。这样用户可以撤销回已保存版本。
 
-```ts
-import type { WorkbenchHost } from "@mapseekai/mapseek-design/workbench"
-
-type DocumentStyle = Parameters<WorkbenchHost["save"]>[0]
-const drafts = new Map<string, DocumentStyle>()
-
-function forProject(host: WorkbenchHost, projectId: string, seed: DocumentStyle): WorkbenchHost {
-	const read = (): DocumentStyle => {
-		const stored = drafts.get(projectId)
-		return stored ? structuredClone(stored) : { ...structuredClone(seed), id: projectId }
-	}
-	const write = (style: DocumentStyle) => {
-		const next = { ...structuredClone(style), id: projectId }
-		drafts.set(projectId, next)
-		return next
-	}
-	return {
-		...host,
-		async createStore(changed) {
-			changed(read(), { initialLoad: true, save: false })
-			return { getLatestStyle: async () => read(), save: write }
-		},
-		async save(style) { write(style) },
-	}
-}
-```
-
-宿主回调内通过 `editor.uiStore` 访问当前实例状态，并在持久化层保证同一文档的异步写入顺序。
+运行 `bun run dev` 并在地址末尾加上 `?host=1` 即可试用[内存宿主](demo/host.tsx)。[0.5.0 接入指南](docs/host-integration.zh-CN.md)涵盖修订历史、异步存储、资源面板、批注隔离、渲染请求、AI 配图和旧版迁移。使用 `?host=1&draft=1` 可试用恢复草稿后的撤销。
 
 使用内置浏览器存储时，OpenMapTiles、Thunderforest、Stadia 和 LocationIQ 的 `maputnik:*_access_token` 元数据会从持久草稿和备份中剔除，仅暂存在当前标签页的 `sessionStorage` 中。该机制不覆盖直接写在 URL 中的凭据或宿主自定义存储。
 
