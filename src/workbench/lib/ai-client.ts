@@ -13,6 +13,7 @@ export type AIMessage = {
   step?: { name: string; title: string; detail: string; error?: string }
 
   images?: MapImage[]
+  references?: { name: string; text: string }[]
 }
 
 // Application budgets for map chat, independent of provider-specific model limits.
@@ -29,6 +30,9 @@ export type AIConfig = {
   textInput?: boolean
   reasoningLevels?: { label: string; value: string }[]
   reasoningIndex?: number
+  transport?(body: object, signal: AbortSignal, turn: AbortSignal): Promise<Response>
+  formatToolError?(error: unknown): string | undefined
+  turn?: AbortSignal
 }
 
 export function endpoint(config: AIConfig) {
@@ -77,19 +81,23 @@ export async function sendRequest(config: AIConfig, signal: AbortSignal, body: o
   const limit = requested ? Math.min(requested, config.maxOutputTokens ?? requested) :
     config.maxOutputTokens ?? ("tools" in body ? defaultTokenLimits.maxOutputTokens : undefined)
   const output = "output_config" in body && typeof body.output_config === "object" ? body.output_config : {}
-  const response = await fetch(url, {
-    signal: AbortSignal.any([signal, AbortSignal.timeout(timeout)]),
-    redirect: "error",
-    credentials: "omit",
-    headers,
-    method: "POST",
-    body: JSON.stringify({
-      ...body,
-      ...(tokenKey !== "max_tokens" && { max_tokens: undefined }),
-      ...(limit && { [tokenKey]: limit }),
-      ...(effort && (anthropic ? { output_config: { ...output, effort } } : { reasoning_effort: effort })),
-    }),
-  })
+  const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(timeout)])
+  const payload = {
+    ...body,
+    ...(tokenKey !== "max_tokens" && { max_tokens: undefined }),
+    ...(limit && { [tokenKey]: limit }),
+    ...(effort && (anthropic ? { output_config: { ...output, effort } } : { reasoning_effort: effort })),
+  }
+  const response = config.transport
+    ? await config.transport(payload, requestSignal, config.turn ?? signal)
+    : await fetch(url, {
+      signal: requestSignal,
+      redirect: "error",
+      credentials: "omit",
+      headers,
+      method: "POST",
+      body: JSON.stringify(payload),
+    })
   if (!response.ok) throw new AIRequestError(response.status)
   return response
 }
@@ -187,5 +195,7 @@ export type AgentOptions = {
 
 export async function runCartography(options: AgentOptions) {
   const { runAgent } = await import("./ai-agent")
-  return runAgent(options)
+  return runAgent(options.config.transport
+    ? { ...options, config: { ...options.config, turn: options.signal } }
+    : options)
 }

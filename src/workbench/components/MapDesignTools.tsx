@@ -1,3 +1,5 @@
+import { useAnnotations, useAnnotationDraft, submitNote, type WorkbenchAnnotation } from "../lib/workbench-annotations"
+import { useWorkbenchStorage, type StoredRecord } from "../lib/workbench-storage"
 import { useNoteMarkers } from "./useNoteMarkers"
 import type { MapContext } from "../lib/store/cartography-session"
 import { useCallback, useDeferredValue, useEffectEvent, useEffect, useMemo, useRef, useState } from "react"
@@ -29,12 +31,15 @@ import { IconCheck, IconClock, IconEye, IconHistory, IconMessage, IconMapPin, Ic
 import type { LayerSpecification } from "@maplibre/maplibre-gl-style-spec"
 import type { StyleSpecificationWithId } from "../lib/definitions"
 import {
+  isTextNote,
+  noteLabel,
   mapNotesStorageKeys,
   readMapNotes,
   MapNoteConflict,
   orphanNoteGroups,
   writeMapNotes,
   type MapNote as Note,
+  type WorkbenchNotes,
 } from "../lib/map-design-notes"
 import {
   buildCommentTarget,
@@ -82,9 +87,7 @@ type InlineNotes = Pick<MapDesignHost, "map" | "ready" | "getSnapshot" | "apply"
   onExit: () => void
   onAdd: (note: Note) => void
 }
-type Props = (MapDesignHost | InlineNotes) & {
-  noteKey?(): string | null
-  readNotes?(): Note[]
+type Props = (MapDesignHost | InlineNotes) & Partial<WorkbenchNotes> & {
   onPrompt?(context: MapContext): void
   attachedNotes?: Note[]
   onNotesChanged?(notes: Note[]): void
@@ -96,13 +99,9 @@ type Props = (MapDesignHost | InlineNotes) & {
   onError(error: string): void
 }
 
-function getNoteKey(mapUid: string, noteKey: Props["noteKey"]) {
-  return noteKey ? noteKey() : (mapNotesStorageKeys(mapUid)?.current ?? null)
-}
-
-function loadNotes(storageKey: string | null, readNotes: Props["readNotes"]) {
+function loadNotes(storageKey: string | null, props: Props) {
   try {
-    return { key: storageKey, items: storageKey ? (readNotes?.() ?? readMapNotes({ current: storageKey })) : [] }
+    return { key: storageKey, items: storageKey ? readMapNotes({ current: storageKey }, props) : [] }
   } catch {
     return { key: null, items: [] }
   }
@@ -137,17 +136,22 @@ export default function MapDesignTools(props: Props) {
   })
   const snapshot = props.getSnapshot()
   const mapUid = snapshot.style.id
-  const storageKey = getNoteKey(mapUid, props.noteKey)
+  const storage = useWorkbenchStorage()
+  const client = storage?.notes
+  const remote = useAnnotations(tab === "notes" && !inline, props.onError)
+  const draft = useAnnotationDraft(props.onError)
+  const [active, setActive] = useState<Note | null>(null)
+  const storageKey = client ? null : mapNotesStorageKeys(mapUid, props)?.current ?? null
   const [needsRefresh, setNeedsRefresh] = useState(false)
-  const [storedNotes, setStoredNotes] = useState(() => loadNotes(storageKey, props.readNotes))
+  const [storedNotes, setStoredNotes] = useState(() => loadNotes(storageKey, props))
   const [checked, setChecked] = useState<string[]>([])
-  const notes = storedNotes.items
+  const notes = remote?.notes ?? storedNotes.items
   const selectedNotes = notes.filter(note => checked.includes(note.id))
   const [savingNote, setSavingNote] = useState(false)
   const layer = hit ? snapshot.style.layers.find((l) => l.id === hit.feature.layer.id) : undefined
   const target = useMemo(() => (hit ? buildCommentTarget(hit.feature, anchor) : null), [hit, anchor])
-  const editing = tab === "notes" ? notes.find((n) => n.id === editingNote) : undefined
-  const noteTarget = target ?? (editing && editing.scope !== "location" ? editing.target : null)
+  const editing = tab === "notes" ? active ?? notes.find((n) => n.id === editingNote) : undefined
+  const noteTarget = target ?? (editing && !isTextNote(editing) && editing.scope !== "location" ? editing.target : null)
   const point = noteTarget?.anchor ?? (tab === "notes" ? location : null)
   const match = useMemo(() =>
     scope === "similar" && noteTarget && property
@@ -161,7 +165,8 @@ export default function MapDesignTools(props: Props) {
     [hit, snapshot.style],
   )
   const stable = scopeStatus !== "unavailable"
-  const disabled = !ready || busy || savingNote
+  const available = client ? storage.isCurrent() && (inline || !!remote) : !!storageKey && storedNotes.key === storageKey
+  const disabled = !ready || busy || savingNote || (tab === "notes" && !available)
   const pending = tab === "pick" && Object.keys(changes).length > 0
   const revision = snapshot.revision
   const patch = useMemo(() => {
@@ -209,15 +214,18 @@ export default function MapDesignTools(props: Props) {
     setChooser(null)
     setDestination(null)
     if (previous.storageKey !== storageKey) {
-      setStoredNotes(loadNotes(storageKey, props.readNotes))
+      setStoredNotes(loadNotes(storageKey, props))
       setNeedsRefresh(false)
       setChecked([])
       setEditingNote(null)
+      setActive(null)
       setNoteText("")
     }
-    setLocation(null)
-    setHit(null)
-    setHits([])
+    if (!client || previous.storageKey !== storageKey || tab !== "notes") {
+      setLocation(null)
+      setHit(null)
+      setHits([])
+    }
     setChanges({})
   }
   useEffect(() => {
@@ -229,16 +237,14 @@ export default function MapDesignTools(props: Props) {
   }, [storageKey, storedNotes.key])
   // An in-progress edit needs its original conflict base. Reload before sending notes again.
   if (needsRefresh && !editingNote && !savingNote && previous.storageKey === storageKey) {
-    const next = loadNotes(storageKey, props.readNotes)
+    const next = loadNotes(storageKey, props)
     setNeedsRefresh(false)
     setStoredNotes(next)
     setChecked(ids => ids.filter(id => next.items.some(note => note.id === id)))
   }
   useEffect(() => {
-    if (tab === "notes" && storageKey && storedNotes.key === storageKey) {
-      latest.current.onNotesChanged?.(storedNotes.items)
-    }
-  }, [tab, storageKey, storedNotes])
+    if (tab === "notes" && !inline && available) latest.current.onNotesChanged?.(notes)
+  }, [tab, inline, available, notes])
   useEffect(() => {
     if (tab !== "notes" || !storageKey) return
     const refresh = (event: StorageEvent) => {
@@ -248,23 +254,37 @@ export default function MapDesignTools(props: Props) {
     return () => window.removeEventListener("storage", refresh)
   }, [tab, storageKey])
   const saveNotes = useCallback(async (items: Note[]) => {
+    const isCurrent = () => props.getSnapshot().style.id === mapUid &&
+      (client ? storage.isCurrent() : mapNotesStorageKeys(mapUid, props)?.current === storageKey)
     setSavingNote(true)
     try {
-      if (
-        !storageKey ||
-        storedNotes.key !== storageKey ||
-        getNoteKey(mapUid, props.noteKey) !== storageKey
-      )
+      if (client && isCurrent()) {
+        const original = notes.find(note => !items.includes(note))
+        if (!original?.version) throw new Error("MAP_NOTES_SESSION_CHANGED")
+        const changed = items.find(note => note.id === original.id)
+        if (changed) await submitNote(storage, changed)
+        else await client.write([{ id: original.id, group: "note", expectedVersion: original.version, value: null }])
+        if (!isCurrent()) return false
+        storage.refresh()
+        setChecked(ids => ids.filter(id => items.some(note => note.id === id)))
+        return items
+      }
+      if (!storageKey || storedNotes.key !== storageKey || !isCurrent())
         throw new Error("MAP_NOTES_SESSION_CHANGED")
       const valid = await writeMapNotes(storageKey, notes, items, () => {
-        if (props.getSnapshot().style.id !== mapUid) throw new Error("MAP_NOTES_SESSION_CHANGED")
+        if (!isCurrent()) throw new Error("MAP_NOTES_SESSION_CHANGED")
         props.ensureNoteOwner?.(snapshot.style)
-      })
-      if (props.getSnapshot().style.id !== mapUid) return false
+      }, props)
+      if (!isCurrent()) return false
       setStoredNotes({ key: storageKey, items: valid })
       setChecked(ids => ids.filter(id => valid.some(note => note.id === id)))
       return valid
     } catch (error) {
+      if (!isCurrent()) return false
+      if (client) {
+        props.onError("批注保存失败，请检查同步状态或重新读取最新批注。")
+        return false
+      }
       props.onError(error instanceof MapNoteConflict
         ? "此批注已在其他标签页修改或删除。请复制当前输入，再关闭并重新打开批注面板。"
         : "MAP_NOTES_SAVE_FAILED：批注保存失败，请检查浏览器存储空间")
@@ -272,7 +292,7 @@ export default function MapDesignTools(props: Props) {
     } finally {
       setSavingNote(false)
     }
-  }, [storageKey, storedNotes.key, notes, props, mapUid, snapshot.style, setStoredNotes, setSavingNote, setChecked])
+  }, [storage, client, storageKey, storedNotes.key, notes, props, mapUid, snapshot.style, setStoredNotes, setSavingNote, setChecked])
   const choose = (candidate: FeatureCandidate, currentAnchor: [number, number]) => {
     setHit(candidate)
     setChanges({})
@@ -288,7 +308,11 @@ export default function MapDesignTools(props: Props) {
     setDestination(null)
     if (panel.current && tab === "pick") panel.current.scrollTop = 0
     setLocation(next.candidates.length ? null : next.anchor)
-    if (editingNote) setNoteText("")
+    if (client) {
+      draft.close()
+      setActive(null)
+      setNoteText("")
+    } else if (editingNote) setNoteText("")
     setHits(next.candidates)
     setHit(null)
     setEditingNote(null)
@@ -354,19 +378,25 @@ export default function MapDesignTools(props: Props) {
       marker.remove()
     }
   }, [map, point, editing, pending, tab])
-  const openNote = useCallback((note: Note) => {
+  const openNote = useCallback((note: Note, restored?: StoredRecord<WorkbenchAnnotation>) => {
     if (savingNote) return
     setHit(null)
     setHits([])
+    if (client) {
+      draft.close()
+      draft.begin(note, restored)
+      setActive(note)
+    }
     setEditingNote(note.id)
     setNoteText(note.text)
     setLocation(note.scope === "location" ? note.target.anchor : null)
+    if (isTextNote(note)) return
     if (note.scope !== "location") {
       setScope(note.scope)
-      setProperty(note.match?.property ?? "")
+      setProperty(note.match?.property ?? Object.keys(note.target.properties)[0] ?? "")
     }
     map?.easeTo({ center: note.target.anchor })
-  }, [savingNote, map])
+  }, [savingNote, map, client, draft, setActive])
   useNoteMarkers(!inline && tab === "notes" && !previewing ? map : null, notes, openNote, editing?.resolved ? editing.id : undefined)
   const run = async (action: () => unknown | Promise<unknown>) => {
     try {
@@ -398,12 +428,14 @@ export default function MapDesignTools(props: Props) {
     }
   }
   const clearNote = useCallback(() => {
+    draft.close()
+    setActive(null)
     setNoteText("")
     setEditingNote(null)
     setHit(null)
     setLocation(null)
     setHits([])
-  }, [])
+  }, [draft, setActive])
   const noteRows = useMemo(() => inline || tab !== "notes" ? null :
     notes.map((note, index) => ({ note, index }))
       .sort((a, b) => (b.note.createdAt ?? 0) - (a.note.createdAt ?? 0))
@@ -426,11 +458,11 @@ export default function MapDesignTools(props: Props) {
                   <button
                     type="button"
                     className="block w-full cursor-pointer truncate text-left hover:text-primary"
-                    title={note.scope === "location" ? "定位批注" : note.target.layerId}
+                    title={noteLabel(note)}
                     disabled={savingNote}
                     onClick={() => openNote(note)}
                   >
-                    {index + 1}. {note.scope === "location" ? "位置批注" : note.target.layerId}
+                    {index + 1}. {noteLabel(note)}
                   </button>
                 </TimelineTitle>
                 <div className="flex items-center gap-1.5">
@@ -449,6 +481,14 @@ export default function MapDesignTools(props: Props) {
                 </div>
               </div>
               <HistoryDate timestamp={note.createdAt} />
+              {client && note.revisionId && <span className="truncate" title={note.revisionId}>修订 · {note.revisionId}</span>}
+              {client && !isTextNote(note) && note.scope !== "location" && (
+                !snapshot.style.layers.some(item => item.id === note.target.layerId)
+                || (note.scope === "feature" && featureScopeStatus(
+                  { id: note.target.featureId, source: note.target.sourceId },
+                  generatedSourceIds(snapshot.style), snapshot.style,
+                ) === "unavailable")
+              ) && <Tag color="gray">原图层或要素已失效</Tag>}
             </TimelineHeader>
             <TimelineContent render={<p />}>
               <button
@@ -493,31 +533,68 @@ export default function MapDesignTools(props: Props) {
               >
                 删除
               </Button>
+              {client && <AnnotationHistory key={note.version} id={note.id} onError={props.onError} />}
             </div>
           </TimelineItem>
         )
       }),
-    [inline, tab, notes, props.attachedNotes, props.onPrompt, checked, savingNote, openNote, disabled, editingNote, saveNotes, clearNote, setChecked],
+    [inline, tab, notes, client, snapshot.style, props.onError, props.attachedNotes, props.onPrompt, checked, savingNote, openNote, disabled, editingNote, saveNotes, clearNote, setChecked],
   )
-  const canSaveNote = !disabled && !!storageKey && storedNotes.key === storageKey &&
+  const canSaveNote = !disabled && available &&
     !!noteText.trim() && (!noteTarget || scope !== "similar" || !!match)
 
-  async function saveCurrentNote(addToChat = false) {
-    if (!point || !canSaveNote) return
+  function currentNote(text: string, nextScope = scope, nextProperty = property): Note | null {
     const base = {
       id: editingNote ?? crypto.randomUUID(),
       createdAt: editing ? editing.createdAt : Date.now(),
-      text: noteText.trim(),
+      revisionId: editing ? editing.revisionId : storage?.currentRevisionId,
+      version: editing?.version,
+      text,
       resolved: editing?.resolved ?? false,
     }
-    const note: Note = noteTarget
-      ? { ...base, target: noteTarget, scope, match }
-      : { ...base, scope: "location", target: { anchor: point } }
-    const next = editing ? notes.map((n) => (n.id === note.id ? note : n)) : [...notes, note]
-    const saved = await saveNotes(next)
-    if (!saved) return
+    if (editing && isTextNote(editing)) return { ...editing, text }
+    if (noteTarget) {
+      const nextMatch = nextScope === "similar" && nextProperty
+        ? { property: nextProperty, value: noteTarget.properties[nextProperty] }
+        : undefined
+      return { ...base, target: noteTarget, scope: nextScope, match: nextMatch }
+    }
+    return point ? { ...base, scope: "location", target: { anchor: point } } : null
+  }
+  function updateText(text: string, nextScope = scope, nextProperty = property) {
+    setNoteText(text)
+    if (!client) return
+    const note = currentNote(text, nextScope, nextProperty)
+    if (!note) return
+    setActive(note)
+    setEditingNote(note.id)
+    draft.change(note)
+  }
+
+  async function saveCurrentNote(addToChat = false) {
+    if (!canSaveNote) return
+    const note = currentNote(noteText.trim())
+    if (!note) return
+    let stored: Note | undefined
+    if (client) {
+      setSavingNote(true)
+      try {
+        stored = await draft.save(note)
+        if (!storage.isCurrent()) return
+        storage.refresh()
+      } catch {
+        if (storage.isCurrent()) props.onError("批注保存失败，输入已保留。请检查同步状态或查看最新版本。")
+        return
+      } finally {
+        setSavingNote(false)
+      }
+    } else {
+      const next = editing ? notes.map((n) => (n.id === note.id ? note : n)) : [...notes, note]
+      const saved = await saveNotes(next)
+      if (!saved) return
+      stored = saved.find(item => item.id === note.id)
+    }
     clearNote()
-    const stored = saved.find(item => item.id === note.id)
     if (!stored) return
     if (inline) props.onAdd(stored)
     else if (addToChat) props.onPrompt?.({ notes: [stored] })
@@ -566,6 +643,7 @@ export default function MapDesignTools(props: Props) {
             value={scope}
             disabled={disabled}
             onValueChange={(value) => {
+              if (tab === "notes" && client && editing) updateText(noteText, value as MapStyleEditScope)
               setScope(value as MapStyleEditScope)
               setChanges({})
             }}
@@ -589,7 +667,10 @@ export default function MapDesignTools(props: Props) {
             </p>
           )}
           {scope === "similar" && (
-            <Select aria-label="匹配属性" value={property} onValueChange={setProperty}>
+            <Select aria-label="匹配属性" value={property} onValueChange={(value) => {
+              if (tab === "notes" && client && editing) updateText(noteText, scope, value)
+              setProperty(value)
+            }}>
               {Object.entries(noteTarget.properties).map(([key, value]) => (
                 <Select.Item key={key} value={key}>
                   {key} = {String(value)}
@@ -629,7 +710,7 @@ export default function MapDesignTools(props: Props) {
             value={noteText}
             readOnly={savingNote}
             maxLength={4000}
-            onChange={(e) => setNoteText(e.target.value)}
+            onChange={(e) => updateText(e.target.value)}
             placeholder="描述这个位置需要怎样调整…"
           />
           <div className="sticky bottom-0 flex flex-wrap justify-end gap-2 bg-popover">
@@ -795,14 +876,57 @@ export default function MapDesignTools(props: Props) {
             <>
               <div className="flex flex-wrap items-center justify-between gap-1">
                 <span className="text-body-md-medium">批注 · {notes.length} 条</span>
-                <span className="text-muted-foreground">仅保存在当前浏览器</span>
+                <span className="text-muted-foreground">{client ? storage.label : "仅保存在当前浏览器"}</span>
               </div>
-              {!notes.length && (
+              {client && (
+                <>
+                  <div className="flex flex-wrap gap-2">
+                    {(["document", "revision"] as const).map(kind => (
+                      <Button key={kind} size="sm" variant="outline"
+                        disabled={disabled || (kind === "revision" && !storage.currentRevisionId)}
+                        onClick={() => openNote({
+                          id: crypto.randomUUID(), text: "", target: {}, scope: kind, resolved: false,
+                          revisionId: storage.currentRevisionId, createdAt: Date.now(),
+                        })}>
+                        {kind === "document" ? "添加文档备注" : "添加修订备注"}
+                      </Button>
+                    ))}
+                  </div>
+                  {editing && isTextNote(editing) && (
+                    <>
+                      <span>{noteLabel(editing)} · {editing.revisionId}</span>
+                      <Textarea aria-label="备注内容" maxLength={4000} value={noteText} readOnly={savingNote}
+                        onChange={event => updateText(event.target.value)} />
+                      <div className="flex justify-end gap-2">
+                        <Button size="sm" variant="outline" disabled={savingNote} onClick={clearNote}>关闭</Button>
+                        <Button size="sm" disabled={!canSaveNote} onClick={() => saveCurrentNote()}>保存备注</Button>
+                      </div>
+                    </>
+                  )}
+                  {remote?.drafts.map(item => (
+                    <div className="flex items-center gap-2" key={item.id}>
+                      <span className="min-w-0 flex-1 truncate">
+                        草稿 · {noteLabel(item.value.note)} · {item.value.note.text}
+                      </span>
+                      <Button size="xs" variant="outline" disabled={disabled || draft.id === item.id}
+                        onClick={() => openNote(item.value.note, item)}>恢复草稿</Button>
+                      <Button size="xs" variant="ghost" disabled={savingNote || draft.id === item.id}
+                        onClick={() => run(async () => {
+                          await client.write([{ id: item.id, group: "draft", value: null, expectedVersion: item.version }])
+                          if (!storage.isCurrent()) return
+                          if (draft.id === item.id) clearNote()
+                          storage.refresh()
+                        })}>放弃草稿</Button>
+                    </div>
+                  ))}
+                </>
+              )}
+              {!notes.length && !client && (
                 <StyleEditorPanelEmpty icon={<IconMapPin aria-hidden stroke={1.5} />}>
                   {disabled ? "地图暂不可用，请等待加载或检查样式。" : "点击地图添加第一条批注"}
                 </StyleEditorPanelEmpty>
               )}
-              {!props.noteKey && (
+              {!client && !props.noteKey && (
                 <OrphanNotes
                   key={mapUid}
                   mapUid={mapUid}
@@ -906,6 +1030,41 @@ export default function MapDesignTools(props: Props) {
   )
 }
 
+function AnnotationHistory({ id, onError }: { id: string; onError(message: string): void }) {
+  const storage = useWorkbenchStorage()
+  const [versions, setVersions] = useState<StoredRecord<WorkbenchAnnotation>[]>([])
+  const [next, setNext] = useState<string>()
+  const [loading, setLoading] = useState(false)
+  async function load() {
+    if (!storage?.notes || loading) return
+    setLoading(true)
+    try {
+      const page = await storage.notes.history(id, next)
+      if (!storage.isCurrent()) return
+      setVersions(previous => [...previous, ...page.items])
+      setNext(page.next)
+    } catch {
+      if (storage.isCurrent()) onError("批注历史读取失败，请重试。")
+    } finally {
+      setLoading(false)
+    }
+  }
+  return (
+    <>
+      {(!versions.length || next) && (
+        <Button size="sm" variant="ghost" disabled={loading} onClick={load}>
+          {next ? "更早版本" : "修改历史"}
+        </Button>
+      )}
+      {versions.map(({ version, updatedAt, value }) => (
+        <p className="w-full wrap-anywhere" key={version}>
+          {new Date(updatedAt).toLocaleString()} · {value.note.resolved ? "已处理" : "未处理"} · {value.note.text}
+        </p>
+      ))}
+    </>
+  )
+}
+
 function HistoryDate({ timestamp }: { timestamp?: number }) {
   if (timestamp === undefined) return <TimelineDate render={<span />}>时间未知</TimelineDate>
   const date = new Date(timestamp)
@@ -929,7 +1088,7 @@ function OrphanNotes({ mapUid, notes, disabled, saveNotes }: {
     return (
       <DisclosureSection key={group.id} title={`找不到原地图的批注 · ${missing.length} 条`}>
         {missing.map(note => (
-          <p className="m-0 break-words" key={note.id}>{note.target.anchor.join(", ")} · {note.text}</p>
+          <p className="m-0 break-words" key={note.id}>{isTextNote(note) ? noteLabel(note) : note.target.anchor.join(", ")} · {note.text}</p>
         ))}
         <Button size="sm" variant="outline" disabled={disabled}
           onClick={() => saveNotes([...notes, ...missing])}>

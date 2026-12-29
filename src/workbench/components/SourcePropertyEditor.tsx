@@ -125,6 +125,7 @@ export default function SourcePropertyEditor({
                 ) : (
                   <InputJson
                     lintType="json"
+                    bufferPath={["clusterProperties", key, "reduce"]}
                     value={item[0]}
                     validateValue={(next) => validate({ ...record, [key]: [next, item[1]] })}
                     onChange={(next) => onChange({ ...record, [key]: [next, item[1]] })}
@@ -134,6 +135,7 @@ export default function SourcePropertyEditor({
               <Block label={t("Map expression")} wideMode>
                 <InputJson
                   lintType="json"
+                  bufferPath={["clusterProperties", key, "map"]}
                   value={item[1]}
                   validateValue={(next) => validate({ ...record, [key]: [item[0], next] })}
                   onChange={(next) => onChange({ ...record, [key]: [item[0], next] })}
@@ -143,6 +145,7 @@ export default function SourcePropertyEditor({
           ) : (
             <InputJson
               lintType="json"
+              bufferPath={["clusterProperties", key, "value"]}
               value={item}
               validateValue={(next) => validate({ ...record, [key]: next })}
               onChange={(next) => onChange({ ...record, [key]: next })}

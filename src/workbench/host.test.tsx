@@ -7,6 +7,28 @@ import { useEditorUiStore } from "./lib/store/editor-ui-store"
 
 vi.mock("./components/MapMaplibreGl", () => ({ default: () => null }))
 
+it("can use built-in panels with only storage and reports a failed open without mounting a draft", async () => {
+  const root = document.createElement("div")
+  document.body.append(root)
+  const unsubscribe = vi.fn()
+  const host: WorkbenchHost = {
+    subscribe: () => unsubscribe,
+    async createStore() { throw new Error("Project unavailable") },
+    save: vi.fn(),
+  }
+  let unmount!: () => void
+  try {
+    await act(async () => { unmount = mountDesignWorkbench(root, undefined, host) })
+    expect(root.querySelector('[role="alert"]')?.textContent).toContain("Project unavailable")
+    expect(root.querySelector(".mapseek-workbench")).toBeNull()
+    expect(host.save).not.toHaveBeenCalled()
+  } finally {
+    act(() => unmount())
+    root.remove()
+  }
+  expect(unsubscribe).toHaveBeenCalledOnce()
+})
+
 // Muse imports the image type and attachment limit from this subpath.
 it("exposes the AI attachment contract used by Muse", () => {
   expect(MAX_IMAGES).toBeGreaterThan(0)
@@ -59,7 +81,7 @@ it("isolates selection, dialogs, and pending saves across two roots", async () =
   const style = { version: 8 as const, id: "demo", sources: {}, layers: [
     { type: "background" as const, id: "a" }, { type: "background" as const, id: "b" },
   ] }
-  type Editor = Parameters<WorkbenchHost["actions"]>[0]
+  type Editor = Parameters<NonNullable<WorkbenchHost["actions"]>>[0]
   function State() {
     const index = useEditorUiStore(s => s.selectedLayerIndex)
     return <output data-selection={index} />
@@ -135,7 +157,7 @@ it("contains the embedded layout, map events and shortcuts in an RTL host throug
     expect(history.state).toEqual({ page: 7 })
   }
   const style = { version: 8 as const, id: "test", sources: {}, layers: [{ type: "background" as const, id: "a" }] }
-  let instance!: Parameters<WorkbenchHost["actions"]>[0]
+  let instance!: Parameters<NonNullable<WorkbenchHost["actions"]>>[0]
   const host: WorkbenchHost = {
     toolsLabel: "Host",
     createStore: async changed => {
@@ -172,5 +194,86 @@ it("contains the embedded layout, map events and shortcuts in an RTL host throug
     header.remove()
     root.remove()
     footer.remove()
+  }
+})
+
+it.each(["open", "legacy"])("protects the draft from %s until undo, even after a late response", async mode => {
+  const root = document.createElement("div")
+  document.body.append(root)
+  const savedStyle = { id: "project", version: 8 as const, sources: {}, layers: [] }
+  const draftStyle = { ...savedStyle, layers: [{ type: "background" as const, id: "draft" }] }
+  const store = { save: vi.fn(), getLatestStyle: async () => savedStyle }
+  let editor!: Parameters<NonNullable<WorkbenchHost["actions"]>>[0]
+  let late!: () => void
+  const host: WorkbenchHost = {
+    toolsLabel: "Tools",
+    async createStore(changed, _confirm, _initial, { open }) {
+      if (mode === "open") {
+        open({ savedStyle, draftStyle })
+        late = () => open({ savedStyle })
+      } else {
+        changed(savedStyle, { initialLoad: true, save: false })
+        await Promise.resolve()
+        changed(draftStyle, { save: false })
+        late = () => changed(draftStyle, { save: false })
+      }
+      return store
+    },
+    save: vi.fn(), saved: vi.fn(), request: url => ({ url }), fonts: async () => undefined,
+    MapView: () => null, resources: (_, panel) => panel,
+    actions: app => { editor = app; return <button onClick={app.onUndo}>Revert draft</button> },
+    assistant: () => <div />, loadError: () => <div />,
+  }
+  let unmount!: () => void
+  try {
+    await act(async () => { unmount = mountDesignWorkbench(root, undefined, host) })
+    expect(editor.state.mapStyle).toEqual(draftStyle)
+    const leave = new Event("beforeunload", { cancelable: true })
+    window.dispatchEvent(leave)
+    expect(leave.defaultPrevented).toBe(true)
+    expect(host.save).not.toHaveBeenCalled()
+    expect(store.save).not.toHaveBeenCalled()
+    const undo = Array.from(root.querySelectorAll("button")).find(button => button.textContent === "Revert draft")
+    act(() => undo?.click())
+    expect(editor.state.mapStyle).toEqual(savedStyle)
+    const clean = new Event("beforeunload", { cancelable: true })
+    window.dispatchEvent(clean)
+    expect(clean.defaultPrevented).toBe(false)
+    act(() => editor.openStyle({ ...savedStyle, id: "next", name: "next" }))
+    act(late)
+    expect(editor.state.mapStyle.name).toBe("next")
+  } finally {
+    act(() => unmount())
+    root.remove()
+  }
+})
+
+it("keeps metadata from the saved style out of a recovered draft that removed its fonts", async () => {
+  const root = document.createElement("div")
+  document.body.append(root)
+  const draftStyle = { id: "city", version: 8 as const, sources: {}, layers: [] }
+  const savedStyle = { ...draftStyle, glyphs: "https://example.test/{fontstack}/{range}.pbf" }
+  let resolve!: (value: Record<string, string>) => void
+  const fonts = new Promise<Record<string, string>>(done => { resolve = done })
+  let editor!: Parameters<NonNullable<WorkbenchHost["actions"]>>[0]
+  const host: WorkbenchHost = {
+    async createStore(_changed, _confirm, _seed, { open }) {
+      open({ savedStyle, draftStyle })
+      return { save: vi.fn(), getLatestStyle: async () => draftStyle }
+    },
+    fonts: () => fonts, save: vi.fn(), MapView: () => null,
+    actions: app => { editor = app; return <span /> },
+  }
+  let stop!: () => void
+  try {
+    await act(async () => { stop = mountDesignWorkbench(root, undefined, host) })
+    await act(async () => resolve({ F: "Saved" }))
+    expect(editor.state.mapStyle).toEqual(draftStyle)
+    expect(editor.uiStore.getState().fontNames).toEqual({})
+    await act(async () => editor.onUndo())
+    expect(editor.uiStore.getState().fontNames).toEqual({ F: "Saved" })
+  } finally {
+    act(() => stop())
+    root.remove()
   }
 })

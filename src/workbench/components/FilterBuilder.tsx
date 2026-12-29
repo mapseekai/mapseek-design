@@ -18,7 +18,8 @@ import InputSelect from "./InputSelect"
 import InputJson from "./InputJson"
 import { validateFilterExpression } from "../lib/filter-rows"
 
-function CustomCondition({ value, commit, cancel }: {
+function CustomCondition({ value, commit, cancel, path }: {
+  path: string[]
   value: unknown
   commit(next: unknown): void
   cancel(): void
@@ -29,7 +30,7 @@ function CustomCondition({ value, commit, cancel }: {
   return (
     <div className="flex min-w-0 flex-col gap-2">
       <div className="h-40">
-        <InputJson hideTitle withScroll lintType="expression" propertyKey="filter" value={draft}
+        <InputJson bufferPath={["filter", ...path]} hideTitle withScroll lintType="expression" propertyKey="filter" value={draft}
           validateValue={validateFilterExpression} onInvalidChange={setInvalid} onChange={setDraft} />
       </div>
       <StyleFilterEditorActions>
@@ -46,6 +47,7 @@ type GroupProps = {
   legacy: boolean
   source: boolean
   depth: number
+  path: string[]
   errors?: MappedLayerErrors
   update(value: unknown[]): void
 }
@@ -77,7 +79,7 @@ function Rule({ rule, index, group }: { rule: unknown; index: number; group: Gro
       run: () => group.update(rules.filter((_, j) => j !== index)),
     }} />
   )
-  if (custom !== undefined && custom === rule) return <CustomCondition value={rule} cancel={() => setCustom(undefined)}
+  if (custom !== undefined && custom === rule) return <CustomCondition path={[...group.path, String(index)]} value={rule} cancel={() => setCustom(undefined)}
     commit={next => { setCustom(undefined); change(next) }} />
   if (!Array.isArray(rule) || (!nested && !zoom && !branch)) return (
     <StyleFilterEditorRow action={menu}>
@@ -100,7 +102,7 @@ function Rule({ rule, index, group }: { rule: unknown; index: number; group: Gro
       </div>
       {open && (nested ? (
         <div className={cn("min-w-0", depth < 2 && "ms-2 border-s border-border ps-2")}>
-          <Group {...nested} legacy={legacy} source={source} depth={depth + 1} update={change} />
+          <Group {...nested} path={[...group.path, String(index)]} legacy={legacy} source={source} depth={depth + 1} update={change} />
         </div>
       ) : <FilterBranchTable value={rule} onChange={change} />)}
     </div>
@@ -137,7 +139,7 @@ function Group(props: GroupProps) {
           )
         })}
       </div>}
-      {adding ? <CustomCondition value={["has", "name"]} cancel={() => setAdding(false)}
+      {adding ? <CustomCondition path={[...props.path, "add"]} value={["has", "name"]} cancel={() => setAdding(false)}
         commit={next => { setAdding(false); append(next) }} /> :
         <AddFilter legacy={legacy} source={source} append={append} custom={() => setAdding(true)} />}
     </div>
@@ -175,7 +177,7 @@ export default function FilterBuilder({ value, source = false, errors, onChange,
         <ExpressionProperty fieldName="filter" fieldSpec={{ ...latest.layer.filter, type: "filter" }}
           value={filter} errors={errors} onChange={onChange} />
       </> : <>
-        <Group mode={group?.mode ?? "all"} rules={group?.rules ?? [filter]}
+        <Group path={[]} mode={group?.mode ?? "all"} rules={group?.rules ?? [filter]}
           legacy={legacy} source={source} depth={0} errors={errors} update={next => {
             onChange(!group && next.length === 2 && next[0] === "all" ? next[1] : next)
           }} />

@@ -112,6 +112,7 @@ const GlobalStatePanelInternal: React.FC<GlobalStatePanelProps> = (props) => {
       <TableCell>
         <JsonFieldButton
           visual="variable"
+          bufferPath={["state", variable.key]}
           label={variable.key}
           lintType="json"
           value={variable.value}

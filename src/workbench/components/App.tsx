@@ -1,3 +1,6 @@
+import { createStorageSession, type WorkbenchStorage } from "../lib/workbench-storage"
+import { WorkbenchEdits, type EditRevision, type WorkbenchEdit, type WorkbenchEditAssociation, type WorkbenchSaveContext } from "../lib/workbench-edits"
+import { WorkbenchHistory } from "./WorkbenchHistory"
 import { validateLayerEdit } from "../lib/validate-layer-edit"
 import { toggleVisibility } from "../lib/layer-visibility"
 import React from "react"
@@ -7,19 +10,22 @@ import {
   IconPointer, IconMessage, IconHistory, IconX, IconSparkles,
   IconListDetails,
 } from "@tabler/icons-react"
+import { Alert } from "../ui/components/alert"
 import { Button } from "../ui/components/button"
 import { Separator } from "../ui/components/separator"
 import { Tooltip } from "../ui/components/tooltip"
 import { ToggleGroup, ToggleGroupItem } from "../ui/components/toggle-group"
 import { createCartographySession, emptyConversation, mapPrompt, type MapContext } from "../lib/store/cartography-session"
+import type { WorkbenchNotes } from "../lib/map-design-notes"
 import type { MapTool, PickContext } from "./MapDesignTools"
-import { useConfirm, type ConfirmOptions } from "../ui/components/confirm-dialog"
+import { ConfirmProvider, useConfirm, type ConfirmOptions } from "../ui/components/confirm-dialog"
 import cloneDeep from "lodash.clonedeep"
 import { createEditorFolderSelector, dropLayer, fileIntoFolder, folderKey, readFolders, type Folder } from "../lib/layer-folders"
 import hash from "string-hash"
 import { PMTiles } from "pmtiles"
 import type {
   Map,
+  FitBoundsOptions,
   LayerSpecification,
   StyleSpecification,
   ValidationError,
@@ -30,6 +36,8 @@ import { RevisionStore } from "../../revisions"
 import type { StyleFieldSpec, StyleSpecRoot } from "../../style-spec-types"
 
 import { MapResources, MapResourcesContext } from "../lib/map-resources"
+import type { WorkbenchRendering } from "../lib/workbench-rendering"
+import type { WorkbenchCartography } from "../lib/workbench-cartography"
 import MapMaplibreGl from "./MapMaplibreGl"
 import LayerList from "./LayerList"
 import LayerEditor from "./LayerEditor"
@@ -208,23 +216,53 @@ type AppState = {
   saveTime: string
 }
 
+export type WorkbenchDocument = {
+  savedStyle: StyleSpecificationWithId
+  draftStyle?: StyleSpecificationWithId
+  savedVersion?: string
+}
+
+export type WorkbenchStoreContext = {
+  open(document: WorkbenchDocument): void
+  signal: AbortSignal
+}
+
+export type WorkbenchResourceContext = {
+  style: StyleSpecificationWithId
+  revision: number
+  canEdit: boolean
+  commit(next: StyleSpecificationWithId): boolean
+  setFontLabels?(glyphs: string, labels: Record<string, string>): boolean
+  fitBounds(bounds: [number, number, number, number], options?: FitBoundsOptions): void
+}
+
 export type WorkbenchHost = {
-  toolsLabel: string
+  storage?: WorkbenchStorage
+  rendering?: WorkbenchRendering
+  cartography?: WorkbenchCartography
+  notes?: WorkbenchNotes
+  subscribe?(notify: () => void): () => void
+  toolsLabel?: string
   onPrompt?(text: string, picked?: PickContext): void
   createStore(
     onStyleChanged: OnStyleChangedCallback,
     confirm: (options: ConfirmOptions) => Promise<boolean>,
-    initialStyle?: StyleSpecification,
+    initialStyle: StyleSpecification | undefined,
+    context: WorkbenchStoreContext,
   ): Promise<StyleStorage>
-  save(style: StyleSpecificationWithId, map: Map | null): Promise<void>
-  saved(): void
-  request(url: string): RequestInit & { url: string }
-  fonts(url: string): Promise<Record<string, string> | undefined>
-  MapView: React.ComponentType<React.ComponentProps<typeof MapMaplibreGl>>
-  actions(editor: App): React.ReactElement
-  resources(editor: App, panel: React.ReactElement): React.ReactElement
-  assistant(editor: App): React.ReactElement
-  loadError(editor: App): React.ReactElement
+  editAssociation?: WorkbenchEditAssociation
+  save(style: StyleSpecificationWithId, map: Map | null, context?: WorkbenchSaveContext): Promise<void | { version: string }>
+  saved?(): void
+  request?(url: string): RequestInit & { url: string }
+  fonts?(url: string): Promise<Record<string, string> | undefined>
+  MapView?: React.ComponentType<React.ComponentProps<typeof MapMaplibreGl>>
+  actions?(editor: App): React.ReactElement
+  resourceActions?: Partial<Record<keyof typeof resourcePanels, (context: WorkbenchResourceContext) => React.ReactElement | null>>
+  sourceLabels?: Readonly<Record<string, string>> |
+    ((sources: StyleSpecification["sources"]) => Readonly<Record<string, string>>)
+  resources?(editor: App, panel: React.ReactElement): React.ReactElement
+  assistant?(editor: App): React.ReactElement
+  loadError?(editor: App): React.ReactElement
 }
 
 type AppProps = {
@@ -238,8 +276,14 @@ type AppProps = {
 export class App extends React.Component<AppProps, AppState> {
   private readonly invalidRevisions = new WeakSet<StyleSpecificationWithId>()
   private readonly renamedLayers = new WeakMap<LayerSpecification, LayerSpecification>()
-  private readonly ai = createCartographySession()
+  storage = createStorageSession(this.props.host?.storage)
+  private edits?: WorkbenchEdits
+  private ai = createCartographySession(this.props.host?.cartography, this.storage)
+  private aiGeneration = 0
   draftRevision = 0
+  private resourceSession = 0
+  private renderScope?: string
+  private renderGeneration = 0
   revisionStore: RevisionStore<StyleSpecificationWithId>
   styleStore: StyleStorage | null = null
   layerWatcher: LayerWatcher
@@ -256,11 +300,16 @@ export class App extends React.Component<AppProps, AppState> {
   private spriteAtlases = new globalThis.Map<string, SpriteAtlas>()
   isUnmounted = false
   uiUnsubscribe?: () => void
+  private unsubscribeHost?: () => void
+  private disconnectStorage?: void | (() => void)
+  private noteScope?: string | null
+  private noteGeneration = 0
   mapInstance: Map | null = null
   saving = false
   readonly uiStore: EditorUiStore
   private draftSequence = 0
   private initializing = false
+  private storeController?: AbortController
   private saveWarning?: { messages: string[]; draft: boolean }
   savedStyle: StyleSpecificationWithId | null = null
   unsavedCache: {
@@ -287,14 +336,19 @@ export class App extends React.Component<AppProps, AppState> {
   }
   hasUnsavedChanges = () => this.isStyleUnsaved(this.state.mapStyle)
   leaving = false
+  private flushStorage = () => {
+    void this.storage?.flush().catch(() => { /* The storage indicator owns retry. */ })
+  }
   handleBeforeUnload = (event: BeforeUnloadEvent) => {
     this.flushPendingDraft()
+    const phase = this.storage?.getSnapshot().phase
+    this.flushStorage()
     if (this.leaving) {
       this.leaving = false
       return
     }
     if (
-      this.hasUnsavedChanges() ||
+      this.hasUnsavedChanges() || phase === "pending" || phase === "failed" || phase === "conflict" ||
       this.uiStore.getState().remoteSaving ||
       Object.keys(this.uiStore.getState().draftErrors).length
     ) {
@@ -305,6 +359,8 @@ export class App extends React.Component<AppProps, AppState> {
 
   constructor(props: AppProps) {
     super(props)
+    this.noteScope = this.storage?.notes ? this.storage.scope : props.host?.notes?.noteKey()
+    this.renderScope = props.host?.rendering?.scopeKey?.()
     this.uiStore = props.uiStore ?? (props.host || props.shortcutRoot ? createEditorUiStore() : useEditorUiStore)
 
     this.revisionStore = new RevisionStore<StyleSpecificationWithId>()
@@ -372,7 +428,8 @@ export class App extends React.Component<AppProps, AppState> {
   handleSaveStyle = async () => {
     const ui = this.uiStore.getState()
     if (this.initializing || !this.styleStore || this.saving || this.readOnlyPreview || this.state.assistantBusy || ui.remoteSaving || ui.loadFailed) return
-    const snapshot = Object.assign(cloneDeep(this.state.mapStyle), this.getCurrentCamera())
+    if (this.storage?.edits && !this.storage.isCurrent()) return
+    const snapshot = Object.assign(cloneDeep(this.getDesignSnapshot().style), this.getCurrentCamera())
     const errors = validateStyleMin(snapshot)
       .map((error) => error.message)
       .concat(Object.values(ui.draftErrors).flat())
@@ -397,11 +454,19 @@ export class App extends React.Component<AppProps, AppState> {
     const revision = this.draftRevision
     const write = ++this.draftSequence
     try {
-      if (this.props.host) await this.props.host.save(snapshot, this.getMapLibreMap())
+      if (this.props.host && this.edits) {
+        const edits = this.edits
+        const context = edits.saveContext()
+        await edits.ensureRecorded()
+        if (this.edits !== edits || !this.storage?.isCurrent() || this.isUnmounted) return
+        const result = await this.props.host.save(snapshot, this.getMapLibreMap(), context)
+        if (this.edits !== edits || !this.storage?.isCurrent() || this.isUnmounted) return
+        edits.acknowledge(snapshot, context.revisionId, result?.version)
+      } else if (this.props.host) await this.props.host.save(snapshot, this.getMapLibreMap())
       else await this.styleStore.save(snapshot, "valid")
       if (this.isUnmounted || this.state.mapStyle.id !== snapshot.id) return
       this.savedStyle = snapshot
-      if (revision === this.draftRevision) this.props.host?.saved()
+      if (revision === this.draftRevision) this.props.host?.saved?.()
       if (write !== this.draftSequence) {
         if (!this.saveWarning) this.setState({ saveStatus: this.hasUnsavedChanges() ? "idle" : "success" })
         return
@@ -416,6 +481,7 @@ export class App extends React.Component<AppProps, AppState> {
       )
     } catch (error) {
       if (this.isUnmounted || this.state.mapStyle.id !== snapshot.id) return
+      if (this.storage?.edits && !this.storage.isCurrent()) return
       // A newer local draft can supersede local feedback, but cannot acknowledge a host save.
       if (write !== this.draftSequence && (!this.props.host || this.saveWarning?.draft)) return
       if ((this.props.host || hadPendingDraft) && revision === this.draftRevision) this.saveStyle(snapshot)
@@ -430,7 +496,7 @@ export class App extends React.Component<AppProps, AppState> {
   }
 
   private openAI = (context: MapContext = {}, settings = false) => {
-    if (this.props.host) {
+    if (this.props.host && !this.props.host.cartography) {
       this.props.host.onPrompt?.(mapPrompt(context), context.picked)
       this.setState({ toolsOpen: true, editingMode: "tools", mapTool: null, layerPreview: undefined, historyPreview: undefined })
       return
@@ -448,6 +514,7 @@ export class App extends React.Component<AppProps, AppState> {
   private setAssistantBusy = (assistantBusy: boolean) => this.setState({ assistantBusy })
 
   setMapTool = (mapTool: MapTool | "ai" | null) => {
+    if (mapTool !== this.state.mapTool) this.resourceSession++
     if (mapTool) this.setMapState("map")
     this.setState({ mapTool, historyPreview: undefined, layerPreview: undefined,
       toolsOpen: false, editingMode: "manual", assistantBusy: false })
@@ -604,63 +671,210 @@ export class App extends React.Component<AppProps, AppState> {
     else this.onUndo()
   }
 
+  private connectStorage() {
+    if (this.storage) this.disconnectStorage = this.props.host?.storage?.connect?.(this.storage)
+  }
+
   componentDidMount() {
     this.isUnmounted = false
+    if (this.storage?.signal.aborted) this.storage = createStorageSession(this.props.host?.storage)
+    if (this.ai.lifetime.signal.aborted) this.ai = createCartographySession(this.props.host?.cartography, this.storage)
+    this.connectStorage()
+    if (this.storage) window.addEventListener("pagehide", this.flushStorage)
+    this.unsubscribeHost = this.props.host?.subscribe?.(() => {
+      if (this.isUnmounted) return
+      const storage = this.props.host?.storage
+      const changedStorage = this.storage?.scope !== storage?.scopeKey()
+      if (changedStorage && this.storage) {
+        this.disconnectStorage?.()
+        this.storage.dispose()
+        this.resourceSession++
+        this.ai.lifetime.abort()
+        if (this.storage.edits || this.storage.buffers) {
+          this.storeController?.abort()
+          this.uiStore.setState({ openFailed: true, loadFailed: true, infos: [i18n.t("The storage scope changed. Reopen this document.")] })
+          this.forceUpdate()
+          return
+        }
+        this.storage = createStorageSession(storage)
+        this.connectStorage()
+      } else this.storage?.refresh()
+      const renderScope = this.props.host?.rendering?.scopeKey?.()
+      if (renderScope !== this.renderScope) {
+        this.renderScope = renderScope
+        this.renderGeneration++
+        this.resourceSession++
+        this.clearResources()
+        this.layerWatcher.dispose()
+        this.layerWatcher.setSourceDefinitions({})
+        void this.fetchSources()
+        void this.updateIcons(this.state.mapStyle.sprite)
+        void this.updateFonts(this.state.mapStyle.glyphs ?? "")
+      }
+      const scope = this.storage?.notes ? this.storage.scope : this.props.host?.notes?.noteKey()
+      const notesChanged = scope !== this.noteScope
+      if (notesChanged) {
+        this.noteScope = scope
+        this.noteGeneration++
+      }
+      // Sent notes also live in the transcript and per-model histories.
+      if (notesChanged || !this.ai.isCurrent()) {
+        this.aiGeneration++
+        this.ai.lifetime.abort()
+        this.ai = createCartographySession(this.props.host?.cartography, this.storage)
+        this.setAssistantBusy(false)
+      }
+      this.forceUpdate()
+    })
     return this.initializeStyleStore()
   }
 
   private async initializeStyleStore() {
     this.initializing = true
-    const callbacks = [
-      (mapStyle, opts) => {
-        if (this.isUnmounted || this.uiStore.getState().openFailed) return
-        this.onStyleChanged(mapStyle, this.initializing ? { ...opts, initialLoad: true, save: false } : opts)
-        if (this.initializing && !this.savedStyle && this.props.host) {
-          this.uiStore.setState({ openFailed: true, loadFailed: true })
-          this.setState({ saveStatus: "error" })
-          return
-        }
-        if (this.initializing && this.styleStore) this.finishLoading()
-      },
-      async (options) =>
-        !this.isUnmounted && (await this.props.confirm(options)) && !this.isUnmounted,
-      this.props.initialStyle,
-    ] satisfies Parameters<WorkbenchHost["createStore"]>
-    let store: StyleStorage
-    try {
-      store = this.props.host
-        ? await this.props.host.createStore(...callbacks)
-        : await createStyleStore(...callbacks, { embedded: !!this.props.shortcutRoot, uiStore: this.uiStore })
-    } catch (error) {
-      if (this.isUnmounted) return
+    this.storeController = new AbortController()
+    const { signal } = this.storeController
+    const { host, initialStyle } = this.props
+    const fail = (error: unknown) => {
+      if (signal.aborted) return
+      this.storeController?.abort()
+      this.styleStore?.dispose?.()
+      this.styleStore = null
       this.uiStore.setState({
         openFailed: true,
         loadFailed: true,
         infos: [i18n.t("Failed to open style. {{message}}", { message: String(error) })],
       })
       this.setState({ saveStatus: "error" })
+    }
+
+    // The store and the document may arrive in either order.
+    let pending: WorkbenchDocument | undefined
+    let openedId: string | undefined
+    const session = this.storage
+    if ((session?.edits || session?.buffers) && !session.isCurrent()) {
+      fail(i18n.t("The storage scope changed. Reopen this document."))
       return
     }
-    if (this.isUnmounted) {
+    const activate = (document: WorkbenchDocument, stored?: WorkbenchEdit) => {
+      const { savedStyle } = document
+      let { draftStyle } = document
+      if (session?.edits) {
+        if (this.storage !== session || !session.isCurrent()) return
+        this.edits = new WorkbenchEdits(
+          { session, client: session.edits }, savedStyle, document.savedVersion, host?.editAssociation,
+        )
+        draftStyle = this.edits.open(stored, draftStyle)
+      }
+      openedId = savedStyle.id
+      this.onStyleChanged(savedStyle, { initialLoad: true, save: false })
+      if (!this.savedStyle) return
+      this.initializing = false
+      if (draftStyle && !isEqual(savedStyle, draftStyle)) {
+        this.onStyleChanged(draftStyle, { save: false, recovering: true })
+      }
+      this.edits?.remember(this.getDesignSnapshot().style)
+      this.finishLoading()
+    }
+    const start = () => {
+      if (!this.styleStore || !pending || signal.aborted) return
+      const document = pending
+      if (!session?.edits) {
+        pending = undefined
+        activate(document)
+        return
+      }
+      const client = session.edits
+      const load = async () => {
+        if (signal.aborted || this.storage !== session || !session.isCurrent()) return
+        const refresh = session.getSnapshot().refresh
+        try {
+          const record = await client.read("head")
+          if (signal.aborted || this.storage !== session || !session.isCurrent() || pending !== document) return
+          pending = undefined
+          activate(document, record?.value)
+        } catch (error) {
+          if (signal.aborted || !session.isCurrent() || (pending && pending !== document)) return
+          if (session.getSnapshot().phase !== "failed") {
+            fail(error)
+            return
+          }
+          // Never treat a failed read as an empty draft.
+          const unsubscribe = session.subscribe(() => {
+            if (refresh === session.getSnapshot().refresh) return
+            unsubscribe()
+            void load()
+          })
+          signal.addEventListener("abort", unsubscribe, { once: true })
+        }
+      }
+      void load()
+    }
+    const receive = (document: WorkbenchDocument) => {
+      try {
+        const { savedStyle, draftStyle } = document
+        if (typeof savedStyle.id !== "string" || !savedStyle.id.trim() ||
+          (draftStyle !== undefined && draftStyle.id !== savedStyle.id)) {
+          throw new TypeError("Saved and draft styles must identify the same document.")
+        }
+        pending = cloneDeep({
+          savedStyle: parseImportedStyle(savedStyle),
+          savedVersion: document.savedVersion,
+          draftStyle: draftStyle === undefined ? undefined : parseImportedStyle(draftStyle),
+        })
+        start()
+      } catch (error) {
+        fail(error)
+      }
+    }
+    const open = (document: WorkbenchDocument) => {
+      if (!signal.aborted && this.initializing && !pending) receive(document)
+    }
+    const changed: OnStyleChangedCallback = (mapStyle, opts) => {
+      if (signal.aborted) return
+      if (!this.initializing) {
+        if (!host || (this.getDesignSnapshot().style.id === openedId && mapStyle.id === openedId)) {
+          this.onStyleChanged(mapStyle, opts)
+        }
+        return
+      }
+      if (!host) {
+        pending = { savedStyle: mapStyle }
+        start()
+        return
+      }
+      // Legacy hosts can deliver the saved style and then a recovered draft.
+      receive(pending ? { ...pending, draftStyle: mapStyle } : { savedStyle: mapStyle })
+    }
+    const confirm: AppProps["confirm"] = async options =>
+      !signal.aborted && (await this.props.confirm(options)) && !signal.aborted
+    let store: StyleStorage
+    try {
+      store = host
+        ? await host.createStore(changed, confirm, initialStyle, { open, signal })
+        : await createStyleStore(changed, confirm, initialStyle, { embedded: !!this.props.shortcutRoot, uiStore: this.uiStore })
+    } catch (error) {
+      fail(error)
+      return
+    }
+    if (signal.aborted || this.uiStore.getState().openFailed) {
       store.dispose?.()
       return
     }
     this.styleStore = store
-    if (this.savedStyle) this.finishLoading()
+    start()
   }
 
-  // A host can resolve its store before delivering the initial document.
   private finishLoading() {
-    if (!this.savedStyle) return
-    this.initializing = false
     this.setState({ loaded: true })
     window.addEventListener("beforeunload", this.handleBeforeUnload)
     window.addEventListener("keydown", this.handleKeyPress)
     document.body.addEventListener("keyup", this.handleShortcutKeyUp)
     this.uiUnsubscribe = this.uiStore.subscribe((next, prev) => {
+      const panelChanged = next.activeSideView !== prev.activeSideView || next.panelsVisible !== prev.panelsVisible
+      if (panelChanged) this.resourceSession++
       const shouldRender =
         next.selectedLayerIndex !== prev.selectedLayerIndex ||
-        next.activeSideView !== prev.activeSideView ||
+        panelChanged ||
         next.mapState !== prev.mapState ||
         next.isOpen !== prev.isOpen ||
         next.sources !== prev.sources ||
@@ -679,6 +893,12 @@ export class App extends React.Component<AppProps, AppState> {
 
   componentWillUnmount() {
     this.isUnmounted = true
+    this.unsubscribeHost?.()
+    window.removeEventListener("pagehide", this.flushStorage)
+    this.ai.lifetime.abort()
+    this.disconnectStorage?.()
+    this.storage?.dispose()
+    this.storeController?.abort()
     this.mapInstance = null
     window.removeEventListener("beforeunload", this.handleBeforeUnload)
     window.removeEventListener("keydown", this.handleKeyPress)
@@ -687,10 +907,15 @@ export class App extends React.Component<AppProps, AppState> {
     this.layerWatcher.dispose()
     this.flushPendingDraft()
     this.styleStore?.dispose?.()
+    this.styleStore = null
     if (this.urlStateTimer !== null) {
       globalThis.clearTimeout(this.urlStateTimer)
       this.urlStateTimer = null
     }
+    this.clearResources()
+  }
+
+  private clearResources() {
     for (const request of this.tileJsonRequests.values()) {
       if (request.state.status === "failed") clearTimeout(request.state.retryTimer)
     }
@@ -739,6 +964,7 @@ export class App extends React.Component<AppProps, AppState> {
   }
 
   saveStyle(snapshotStyle: StyleSpecificationWithId, validation?: "valid" | "invalid") {
+    if (this.storage?.edits) return
     this.pendingValidation = validation
     this.pendingDraft = snapshotStyle
     if (this.draftSaveTimer !== null) {
@@ -763,7 +989,8 @@ export class App extends React.Component<AppProps, AppState> {
     const glyphUrl =
       typeof urlTemplate === "string" ? urlTemplate.replace("{key}", accessToken) : urlTemplate
     try {
-      const labels = await this.props.host?.fonts(glyphUrl)
+      if (!glyphUrl) return
+      const labels = await this.props.host?.fonts?.(glyphUrl)
       if (this.isUnmounted || request !== this.fontsRequest) return
       const fonts = labels ? Object.keys(labels) : await downloadGlyphsMetadata(glyphUrl, this.resources)
       if (this.isUnmounted || request !== this.fontsRequest) return
@@ -876,11 +1103,18 @@ export class App extends React.Component<AppProps, AppState> {
     newStyle: StyleSpecificationWithId,
     opts: OnStyleChangedOpts & {
       restoreHistory?: boolean
+      recovering?: boolean
+      editSource?: EditRevision["source"]
+      editTarget?: Pick<EditRevision, "revisionId" | "association">
       validatedStyle?: StyleSpecificationWithId
       editedLayerIndex?: number
     } = {},
   ): void => {
     if (this.initializing && !opts.initialLoad) return
+    if (this.storage?.edits) {
+      if (!this.storage.isCurrent()) return
+      if (this.edits && !this.initializing && (opts.initialLoad || this.getDesignSnapshot().style.id !== newStyle?.id)) return
+    }
     if (this.state.historyPreview && !opts.restoreHistory && !opts.initialLoad) return
     if (
       !newStyle ||
@@ -1022,13 +1256,16 @@ export class App extends React.Component<AppProps, AppState> {
         (!previousValid && validateStyleMin(this.state.mapStyle).length ? style.emptyStyle : this.state.mapStyle))
       : undefined
 
-    if (newStyle["font-faces"] !== this.state.mapStyle["font-faces"]) {
+    // Recovery can deliver two revisions before React commits the first one.
+    // Undo and redo have already moved the revision cursor to the target.
+    const previous = opts.addRevision ? this.getDesignSnapshot().style : this.state.mapStyle
+    if (newStyle["font-faces"] !== previous["font-faces"]) {
       this.uiStore.setState({ customFonts: Object.keys(newStyle["font-faces"] ?? {}) })
     }
-    if (newStyle.glyphs !== this.state.mapStyle.glyphs) {
+    if (newStyle.glyphs !== previous.glyphs) {
       this.updateFonts(newStyle.glyphs as string)
     }
-    if (newStyle.sprite !== this.state.mapStyle.sprite) {
+    if (newStyle.sprite !== previous.sprite) {
       this.updateIcons(newStyle.sprite)
     }
 
@@ -1036,7 +1273,9 @@ export class App extends React.Component<AppProps, AppState> {
       if (errors.length) this.invalidRevisions.add(newStyle)
       this.revisionStore.addRevision(newStyle)
     }
-    if (opts.save) {
+    if (this.edits && !opts.initialLoad && !opts.recovering && (opts.editSource || opts.save || opts.addRevision)) {
+      this.edits.record(newStyle, opts.editSource ?? "manual", errors.length ? "invalid" : "valid", opts.editTarget)
+    } else if (opts.save) {
       this.saveStyle(newStyle, errors.length ? "invalid" : "valid")
     }
 
@@ -1072,8 +1311,11 @@ export class App extends React.Component<AppProps, AppState> {
   onUndo = () => {
     if (this.state.historyPreview || this.state.assistantBusy) return
     if (this.revisionStore.currentIdx <= 0) return
+    if (this.storage?.edits && !this.storage.isCurrent()) return
     const activeStyle = this.revisionStore.undo()
-    if (activeStyle) this.onStyleChanged(activeStyle, { addRevision: false })
+    if (activeStyle) this.onStyleChanged(activeStyle, {
+      addRevision: false, editSource: "undo", editTarget: this.edits?.target(activeStyle),
+    })
   }
 
   getDesignSnapshot = () => ({
@@ -1081,10 +1323,60 @@ export class App extends React.Component<AppProps, AppState> {
     revision: this.draftRevision,
   })
 
+  private resourceContext(view: keyof typeof resourcePanels): WorkbenchResourceContext {
+    const { style: current, revision } = this.getDesignSnapshot()
+    const session = this.resourceSession
+    const canEdit = () => {
+      const ui = this.uiStore.getState()
+      return !this.isUnmounted && this.state.loaded && session === this.resourceSession && ui.activeSideView === view &&
+        ui.panelsVisible && !this.state.mapTool &&
+        !this.readOnlyPreview && !this.saving && !ui.remoteSaving && !this.state.assistantBusy &&
+        !ui.loadFailed && !ui.errors.length && !Object.keys(ui.draftErrors).length
+    }
+    let snapshot: StyleSpecificationWithId | undefined
+    let cameraRevision = revision
+    return {
+      // Large inline sources only need copying when the renderer reads the style.
+      get style() { return snapshot ??= cloneDeep(current) },
+      revision,
+      canEdit: canEdit(),
+      commit: next => {
+        if (!canEdit() || this.draftRevision !== revision || next?.id !== current.id) return false
+        let edit: StyleSpecificationWithId
+        try {
+          edit = parseImportedStyle(cloneDeep(next))
+          if (validateStyleMin(edit).length || isEqual(edit, current)) return false
+        } catch {
+          return false
+        }
+        this.onStyleChanged(edit, { validatedStyle: edit })
+        cameraRevision = this.draftRevision
+        return cameraRevision !== revision
+      },
+      setFontLabels: view === "fonts" ? (glyphs, labels) => {
+        if (!canEdit() || this.draftRevision !== cameraRevision || this.getDesignSnapshot().style.glyphs !== glyphs)
+          return false
+        const ui = this.uiStore.getState()
+        const names = Object.keys(labels)
+        this.fontsRequest++
+        if (!isEqual(ui.fontNames, labels) || !isEqual(ui.spec.$root.glyphs?.values, names))
+          this.uiStore.setState({ fontNames: { ...labels }, spec: updateRootSpec(ui.spec, "glyphs", names) })
+        return true
+      } : undefined,
+      fitBounds: (bounds, options) => {
+        if (!canEdit() || this.draftRevision !== cameraRevision || !bounds.every(Number.isFinite)) return
+        const [, south, , north] = bounds
+        if (south >= -90 && south <= north && north <= 90)
+          this.getMapLibreMap()?.fitBounds(bounds, { padding: 40, maxZoom: 20, ...options })
+      },
+    }
+  }
+
   assertCartographyRevision = (expectedRevision: unknown, restoring = false) => {
     const ui = this.uiStore.getState()
     if (
       this.isUnmounted ||
+      (this.storage?.edits && !this.storage.isCurrent()) ||
       !this.state.loaded ||
       (!this.state.mapTool && !this.state.toolsOpen) ||
       (this.state.historyPreview && !restoring) ||
@@ -1107,14 +1399,16 @@ export class App extends React.Component<AppProps, AppState> {
       args.intentSummary.length > 500
     )
       throw new Error("AI_INVALID_INPUT：缺少修改说明")
+    const session = this.ai
     const { applyAIStyle } = await import("../lib/ai-style").catch((cause) => {
       throw new Error(i18n.t("Could not load the style editor. Please retry."), { cause })
     })
     this.assertCartographyRevision(args.expectedRevision)
     if (args.signal instanceof AbortSignal) args.signal.throwIfAborted()
+    if (!session.isCurrent()) throw new Error("AI_SESSION_CHANGED：会话已切换，请重新发送")
     const current = this.getDesignSnapshot().style
     const result = applyAIStyle(current, args.transaction)
-    if (result.changed) this.onStyleChanged(result.style, { validatedStyle: result.style })
+    if (result.changed) this.onStyleChanged(result.style, { validatedStyle: result.style, editSource: "ai" })
     return {
       draftRevision: this.draftRevision,
       changedLayers: result.changedLayers,
@@ -1127,6 +1421,7 @@ export class App extends React.Component<AppProps, AppState> {
     value: StyleSpecificationWithId,
     expectedRevision: number,
     restoring = false,
+    target?: EditRevision,
   ) => {
     // Reuse the same revision/readiness guard before accepting a manual code edit or restore.
     this.assertCartographyRevision(expectedRevision, restoring)
@@ -1146,7 +1441,7 @@ export class App extends React.Component<AppProps, AppState> {
     if (this.draftRevision !== expectedRevision) throw new Error("AI_REVISION_CONFLICT")
     this.onStyleChanged(
       { ...value, id: this.getDesignSnapshot().style.id },
-      { restoreHistory: restoring },
+      { restoreHistory: restoring, editSource: restoring ? "restore" : "manual", editTarget: target },
     )
     this.setState({ historyPreview: undefined })
   }
@@ -1160,8 +1455,11 @@ export class App extends React.Component<AppProps, AppState> {
   onRedo = () => {
     if (this.state.historyPreview || this.state.assistantBusy) return
     if (this.revisionStore.currentIdx >= this.revisionStore.revisions.length - 1) return
+    if (this.storage?.edits && !this.storage.isCurrent()) return
     const activeStyle = this.revisionStore.redo()
-    if (activeStyle) this.onStyleChanged(activeStyle, { addRevision: false })
+    if (activeStyle) this.onStyleChanged(activeStyle, {
+      addRevision: false, editSource: "redo", editTarget: this.edits?.target(activeStyle),
+    })
   }
 
   private reconcileLayerSelection(next: StyleSpecificationWithId) {
@@ -1426,7 +1724,7 @@ export class App extends React.Component<AppProps, AppState> {
     if (request.state.status === "failed") clearTimeout(request.state.retryTimer)
     const pending = Promise.resolve().then(async () => {
       try {
-        const resource = this.props.host?.request(url)
+        const resource = this.props.host?.request?.(url)
         const json: unknown = url.startsWith("pmtiles://")
           ? await new PMTiles(url.substring(10)).getTileJson("")
           : (await this.resources.get(resource?.url ?? url, false, resource)).data
@@ -1513,6 +1811,13 @@ export class App extends React.Component<AppProps, AppState> {
       allowFallback: true,
     })
 
+  handleSourcesResolved = (sources: StyleSpecification["sources"]) => {
+    // The runtime serializes expanded TileJSON, while the editable source still has its URL.
+    this.layerWatcher.setSourceDefinitions(Object.fromEntries(
+      Object.entries(sources).filter(([, source]) => source.type === "vector"),
+    ))
+  }
+
   handleMapDataChange = (e: { map: Map | null }) => {
     if (!e.map || e.map !== this.getMapLibreMap()) return
     this.layerWatcher.analyzeMap(e.map)
@@ -1537,6 +1842,8 @@ export class App extends React.Component<AppProps, AppState> {
     const displayedMapStyle = this.state.historyPreview || dirtyMapStyle || this.state.layerPreview || mapStyle
 
     const mapProps = {
+      rendering: this.props.host?.rendering,
+      renderGeneration: this.renderGeneration,
       mapStyle: displayedMapStyle,
       documentId: this.state.loaded && !dirtyMapStyle && !this.state.historyPreview ? mapStyle.id : undefined,
       replaceAccessTokens: this.replaceMapAccessTokens,
@@ -1550,6 +1857,7 @@ export class App extends React.Component<AppProps, AppState> {
       <MapView
         {...mapProps}
         onDataChange={this.handleMapDataChange}
+        onSourcesResolved={displayedMapStyle === mapStyle ? this.handleSourcesResolved : undefined}
         onChange={this.onMapChange}
         options={this.props.shortcutRoot ? { ...uiState.maplibreGlDebugOptions, hash: false } : uiState.maplibreGlDebugOptions}
         inspectModeEnabled={uiState.mapState === "inspect"}
@@ -1586,7 +1894,7 @@ export class App extends React.Component<AppProps, AppState> {
         {this.state.historyPreview && (
           <div className="absolute top-3 left-1/2 z-10 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-md border border-border bg-popover px-2 py-1 text-body-sm text-popover-foreground shadow-map-float">
             <IconHistory className="size-4 text-primary" />
-            只读预览 · 草稿 {this.revisionStore.revisions.indexOf(this.state.historyPreview) + 1}
+            只读预览 · {this.edits ? "历史版本" : "草稿 " + (this.revisionStore.revisions.indexOf(this.state.historyPreview) + 1)}
             <Button size="xs" variant="secondary" onClick={() => this.setState({ historyPreview: undefined })}>返回当前</Button>
           </div>
         )}
@@ -1673,7 +1981,16 @@ export class App extends React.Component<AppProps, AppState> {
     const { mapStyle } = this.state
     const uiState = this.uiStore.getState()
     const { host } = this.props
-    if (uiState.openFailed && host) return host.loadError(this)
+    const notes = this.storage?.notes ? undefined : host?.notes
+    const generation = this.noteGeneration
+    // A lock may be granted after switching away and back to the same storage key.
+    const noteHost = notes && {
+      noteKey: () => this.isUnmounted || generation !== this.noteGeneration ? null : notes.noteKey(),
+      readNotes: notes.readNotes?.bind(notes),
+    }
+    if (uiState.openFailed && host) {
+      return host.loadError?.(this) ?? <Alert variant="destructive">{uiState.infos[0]}</Alert>
+    }
     const {
       isOpen,
       sources,
@@ -1705,7 +2022,7 @@ export class App extends React.Component<AppProps, AppState> {
         case "settings":
           return (
             <SettingsPanel
-              onAISettings={host ? undefined : () => this.openAI({}, true)}
+              onAISettings={host ? host.cartography?.openSettings?.bind(host.cartography) : () => this.openAI({}, true)}
               mapStyle={mapStyle}
               onUseCurrentView={this.getMapLibreMap() ? this.applyCurrentView : undefined}
               onStyleChanged={this.onStyleChanged}
@@ -1733,14 +2050,20 @@ export class App extends React.Component<AppProps, AppState> {
           return null
         default: {
           const ResourcePanel = resourcePanels[activeSideView]
+          const renderAction = host?.resourceActions?.[activeSideView]
+          const labels = activeSideView === "sources" ? host?.sourceLabels : undefined
+          const context = this.resourceContext(activeSideView)
+          const action = renderAction?.(context)
           const panel = (
             <ResourcePanel
+              sourceLabels={typeof labels === "function" ? labels(context.style.sources) : labels}
+              footer={action && <footer className="shrink-0 p-4">{action}</footer>}
               mapStyle={mapStyle}
               onStyleChanged={this.onStyleChanged}
               onRetryMetadata={this.retrySourceMetadata}
             />
           )
-          return host ? host.resources(this, panel) : panel
+          return renderAction ? panel : host?.resources?.(this, panel) ?? panel
         }
       }
     })()
@@ -1800,12 +2123,13 @@ export class App extends React.Component<AppProps, AppState> {
 
     return (
       <AppLayout
+        storage={this.storage}
         embedded={!!this.props.shortcutRoot}
         loading={!this.state.loaded}
         toolbar={
           <AppToolbar
             mapStyle={mapStyle}
-            actions={host?.actions(this)}
+            actions={host?.actions?.(this)}
             onStyleNameChange={this.handleStyleNameChange}
             previewing={!this.state.loaded || this.readOnlyPreview}
             onTogglePanels={this.state.mapTool ? () => {
@@ -1838,7 +2162,7 @@ export class App extends React.Component<AppProps, AppState> {
                 onValueChange={([next]) => this.setMapTool(mapTools.find(([key]) => key === next)?.[0] ?? null)}
               >
                 {mapTools.map(([key, label, Icon]) => {
-                  if (key === "ai" && host) return null
+                  if (key === "ai" && host && !host.cartography) return null
                   return (
                     <ToggleGroupItem key={key} value={key} aria-label={label}
                       title={label}
@@ -1849,13 +2173,13 @@ export class App extends React.Component<AppProps, AppState> {
                   )
                 })}
               </ToggleGroup>
-              {host && (
+              {host?.assistant && !host.cartography && (
                 <Button variant="subtle" size="sm" aria-pressed={!!this.state.toolsOpen}
                   onClick={() => this.setState(({ toolsOpen }) => ({
                     toolsOpen: !toolsOpen, editingMode: toolsOpen ? "manual" : "tools",
                     mapTool: null, historyPreview: undefined, layerPreview: undefined,
                   }))}>
-                  {host.toolsLabel}
+                  {host.toolsLabel ?? "AI 配图"}
                 </Button>
               )}
               <Tooltip content={`${i18n.t("Inspect properties")} (I)`} side="bottom">
@@ -1904,7 +2228,7 @@ export class App extends React.Component<AppProps, AppState> {
             </div>
           </AppToolbar>
         }
-        assistant={host?.assistant(this)}
+        assistant={host?.cartography ? undefined : host?.assistant?.(this)}
         toolKind={currentTool?.[0]}
         toolPanel={currentTool ? (
           <section aria-label={currentTool[1] + "面板"} className="flex h-full min-h-0 flex-col bg-card">
@@ -1918,21 +2242,37 @@ export class App extends React.Component<AppProps, AppState> {
                   onClick={() => this.setMapTool(null)}><IconX /></Button>
               </Tooltip>
             </header>
-            {currentTool[0] === "ai" ? (
-              <AICartographyPanel
-                session={this.ai}
-                ensureOwner={() => this.styleStore?.ensureNoteOwner?.(this.getDesignSnapshot().style)}
-                ready={this.state.loaded && !uiState.remoteSaving && !uiState.loadFailed &&
-                  !errors.length && !Object.keys(uiState.draftErrors).length}
-                getSnapshot={this.getDesignSnapshot}
-                map={this.getMapLibreMap()}
-                apply={this.applyCartography}
-                onBusyChange={this.setAssistantBusy}
+            {currentTool[0] === "history" && this.storage?.edits ? (
+              <WorkbenchHistory
+                client={this.storage.edits}
+                documentId={mapStyle.id}
+                currentId={this.storage.currentRevisionId}
+                preview={this.state.historyPreview}
+                busy={uiState.remoteSaving || !!this.state.assistantBusy || !this.storage.isCurrent()}
+                canRestore={this.state.loaded && !uiState.loadFailed && !Object.keys(uiState.draftErrors).length}
+                onPreview={historyPreview => this.setState({ historyPreview })}
+                onRestore={(value, revision) => this.replaceCartography(value, this.draftRevision, true, revision)}
+                onError={error => uiState.setInfos([String(error)])}
               />
+            ) : currentTool[0] === "ai" ? (
+              <ConfirmProvider key={generation + "-" + this.aiGeneration}>
+                <AICartographyPanel
+                  noteHost={noteHost}
+                  session={this.ai}
+                  ensureOwner={this.storage?.notes ? undefined : () => this.styleStore?.ensureNoteOwner?.(this.getDesignSnapshot().style)}
+                  ready={this.state.loaded && !uiState.remoteSaving && !uiState.loadFailed &&
+                    !errors.length && !Object.keys(uiState.draftErrors).length}
+                  getSnapshot={this.getDesignSnapshot}
+                  map={this.getMapLibreMap()}
+                  apply={this.applyCartography}
+                  onBusyChange={this.setAssistantBusy}
+                />
+              </ConfirmProvider>
             ) : (
               <MapDesignTools
-                key={currentTool[0]}
-                onPrompt={!host || host.onPrompt ? this.openAI : undefined}
+                key={currentTool[0] + generation}
+                {...noteHost}
+                onPrompt={!host || host.cartography || host.onPrompt ? this.openAI : undefined}
                 attachedNotes={this.ai.getState().notes}
                 onNotesChanged={(saved) => this.ai.setState(({ notes }) => ({
                   notes: notes.flatMap(note => saved.filter(item => item.id === note.id)),
@@ -1948,7 +2288,7 @@ export class App extends React.Component<AppProps, AppState> {
                   !errors.length &&
                   !Object.keys(uiState.draftErrors).length
                 }
-                ensureNoteOwner={(document) => this.styleStore?.ensureNoteOwner?.(document)}
+                ensureNoteOwner={this.storage?.notes ? undefined : (document) => this.styleStore?.ensureNoteOwner?.(document)}
                 getSnapshot={this.getDesignSnapshot}
                 map={this.getMapLibreMap()}
                 history={this.revisionStore.revisions}

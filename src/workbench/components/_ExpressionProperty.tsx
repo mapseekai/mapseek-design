@@ -1,3 +1,4 @@
+import { useWorkbenchBuffer } from "./WorkbenchBuffers"
 import { useEditorUiApi } from "../lib/store/editor-ui-store"
 import { ExpressionForm } from "./ExpressionForm"
 import { validateSpecValue } from "../../spec-validation"
@@ -29,7 +30,26 @@ type ExpressionPropertyProps = {
   onBlur?(...args: unknown[]): unknown
 }
 
-const ExpressionProperty: React.FC<ExpressionPropertyProps> = ({
+function restoredExpression(text: string | undefined, fallback: unknown) {
+  if (text !== undefined) {
+    try {
+      const parsed: unknown = JSON.parse(text)
+      if (Array.isArray(parsed)) return parsed
+    } catch {
+      // Invalid stored text remains available in BufferRecovery for copying or discard.
+    }
+  }
+  return fallback
+}
+
+const ExpressionProperty: React.FC<ExpressionPropertyProps> = (props) => {
+  const buffer = useWorkbenchBuffer("form", props.fieldType ?? "", props.fieldName)
+  if (buffer.loading) return <div aria-busy="true">正在读取编辑草稿…</div>
+  return <ExpressionField key={buffer.key} {...props} buffer={buffer} />
+}
+
+function ExpressionField({
+  buffer,
   fieldName,
   fieldType,
   fieldSpec,
@@ -41,11 +61,12 @@ const ExpressionProperty: React.FC<ExpressionPropertyProps> = ({
   canUndo,
   onFocus,
   onBlur,
-}) => {
+}: ExpressionPropertyProps & { buffer: ReturnType<typeof useWorkbenchBuffer> }) {
   const { t } = useTranslation()
   const undoDisabled = canUndo ? !canUndo() : true
-  const [draft, setDraft] = React.useState(value)
-  const [editError, setEditError] = React.useState("")
+  const [draft, setDraft] = React.useState<unknown>(() => restoredExpression(buffer.text, value))
+  const [editError, setEditError] = React.useState(() => buffer.text === undefined
+    ? "" : validateSpecValue(draft, fieldSpec, fieldName, fieldType).join("; "))
   const uiStore = useEditorUiApi()
   const draftId = React.useId()
   React.useEffect(() => {
@@ -55,8 +76,10 @@ const ExpressionProperty: React.FC<ExpressionPropertyProps> = ({
   const [previousValue, setPreviousValue] = React.useState(value)
   if (!Object.is(previousValue, value)) {
     setPreviousValue(value)
-    setDraft(value)
-    setEditError("")
+    if (buffer.text === undefined) {
+      setDraft(value)
+      setEditError("")
+    }
   }
   const changeForm = (next: unknown) => {
     setDraft(next)
@@ -70,6 +93,7 @@ const ExpressionProperty: React.FC<ExpressionPropertyProps> = ({
         )
         .join("; "),
     )
+    buffer.edit(errors.length ? JSON.stringify(next) : undefined)
     uiStore.getState().setDraftErrors(draftId, errors)
     if (!errors.length && next !== null && typeof next === "object") onChange(next)
   }

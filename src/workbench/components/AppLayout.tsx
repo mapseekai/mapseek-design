@@ -1,3 +1,6 @@
+import { StorageIndicator } from "./StorageIndicator"
+import { WorkbenchBuffers } from "./WorkbenchBuffers"
+import { WorkbenchStorageContext, type StorageSession } from "../lib/workbench-storage"
 import { useEditorUiStore } from "../lib/store/editor-ui-store"
 import type { MapTool } from "./MapDesignTools"
 import React from "react"
@@ -6,6 +9,7 @@ import { useTranslation } from "react-i18next"
 import { cn } from "../lib/utils"
 
 type AppLayoutInternalProps = {
+  storage?: StorageSession
   embedded?: boolean
   loading?: boolean
   toolbar: React.ReactElement
@@ -23,6 +27,7 @@ type AppLayoutInternalProps = {
 }
 
 const AppLayout: React.FC<AppLayoutInternalProps> = ({
+  storage,
   embedded = false,
   loading = false,
   toolbar,
@@ -58,7 +63,7 @@ const AppLayout: React.FC<AppLayoutInternalProps> = ({
   const editorWidth = widths.editor
   const customWidth = width !== null
   const dir = i18n.dir()
-  return (
+  const content = (
     <div
       lang={i18n.resolvedLanguage || i18n.language}
       dir={dir}
@@ -130,6 +135,16 @@ const AppLayout: React.FC<AppLayoutInternalProps> = ({
       {assistant}
       {modals}
     </div>
+  )
+  return (
+    <WorkbenchStorageContext value={storage}>
+      <WorkbenchBuffers key={storage?.scope}>{content}</WorkbenchBuffers>
+      {storage && loading && (
+        <div className="absolute top-16 left-1/2 z-50 -translate-x-1/2 rounded-lg bg-card p-3 shadow-map-float">
+          <StorageIndicator storage={storage} />
+        </div>
+      )}
+    </WorkbenchStorageContext>
   )
 }
 export default AppLayout

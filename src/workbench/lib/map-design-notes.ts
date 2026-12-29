@@ -3,35 +3,61 @@ import { hasLocalStyle } from "./store/stylestore"
 import { z } from "zod"
 import { MapStyleEditInputSchema } from "../../index"
 
-export const mapNotesSchema = z
-  .array(
-    z.union([
-      z.object({
-        id: z.string(),
-        createdAt: z.number().int().nonnegative().max(8640000000000000).optional(),
-        text: z.string().max(4000),
-        resolved: z.boolean(),
-        scope: z.literal("location"),
-        target: z.object({ anchor: z.tuple([z.number().finite(), z.number().finite()]) }),
-      }),
-      z.object({
-        id: z.string(),
-        createdAt: z.number().int().nonnegative().max(8640000000000000).optional(),
-        text: z.string().max(4000),
-        target: MapStyleEditInputSchema.shape.target,
-        scope: MapStyleEditInputSchema.shape.scope,
-        match: MapStyleEditInputSchema.shape.match,
-        resolved: z.boolean(),
-      }),
-    ]),
-  )
+const metadata = {
+  id: z.string(),
+  createdAt: z.number().int().nonnegative().max(8640000000000000).optional(),
+  text: z.string().max(4000),
+  resolved: z.boolean(),
+  revisionId: z.string().optional(),
+  version: z.string().optional(),
+}
+export const mapNotesSchema = z.array(z.union([
+  z.object({
+    ...metadata,
+    scope: z.literal("location"),
+    target: z.object({ anchor: z.tuple([z.number().finite(), z.number().finite()]) }),
+  }),
+  z.object({
+    ...metadata,
+    target: MapStyleEditInputSchema.shape.target,
+    scope: MapStyleEditInputSchema.shape.scope,
+    match: MapStyleEditInputSchema.shape.match,
+  }),
+  z.object({
+    ...metadata,
+    scope: z.enum(["document", "revision"]),
+    target: z.object({}),
+  }),
+]))
 export type MapNote = z.infer<typeof mapNotesSchema>[number]
 
-export function mapNotesStorageKeys(mapUid: string): { current: string } | null {
+export function isTextNote(note: MapNote): note is Extract<MapNote, { scope: "document" | "revision" }> {
+  return note.scope === "document" || note.scope === "revision"
+}
+
+export function noteLabel(note: MapNote) {
+  if (isTextNote(note)) return note.scope === "revision" ? "修订备注" : "文档备注"
+  return note.scope === "location" ? "位置批注" : note.target.layerId
+}
+
+export type WorkbenchNotes = {
+  /** Exact browser storage key. Return null to disable notes for this scope. */
+  noteKey(): string | null
+  /** Return the latest snapshot for this key, including changes from other tabs. */
+  readNotes?(): MapNote[]
+}
+
+export function mapNotesStorageKeys(mapUid: string, host?: Partial<WorkbenchNotes>): { current: string } | null {
+  if (host?.noteKey) {
+    const key = host.noteKey()
+    return key ? { current: key } : null
+  }
   return mapUid ? { current: "mapseek-design:notes:" + mapUid } : null
 }
 
-export function readMapNotes(keys: { current: string }): MapNote[] {
+export function readMapNotes(keys: { current: string }, host?: Partial<WorkbenchNotes>): MapNote[] {
+  if (host?.noteKey && host.noteKey() !== keys.current) throw new Error("MAP_NOTES_SESSION_CHANGED")
+  if (host?.readNotes) return mapNotesSchema.parse(host.readNotes())
   return mapNotesSchema.parse(JSON.parse(localStorage.getItem(keys.current) ?? "[]"))
 }
 
@@ -42,10 +68,11 @@ export async function writeMapNotes(
   base: MapNote[],
   next: MapNote[],
   ensureOwner: () => void,
+  host?: Partial<WorkbenchNotes>,
 ) {
   const commit = () => {
     // Only apply this panel's own changes. Preserve other tabs' additions and deletions.
-    const latest = readMapNotes({ current: key })
+    const latest = readMapNotes({ current: key }, host)
     const merged = new Map(latest.map(note => [note.id, note]))
     const before = new Map(base.map(note => [note.id, note]))
     const after = new Map(mapNotesSchema.parse(next).map(note => [note.id, note]))
@@ -70,16 +97,21 @@ export async function writeMapNotes(
   return navigator.locks ? navigator.locks.request(key, commit) : commit()
 }
 
-export async function markNotesProcessed(mapId: string, submitted: MapNote[], ensureOwner: () => void) {
-  const keys = mapNotesStorageKeys(mapId)
-  if (!keys) return
+export async function markNotesProcessed(
+  mapId: string,
+  submitted: MapNote[],
+  ensureOwner: () => void,
+  host?: WorkbenchNotes,
+) {
+  const key = mapNotesStorageKeys(mapId, host)?.current
+  if (!key) return
   // Match the persisted representation, which omits optional undefined fields.
   const sent = mapNotesSchema.parse(JSON.parse(JSON.stringify(submitted)))
-  const current = readMapNotes(keys)
+  const current = readMapNotes({ current: key }, host)
   const unchanged = current.filter(note => sent.some(snapshot => isEqual(snapshot, note)))
   if (unchanged.length) {
     const processed = unchanged.map(note => ({ ...note, resolved: true }))
-    await writeMapNotes(keys.current, unchanged, processed, ensureOwner)
+    await writeMapNotes(key, unchanged, processed, ensureOwner, host)
   }
 }
 

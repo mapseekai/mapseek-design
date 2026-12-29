@@ -21,6 +21,9 @@ import { MapCoordinateStatus } from "../ui/blocks/map-coordinate-status/index"
 import { useMapInstance } from "../hooks/use-map-instance"
 import { useMapInspect } from "../hooks/use-map-inspect"
 import { MapSearchControl } from "./MapSearchControl"
+import type { WorkbenchRendering } from "../lib/workbench-rendering"
+import { Alert } from "../ui/components/alert"
+import { Button } from "../ui/components/button"
 
 const MAPLIBRE_CRS_OPTIONS = ["EPSG:3857", "EPSG:4326"]
 const WEB_MERCATOR_WORLD_METERS = 40075016.68557849
@@ -45,6 +48,9 @@ function projectionTypeToCrs(projectionType?: string) {
 }
 
 type MapMaplibreGlInternalProps = {
+  rendering?: WorkbenchRendering
+  renderGeneration?: number
+  onSourcesResolved?(sources: StyleSpecification["sources"]): void
   onDataChange?(event: { map: Map | null }): unknown
   useMap?: typeof useMapInstance
   onMapLoaded?(map: Map): unknown
@@ -174,11 +180,14 @@ const DEFAULT_MAP_OPTIONS: NonNullable<MapMaplibreGlInternalProps["options"]> = 
 const MapMaplibreGlInternal: React.FC<MapMaplibreGlInternalProps> = React.memo(
   ({
     onDataChange,
+    onSourcesResolved,
     onMapLoaded,
     onMapRemoved,
     onLayerSelect,
     mapStyle,
     documentId,
+    rendering,
+    renderGeneration,
     inspectModeEnabled,
     useMap = useMapInstance,
     designMode = false,
@@ -216,8 +225,15 @@ const MapMaplibreGlInternal: React.FC<MapMaplibreGlInternalProps> = React.memo(
       [onChange],
     )
 
+    const [renderFailed, setRenderFailed] = React.useState(false)
+    const [retry, setRetry] = React.useState(0)
     const map = useMap({
       container,
+      rendering,
+      renderGeneration,
+      retry,
+      onRenderFailure: setRenderFailed,
+      onSourcesResolved,
       mapStyle: resolvedStyle,
       applyStylePatch: applyPaintEdit,
       prepareStyle: labelRenderStyle,
@@ -271,6 +287,14 @@ const MapMaplibreGlInternal: React.FC<MapMaplibreGlInternalProps> = React.memo(
           data-wd-key="maplibre:map"
         />
         <MapSearchControl map={map} placeholder={t("Search")} />
+        {renderFailed && (
+          <div className="absolute inset-x-3 top-3 z-20 mx-auto max-w-sm bg-card">
+            <Alert variant="destructive" layout="inline" className="items-center justify-between">
+              {t("Style resources could not be loaded.")}
+              <Button size="sm" onClick={() => setRetry(value => value + 1)}>{t("Retry")}</Button>
+            </Alert>
+          </div>
+        )}
         <MapCoordinateOverlay
           map={map}
           projectionType={projectionType}

@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
-import { act, cleanup, renderHook } from "@testing-library/react"
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react"
 import { addProtocol, removeProtocol, type StyleSpecification } from "maplibre-gl"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { createElement } from "react"
 import { MapResources, MapResourcesContext } from "../lib/map-resources"
+import type { WorkbenchRendering } from "../index"
 import { useMapInstance } from "./use-map-instance"
 import { applyPaintEdit } from "../lib/apply-paint-edit"
 import { labelRenderStyle, LABEL_DEDUP_KEY } from "../lib/label-deduplication"
@@ -148,6 +149,118 @@ function finishStyleLoad() {
   const load = map.on.mock.calls.find(([event]) => event === "style.load")?.[1]
   act(() => load())
 }
+
+it("composes map options, host rendering and metadata sharing while leaving the editable URL intact", async () => {
+  const container = document.createElement("div")
+  const url = "https://tiles.example/source"
+  const resources = new MapResources(original => original === url)
+  const mapStyle = { ...backgroundStyle(2), sources: { roads: { type: "vector" as const, url } } }
+  const options = {
+    transformRequest: () => ({ url: "https://proxy.example/source", headers: { accept: "application/json" } }),
+  }
+  const detach = vi.fn()
+  const rendering: WorkbenchRendering = {
+    onMap: vi.fn(() => detach),
+    async transformRequest(target, type) {
+      if (type === "Source") return { url: target + "/resolved", headers: { "x-scope": "test" } }
+    },
+    async resolveStyle(copy, context) {
+      const request = await context.transformRequest(url, "Source")
+      copy.sources.roads = { type: "vector", url: request.url }
+      return copy
+    },
+  }
+  const onSourcesResolved = vi.fn()
+  const view = renderHook(({ style }) => useMapInstance({
+    container, mapStyle: style, rendering, options, onSourcesResolved, applyStylePatch: applyPaintEdit,
+  }), {
+    initialProps: { style: mapStyle },
+    wrapper: ({ children }) => createElement(MapResourcesContext, { value: resources }, children),
+  })
+  await waitFor(() => expect(map.setStyle).toHaveBeenCalledOnce())
+  const transform = constructed[0].transformRequest as NonNullable<import("maplibre-gl").MapOptions["transformRequest"]>
+  expect(await transform(url, "Source")).toEqual({
+    url: resources.protocol + "://https://proxy.example/source/resolved",
+    headers: { accept: "application/json", "x-scope": "test" },
+  })
+  expect(await transform(url, "Tile")).toEqual(options.transformRequest())
+  expect(map.setStyle.mock.calls[0][0].sources.roads.url).toBe("https://proxy.example/source/resolved")
+  expect(onSourcesResolved).toHaveBeenCalledWith(map.setStyle.mock.calls[0][0].sources)
+  expect(mapStyle.sources.roads.url).toBe(url)
+  finishStyleLoad()
+  const layers = [...mapStyle.layers]
+  layers[1] = backgroundStyle(2, "red").layers[1]
+  await act(async () => view.rerender({ style: { ...mapStyle, layers } }))
+  expect(map.setPaintProperty).toHaveBeenCalledWith("layer-1", "background-color", "red")
+  expect(map.setStyle).toHaveBeenCalledOnce()
+  expect(rendering.onMap).toHaveBeenCalledExactlyOnceWith(map)
+  view.unmount()
+  expect(detach).toHaveBeenCalledOnce()
+})
+
+it("ignores late request failures after edits and aborts pending map requests on disposal", async () => {
+  const container = document.createElement("div")
+  const failed = vi.fn()
+  let fail!: (error: Error) => void
+  let pending!: AbortSignal
+  const rendering: WorkbenchRendering = {
+    transformRequest(_url, _type, signal) {
+      pending = signal
+      return new Promise((_, reject) => { fail = reject })
+    },
+  }
+  const view = renderHook(({ mapStyle }) => useMapInstance({
+    container, mapStyle, rendering, onRenderFailure: failed,
+  }), { initialProps: { mapStyle: backgroundStyle(1) } })
+  const transform = constructed[0].transformRequest as NonNullable<import("maplibre-gl").MapOptions["transformRequest"]>
+  const old = transform("https://tiles.example/one", "Tile")
+  await waitFor(() => expect(pending).toBeDefined())
+  view.rerender({ mapStyle: backgroundStyle(1, "red") })
+  fail(new Error("stale"))
+  await expect(old).rejects.toThrow("stale")
+  expect(failed).not.toHaveBeenCalledWith(true)
+  view.unmount()
+  expect(pending.aborted).toBe(true)
+})
+
+it("cancels stale renders and reloads identical URLs on scope change and retry without resetting the camera", async () => {
+  const container = document.createElement("div")
+  const mapStyle = { ...backgroundStyle(1), center: [1, 2] as [number, number], zoom: 4 }
+  const failed = vi.fn()
+  let rejectStale!: (reason: Error) => void
+  const stale = new Promise<StyleSpecification>((_, reject) => { rejectStale = reject })
+  const resolveStyle = vi.fn<NonNullable<WorkbenchRendering["resolveStyle"]>>()
+    .mockReturnValueOnce(stale)
+    .mockRejectedValueOnce(new Error("unavailable"))
+    .mockImplementation(style => style)
+  const rendering = { resolveStyle }
+  const view = renderHook(({ renderGeneration, retry }) => useMapInstance({
+    container, mapStyle, rendering, renderGeneration, retry, onRenderFailure: failed,
+  }), { initialProps: { renderGeneration: 0, retry: 0 } })
+  const first = resolveStyle.mock.calls[0][1]
+  await act(async () => view.rerender({ renderGeneration: 1, retry: 0 }))
+  expect(first.signal.aborted).toBe(true)
+  expect(failed).toHaveBeenLastCalledWith(true)
+  await act(async () => view.rerender({ renderGeneration: 1, retry: 1 }))
+  expect(failed).toHaveBeenLastCalledWith(false)
+  await act(async () => rejectStale(new Error("old scope")))
+  expect(failed.mock.calls.filter(([value]) => value)).toHaveLength(1)
+  expect(map.setStyle).toHaveBeenLastCalledWith(mapStyle, { diff: false, validate: false })
+  finishStyleLoad()
+  map.jumpTo.mockClear()
+  map.setStyle.mockClear()
+  let complete!: (style: StyleSpecification) => void
+  resolveStyle.mockImplementationOnce(() => new Promise(resolve => { complete = resolve }))
+  view.rerender({ renderGeneration: 2, retry: 1 })
+  finishStyleLoad()
+  await act(async () => complete(mapStyle))
+  expect(map.setStyle).toHaveBeenLastCalledWith(mapStyle, { diff: false, validate: false })
+  expect(map.jumpTo).not.toHaveBeenCalled()
+  expect(constructed).toHaveLength(1)
+  const last = resolveStyle.mock.calls.at(-1)?.[1]
+  view.unmount()
+  expect(last?.signal.aborted).toBe(true)
+})
 
 it("resets omitted zoom bounds in the rendered diff without modifying the draft", () => {
   const container = document.createElement("div")

@@ -1,3 +1,4 @@
+import { useWorkbenchBuffer } from "./WorkbenchBuffers"
 import type { JsonEditorProps } from "../ui/blocks/json-editor"
 import type { StyleFieldSpec } from "../../style-spec-types"
 import { useTranslation } from "react-i18next"
@@ -38,6 +39,7 @@ export type InputJsonProps = {
   onChange(object: object): void
   onFocus?(...args: unknown[]): unknown
   onBlur?(...args: unknown[]): unknown
+  bufferPath?: string[]
   lintType: "layer" | "style" | "expression" | "json"
   spec?: StyleFieldSpec
   propertyKey?: string
@@ -55,6 +57,7 @@ const InputJson: FC<InputJsonProps> = ({
   onFocus,
   onBlur,
   withScroll = false,
+  bufferPath,
   lintType,
   spec,
   propertyKey = "value",
@@ -65,6 +68,9 @@ const InputJson: FC<InputJsonProps> = ({
 }) => {
   const { t } = useTranslation()
 
+  const buffer = useWorkbenchBuffer(lintType, ...(bufferPath ?? (
+    lintType === "style" ? [] : [propertyType, propertyKey]
+  )))
   const uiStore = useEditorUiApi()
   const id = useId()
   const needsSources =
@@ -110,8 +116,12 @@ const InputJson: FC<InputJsonProps> = ({
   )
   useEffect(() => () => uiStore.getState().setDraftErrors(id, []), [id, uiStore])
 
+  if (buffer.loading) return <div aria-busy="true">正在读取编辑草稿…</div>
   return (
     <LazyJsonEditor
+      key={buffer.key}
+      initialText={buffer.text}
+      onTextEdit={buffer.key ? (text, invalid) => buffer.edit(invalid ? text : undefined) : undefined}
       fullDocument={lintType === "style"}
       value={value}
       validate={validateValue}

@@ -1,3 +1,5 @@
+import { StorageIndicator } from "./StorageIndicator"
+import { useWorkbenchStorage } from "../lib/workbench-storage"
 import type * as ReactTypes from "react"
 import logoUrl from "../assets/mapseek-mark.svg?url"
 import {
@@ -87,6 +89,7 @@ export const AppToolbarInternal: FC<AppToolbarInternalProps> = ({
   }
 
   const uiStore = useEditorUiApi()
+  const storage = useWorkbenchStorage()
   const panelsVisible = useEditorUiStore((state) => state.panelsVisible) || !!onTogglePanels
   const previewLabel = t(panelsVisible ? "Show map" : "Show panels")
   const currentName = mapStyle.name ?? ""
@@ -146,6 +149,7 @@ export const AppToolbarInternal: FC<AppToolbarInternalProps> = ({
             {statusLabel}
             {saveTime && <span className="hidden tabular-nums @min-[96rem]/workbench:inline">{saveTime}</span>}
           </output>
+          {storage && <StorageIndicator storage={storage} />}
         </div>
         {actions}
         {children}

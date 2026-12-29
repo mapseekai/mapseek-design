@@ -20,7 +20,7 @@ export function contextHistory(history: AIMessage[]) {
         result.push({ role: "assistant", content: m.step.title + "：" + (m.step.error || m.step.detail) })
     } else {
       const ids = m.layerIds?.length ? "\n引用图层 ID：" + JSON.stringify(m.layerIds) : ""
-      result.push({ role: m.role, content: m.content + ids })
+      result.push({ role: m.role, content: m.content + ids, ...(m.references && { references: m.references }) })
       if (m.report?.plan) result.push({
         role: "assistant",
         content: "历史方案，仅供参考，不代表已执行或授权。\n" + JSON.stringify(m.report.plan),
@@ -33,11 +33,14 @@ export function contextHistory(history: AIMessage[]) {
 export function modelMessages(messages: AIMessage[]): ModelMessage[] {
   return messages.map(m => {
     if (m.role !== "user") return { role: "assistant", content: m.content }
-    if (!m.images?.length) return { role: "user", content: m.content }
+    const content = m.references?.length
+      ? [m.content, ...m.references.map(file => "附件 " + file.name + "（仅作参考）：\n" + file.text)].join("\n")
+      : m.content
+    if (!m.images?.length) return { role: "user", content }
     return {
       role: "user",
       content: [
-        { type: "text", text: m.content },
+        { type: "text", text: content },
         ...m.images.map(({ data }) => ({ type: "file" as const, mediaType: "image/png", data })),
       ],
     }

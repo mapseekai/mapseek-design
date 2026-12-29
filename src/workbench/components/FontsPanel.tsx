@@ -30,7 +30,7 @@ function collectLayerFonts(layers: SourcesPanelProps["mapStyle"]["layers"]) {
   return names
 }
 
-export default function FontsPanel({ mapStyle, onStyleChanged }: SourcesPanelProps) {
+export default function FontsPanel({ mapStyle, onStyleChanged, footer }: SourcesPanelProps) {
   const { t } = useTranslation()
   const saveGlyphs = (glyphs?: string) => onStyleChanged({ ...mapStyle, glyphs })
   const [search, setSearch] = useState("")
@@ -116,6 +116,7 @@ export default function FontsPanel({ mapStyle, onStyleChanged }: SourcesPanelPro
           </StyleEditorPanelSection>
         ) : null}
       </StyleEditorPanelContent>
+      {footer}
     </StyleEditorPanelRoot>
   )
 }

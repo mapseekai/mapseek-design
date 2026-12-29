@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent } from "react"
 import { Marker, type Map as MapLibreMap } from "maplibre-gl"
-import type { MapNote } from "../lib/map-design-notes"
+import { isTextNote, type MapNote } from "../lib/map-design-notes"
 
 export function useNoteMarkers(
   map: MapLibreMap | null,
@@ -13,7 +13,7 @@ export function useNoteMarkers(
   useEffect(() => {
     if (!map) return
     const markers = notes.flatMap((note, position) => {
-      if (note.resolved && note.id !== activeId) return []
+      if (isTextNote(note) || (note.resolved && note.id !== activeId)) return []
       const index = order?.get(note.id) ?? position
       const element = document.createElement("button")
       element.textContent = String(index + 1)

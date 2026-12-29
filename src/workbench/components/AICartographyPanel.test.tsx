@@ -6,6 +6,7 @@ import { ConfirmProvider } from "../ui/components/confirm-dialog"
 import { describeStep } from "./CartographyTrace"
 import * as client from "../lib/ai-client"
 import AICartographyPanel from "./AICartographyPanel"
+import type { WorkbenchNotes } from "../lib/map-design-notes"
 
 vi.mock("maplibre-gl", () => ({
   Marker: class {
@@ -28,13 +29,14 @@ beforeAll(async () => {
   await import("../ui/ai-elements/markdown")
 })
 afterEach(cleanup)
-function setup(map: import("maplibre-gl").Map | null = null) {
+function setup(map: import("maplibre-gl").Map | null = null, noteHost?: WorkbenchNotes) {
   const session = createCartographySession()
   const show = () =>
     render(
       <ConfirmProvider>
         <AICartographyPanel
           session={session}
+          noteHost={noteHost}
           ready
           map={map}
           getSnapshot={() => ({
@@ -400,11 +402,11 @@ it("hides the empty prompt hint until the last context card is removed", () => {
   expect(screen.getByText(hint)).toBeTruthy()
 })
 
-it.each(["applied", "reply", "failed", "stopped", "unchanged"])(
+it.each(["host", "applied", "reply", "failed", "stopped", "unchanged"])(
   "marks only unchanged submitted notes as processed after successful changes (%s)",
   async (outcome) => {
-    const { session, show } = setup()
-    const key = "mapseek-design:notes:test"
+    const key = outcome === "host" ? "host:ai:notes" : "mapseek-design:notes:test"
+    const { session, show } = setup(null, outcome === "host" ? { noteKey: () => key } : undefined)
     const note = {
       id: "a", text: "改成蓝色", scope: "location" as const,
       target: { anchor: [3, 4] as [number, number] }, resolved: false,
@@ -434,7 +436,7 @@ it.each(["applied", "reply", "failed", "stopped", "unchanged"])(
       expect(JSON.parse(localStorage.getItem(key) ?? "null")).toEqual(original)
       await screen.findByLabelText("发送")
       expect(run).toHaveBeenCalledOnce()
-      expect(JSON.parse(localStorage.getItem(key) ?? "null")).toEqual(outcome === "applied" ? [{ ...note, resolved: true }, ...remaining] : original)
+      expect(JSON.parse(localStorage.getItem(key) ?? "null")).toEqual(outcome === "applied" || outcome === "host" ? [{ ...note, resolved: true }, ...remaining] : original)
     } finally {
       run.mockRestore()
       localStorage.removeItem(key)

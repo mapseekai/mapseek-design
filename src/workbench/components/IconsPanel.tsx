@@ -17,7 +17,7 @@ import type { SourcesPanelProps } from "./SourcesPanel"
 import SpriteEditor, { spriteEntries } from "./SpriteEditor"
 import { SpriteTileContent } from "./SpriteThumbnail"
 
-export default function IconsPanel({ mapStyle, onStyleChanged }: SourcesPanelProps) {
+export default function IconsPanel({ mapStyle, onStyleChanged, footer }: SourcesPanelProps) {
   const { t } = useTranslation()
   const [search, setSearch] = useState("")
   const sprites = spriteEntries(mapStyle.sprite)
@@ -100,6 +100,7 @@ export default function IconsPanel({ mapStyle, onStyleChanged }: SourcesPanelPro
           </StyleEditorPanelSection>
         ) : null}
       </StyleEditorPanelContent>
+      {footer}
     </StyleEditorPanelRoot>
   )
 }

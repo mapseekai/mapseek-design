@@ -5,7 +5,7 @@
     "demo/workbench.ts",
     "src/**/*.test.{ts,tsx}"
   ],
-  "project": ["src/**/*.{ts,tsx,css}", "demo/**/*.ts", "*.ts"],
+  "project": ["src/**/*.{ts,tsx,css}", "demo/**/*.{ts,tsx}", "*.ts"],
   "includeSubpathExports": true,
   "exclude": ["subpaths"],
   "ignoreExportsUsedInFile": true,

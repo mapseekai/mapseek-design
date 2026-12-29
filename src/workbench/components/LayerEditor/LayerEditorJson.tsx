@@ -15,6 +15,7 @@ const LayerEditorJson: React.FC<LayerEditorJsonProps> = React.memo(
         <FieldJson
           withScroll
           lintType="layer"
+          bufferPath={[layer.id]}
           value={layer}
           onChange={(newLayer: LayerSpecification) => {
             onLayerChanged(layerIndex, newLayer)

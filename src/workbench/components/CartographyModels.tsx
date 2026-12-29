@@ -1,3 +1,4 @@
+import { hostModel } from "../lib/workbench-cartography"
 import { ModelSelector } from "../ui/ai-elements/model-selector"
 import { useEffect, useRef, useState } from "react"
 import { useStore } from "zustand"
@@ -84,10 +85,65 @@ function activate(session: CartographySession, p: ModelProfile) {
   const { profiles, setProfiles } = session.getState()
   setProfiles([p, ...profiles.filter((o) => o.id !== p.id)], p.requiresKey && !p.apiKey)
 }
-export function ModelPicker({ session, busy }: Props & { busy: boolean }) {
+export function useHostModels(session: CartographySession) {
+  const { service, lifetime } = session
+  const [attempt, setAttempt] = useState(0)
+  const [status, setStatus] = useState<"loading" | "failed" | "empty" | "ready">(service ? "loading" : "ready")
+  const retry = () => setAttempt(value => value + 1)
+  useEffect(() => {
+    if (!service || !session.isCurrent()) return
+    const request = new AbortController()
+    const signal = AbortSignal.any([request.signal, lifetime.signal])
+    async function load(host: NonNullable<CartographySession["service"]>) {
+      setStatus("loading")
+      try {
+        const models = await host.listModels(signal)
+        if (signal.aborted || !session.isCurrent()) return
+        const { profiles, setProfiles } = session.getState()
+        const active = profiles[0]?.id
+        const next = models.map(model => hostModel(host, model))
+        const selected = next.findIndex(profile => profile.id === active)
+        if (selected > 0) next.unshift(...next.splice(selected, 1))
+        setProfiles(next)
+        setStatus(next.length ? "ready" : "empty")
+      } catch {
+        if (!signal.aborted) setStatus("failed")
+      }
+    }
+    void load(service)
+    return () => request.abort()
+  }, [session, service, lifetime, attempt])
+  async function manage() {
+    if (!service) return
+    try {
+      await service.openSettings?.()
+      if (!lifetime.signal.aborted) retry()
+    } catch {
+      setStatus("failed")
+    }
+  }
+  return { status, retry, manage: service?.openSettings ? manage : undefined }
+}
+
+export function ModelPicker({ session, busy, models }: Props & {
+  busy: boolean
+  models?: ReturnType<typeof useHostModels>
+}) {
   const profiles = useStore(session, (s) => s.profiles)
   const current = profiles[0]
-  const manage = () => session.setState({ settings: true })
+  const status = models?.status ?? "ready"
+  const manage = session.service ? models?.manage : () => session.setState({ settings: true })
+  if (status === "loading") return <span role="status">正在加载模型…</span>
+  if (status !== "ready")
+    return (
+      <>
+        <Button variant="ghost" size="sm-compact" disabled={busy} onClick={models?.retry}>
+          {status === "failed" ? "加载模型失败，重试" : "暂无模型，刷新"}
+        </Button>
+        {manage && <Button variant="ghost" size="sm-compact" disabled={busy} onClick={manage}>管理模型</Button>}
+      </>
+    )
+  if (!current && !manage) return null
   if (!current)
     return (
       <Button variant="ghost" size="sm-compact" className="ms-auto" disabled={busy} onClick={manage}>
@@ -101,7 +157,7 @@ export function ModelPicker({ session, busy }: Props & { busy: boolean }) {
       className="ms-auto"
       disabled={busy}
       labels={{ title: "切换模型" }}
-      models={profiles.map(p => ({ id: p.id, name: p.model }))}
+      models={profiles.map(p => ({ id: p.id, name: session.service ? p.name : p.model }))}
       value={current.id}
       suffix={levelName(current) && <span className="max-w-16 truncate text-muted-foreground">{levelName(current)}</span>}
       onValueChange={id => {
@@ -127,11 +183,15 @@ export function ModelPicker({ session, busy }: Props & { busy: boolean }) {
           </DropdownMenuGroup>
         </>
       )}
-      <DropdownMenuSeparator />
-      <DropdownMenuItem onClick={manage}>
-        <IconAdjustments />
-        管理模型
-      </DropdownMenuItem>
+      {manage && (
+        <>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onClick={manage}>
+            <IconAdjustments />
+            管理模型
+          </DropdownMenuItem>
+        </>
+      )}
     </ModelSelector>
   )
 }

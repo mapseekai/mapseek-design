@@ -16,6 +16,9 @@ if (app) {
     })
     observer.observe(app, { childList: true, subtree: true })
   }
-  const unmount = mountDesignWorkbench(app, sampleStyle, undefined, { standalone: true })
+  const query = new URLSearchParams(location.search)
+  const hosted = query.get("host") === "1"
+  const host = hosted ? (await import("./host")).createDemoHost(query.get("draft") === "1") : undefined
+  const unmount = mountDesignWorkbench(app, sampleStyle, host, { standalone: !hosted })
   import.meta.hot?.dispose(unmount)
 }

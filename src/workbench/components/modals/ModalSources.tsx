@@ -1,3 +1,4 @@
+import { BufferTarget } from "../WorkbenchBuffers"
 import { validateStyleMin } from "@maplibre/maplibre-gl-style-spec"
 import { useEditorUiApi } from "../../lib/store/editor-ui-store"
 import React, { useState, useCallback, useMemo } from "react"
@@ -203,7 +204,9 @@ export const AddSource: React.FC<AddSourceProps> = ({ onAdd, existingSourceIds }
         value={mode as string}
         data-wd-key="modal:sources.add.source_type"
       />
-      <ModalSourcesTypeEditor onChange={(src) => setSource(src)} mode={mode} source={source} />
+      <BufferTarget value={["new-source", mode ?? ""]}>
+        <ModalSourcesTypeEditor onChange={(src) => setSource(src)} mode={mode} source={source} />
+      </BufferTarget>
       <Button
         type="button"
         size="sm"

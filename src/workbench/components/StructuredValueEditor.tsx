@@ -284,6 +284,7 @@ export function StructuredExpressionEditor({
               <DisclosureSection title={t("Section fonts and options")}>
                 <InputJson
                   lintType="json"
+                  bufferPath={["layout", "text-field", "section", String(i)]}
                   value={options}
                   validateValue={(next) =>
                     validateSpecValue(withOptions(next), spec, "text-field", "layout")

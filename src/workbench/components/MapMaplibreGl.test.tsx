@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, fireEvent, screen } from "@testing-library/react"
+import { act, cleanup, render, fireEvent, screen } from "@testing-library/react"
 import type { Map, LngLat } from "maplibre-gl"
 import { afterEach, expect, it, vi } from "vitest"
 import "../i18n"
@@ -20,6 +20,22 @@ vi.mock("maplibre-gl", () => ({
 }))
 
 afterEach(cleanup)
+
+it("offers a retry after host rendering fails", () => {
+  let latest!: Parameters<typeof useMapInstance>[0]
+  const useMap: typeof useMapInstance = props => { latest = props; return null }
+  render(
+    <MapMaplibreGl useMap={useMap} onChange={vi.fn()} onLayerSelect={vi.fn()}
+      mapStyle={{ version: 8, layers: [], sources: {} }}
+      inspectModeEnabled={false} replaceAccessTokens={style => style} />,
+  )
+  act(() => latest.onRenderFailure?.(true))
+  expect(screen.getByRole("alert").textContent).toContain("Style resources could not be loaded.")
+  fireEvent.click(screen.getByRole("button", { name: "Retry" }))
+  expect(latest.retry).toBe(1)
+  act(() => latest.onRenderFailure?.(false))
+  expect(screen.queryByRole("alert")).toBeNull()
+})
 
 it("anchors Home to each loaded document despite placeholder events, panning and edits", () => {
   const flyTo = vi.fn()

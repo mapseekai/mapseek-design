@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from "vitest"
-import { fireEvent } from "@testing-library/react"
-import { App, type WorkbenchHost } from "./App"
+import { fireEvent, waitFor } from "@testing-library/react"
+import { App, type WorkbenchHost, type WorkbenchStoreContext } from "./App"
 import { StyleStore } from "../lib/store/stylestore"
 import { useEditorUiStore } from "../lib/store/editor-ui-store"
 
@@ -35,6 +35,73 @@ function deferredSave() {
   const promise = new Promise<void>(done => { resolve = done })
   return { promise, resolve }
 }
+
+it("refreshes editor metadata for unchanged URLs only when the host changes rendering scope", async () => {
+  let notify!: () => void
+  let scope = "one"
+  const documentStyle = {
+    ...style,
+    glyphs: "https://example.test/fonts/{fontstack}/{range}.pbf",
+    sprite: "https://example.test/sprite",
+    sources: { roads: { type: "vector" as const, url: "https://example.test/roads" } },
+  }
+  const request = vi.fn((url: string) => ({ url, headers: { "x-scope": scope } }))
+  const host = makeHost({
+    rendering: { scopeKey: () => scope },
+    subscribe(fn) { notify = fn; return () => {} },
+    createStore: async changed => { changed(documentStyle); return new StyleStore() },
+    fonts: async () => ({ [scope]: scope }),
+    request,
+  })
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => {
+    const key = new Headers(init.headers).get("x-scope") ?? "missing"
+    if (url.endsWith(".png")) return { ok: true, blob: async () => new Blob(["png"]) }
+    if (url.endsWith(".json")) return Response.json({ [key]: { x: 0, y: 0, width: 2, height: 2 } })
+    return Response.json({ vector_layers: [{ id: key, fields: {} }] })
+  }))
+  try {
+    const app = editor({ host })
+    await app.componentDidMount()
+    const verify = async (key: string) => {
+      await app.fetchSources()
+      await app.updateIcons(documentStyle.sprite)
+      await waitFor(() => {
+        const state = app.uiStore.getState()
+        expect(state.sources.roads.layers).toEqual([key])
+        expect(state.fontNames).toEqual({ [key]: key })
+        expect(state.spec.$root.sprite?.values).toEqual([key])
+      })
+    }
+    await verify("one")
+    const sample = () => {
+      const resolved = { type: "vector" as const, tiles: ["https://example.test/{z}/{x}/{y}.pbf"] }
+      app.mapRenderer().props.children[0].props.onSourcesResolved({ roads: resolved })
+      const runtime = { vectorLayerIds: ["places"], serialize: () => resolved }
+      const map = {
+        style: { tileManagers: { roads: { _source: runtime } } },
+        querySourceFeatures: () => [{ properties: { name: scope }, geometry: { type: "Point" } }],
+      } as unknown as Parameters<typeof app.layerWatcher.analyzeVectorLayerFields>[0]
+      app.layerWatcher.analyzeVectorLayerFields(map)
+    }
+    sample()
+    const layer = JSON.stringify(["roads", "places"])
+    expect(app.uiStore.getState().vectorLayers[layer].name).toEqual({ one: {} })
+    request.mockClear()
+    notify()
+    await verify("one")
+    expect(request).not.toHaveBeenCalled()
+    scope = "two"
+    notify()
+    expect(app.uiStore.getState().vectorLayers).toEqual({})
+    await verify("two")
+    sample()
+    expect(app.uiStore.getState().geometryTypes[layer]).toEqual(["Point"])
+    expect(app.uiStore.getState().vectorLayers[layer].name).toEqual({ two: {} })
+    expect(app.state.mapStyle).toEqual(documentStyle)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
 
 function editor(props: Partial<React.ComponentProps<typeof App>> = {}) {
   const app = new App({ confirm: async () => true, initialStyle: style, ...props })
@@ -360,5 +427,114 @@ it("reports an unusable first document instead of unlocking the placeholder", as
   await app.componentDidMount()
   expect(app.state.loaded).toBe(false)
   expect(app.render().props.children).toBe("Retry")
+  expect(app.revisionStore.revisions).toEqual([])
+})
+
+const recovered = { ...style, name: "draft" }
+
+it.each(["saved only", "equal draft", "recovered draft", "legacy draft"])("opens %s before the store resolves", async mode => {
+  const task = deferredSave()
+  const store = { save: vi.fn(), getLatestStyle: async () => style }
+  const host = makeHost({
+    async createStore(changed, _confirm, _initial, { open }) {
+      if (mode === "legacy draft") {
+        changed(style, { initialLoad: true, save: false })
+        await Promise.resolve()
+        changed(recovered, { save: false })
+      } else {
+        const draftStyle = mode === "saved only" ? undefined : mode === "equal draft" ? { ...style } : recovered
+        open({ savedStyle: style, draftStyle })
+      }
+      await task.promise
+      return store
+    },
+  })
+  const app = editor({ host })
+  const loading = app.componentDidMount()
+  app.handleStyleNameChange("early edit")
+  await app.handleSaveStyle()
+  expect(app.state.loaded).toBe(false)
+  task.resolve()
+  await loading
+  const dirty = mode === "recovered draft" || mode === "legacy draft"
+  expect(app.state.loaded).toBe(true)
+  expect(app.state.mapStyle).toEqual(dirty ? recovered : style)
+  expect(app.state.saveStatus).toBe(dirty ? "idle" : "success")
+  expect(app.hasUnsavedChanges()).toBe(dirty)
+  expect(app.revisionStore.revisions).toEqual(dirty ? [style, recovered] : [style])
+  await app.flushPendingDraft()
+  expect(store.save).not.toHaveBeenCalled()
+  expect(host.save).not.toHaveBeenCalled()
+  expect(host.saved).not.toHaveBeenCalled()
+  app.onUndo()
+  expect(app.state.mapStyle).toEqual(style)
+  expect(app.hasUnsavedChanges()).toBe(false)
+})
+
+it("accepts one delayed open and advances its baseline only on a successful host save", async () => {
+  let context!: WorkbenchStoreContext
+  const host = makeHost({
+    async createStore(_changed, _confirm, _initial, current) {
+      context = current
+      return { save: value => value, getLatestStyle: async () => style }
+    },
+    save: vi.fn().mockRejectedValueOnce(Error("offline")).mockResolvedValueOnce(undefined),
+  })
+  const app = editor({ host })
+  await app.componentDidMount()
+  expect(app.state.loaded).toBe(false)
+  context.open({ savedStyle: style, draftStyle: recovered })
+  expect(app.state.loaded).toBe(true)
+  await app.handleSaveStyle()
+  expect(app.savedStyle).toEqual(style)
+  expect(app.hasUnsavedChanges()).toBe(true)
+  expect(host.saved).not.toHaveBeenCalled()
+  await app.handleSaveStyle()
+  expect(app.savedStyle).toEqual(recovered)
+  expect(app.hasUnsavedChanges()).toBe(false)
+  expect(host.saved).toHaveBeenCalledOnce()
+  app.onUndo()
+  expect(app.hasUnsavedChanges()).toBe(true)
+  context.open({ savedStyle: recovered })
+  expect(app.state.mapStyle).toEqual(style)
+})
+
+it.each([{ ...style, id: "other" }, { ...style, layers: [...twoLayers.layers, ...twoLayers.layers] }])(
+  "rejects incompatible draft %j before installing either revision",
+  async draftStyle => {
+    let context!: WorkbenchStoreContext
+    const app = editor({ host: makeHost({
+      async createStore(_changed, _confirm, _initial, current) {
+        context = current
+        return new StyleStore()
+      },
+    }) })
+    await app.componentDidMount()
+    context.open({ savedStyle: style, draftStyle })
+    expect(app.state.loaded).toBe(false)
+    expect(app.render().props.children).toBe("Retry")
+    expect(app.revisionStore.revisions).toEqual([])
+  },
+)
+
+it("aborts host initialization and disposes late storage on unmount", async () => {
+  const task = deferredSave()
+  const dispose = vi.fn()
+  let context!: WorkbenchStoreContext
+  const app = editor({ host: makeHost({
+    async createStore(_changed, _confirm, _initial, current) {
+      context = current
+      await task.promise
+      current.open({ savedStyle: style, draftStyle: recovered })
+      return { save: value => value, getLatestStyle: async () => style, dispose }
+    },
+  }) })
+  const loading = app.componentDidMount()
+  expect(context.signal.aborted).toBe(false)
+  app.componentWillUnmount()
+  expect(context.signal.aborted).toBe(true)
+  task.resolve()
+  await loading
+  expect(dispose).toHaveBeenCalledOnce()
   expect(app.revisionStore.revisions).toEqual([])
 })

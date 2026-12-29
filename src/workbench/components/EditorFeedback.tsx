@@ -1,3 +1,4 @@
+import { BufferRecovery } from "./WorkbenchBuffers"
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Button } from "../ui/components/button"
@@ -44,6 +45,7 @@ export default function EditorFeedback({
               </div>
             </details>
           )}
+          <BufferRecovery />
           {recoveryText !== undefined && (
             <details>
               <summary className="cursor-pointer text-body-sm">{t("Recover original draft")}</summary>

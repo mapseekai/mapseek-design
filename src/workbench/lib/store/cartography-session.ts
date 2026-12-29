@@ -1,5 +1,8 @@
+import { createChatStorage } from "../workbench-chat"
+import type { StorageSession } from "../workbench-storage"
 import type { ApprovalMode } from "../ai-cartography"
 import { removeProfileChats } from "../cartography-history"
+import { browserCartographyHistory, type WorkbenchCartography } from "../workbench-cartography"
 import { z } from "zod"
 import { createStore } from "zustand/vanilla"
 import type { AIConfig, AIMessage } from "../ai-client"
@@ -26,17 +29,21 @@ export function mapPrompt({ picked, notes }: MapContext, prompt = "") {
 
 export type Conversation = {
   chatId?: string
+  layers?: string[]
   prompt: string
   messages: AIMessage[]
   images: MapImage[]
+  references?: { name: string; text: string }[]
   picked?: PickContext
   notes: MapNote[]
 }
 export const emptyConversation: Conversation = {
   chatId: undefined,
+  layers: [],
   prompt: "",
   messages: [],
   images: [],
+  references: [],
   picked: undefined,
   notes: [],
 }
@@ -78,10 +85,10 @@ type ModelState = {
 }
 
 // Active profile first. Only metadata is persisted. Never serialize a config object with a key.
-export function createCartographySession() {
-  return createStore<Conversation & ModelState>((set) => ({
+export function createCartographySession(service?: WorkbenchCartography, storage?: StorageSession) {
+  const store = createStore<Conversation & ModelState>((set) => ({
     ...emptyConversation,
-    profiles: loadProfiles(),
+    profiles: service ? [] : loadProfiles(),
     approval: "ask",
     settings: false,
     histories: new Map(),
@@ -90,24 +97,14 @@ export function createCartographySession() {
       set((state) => {
         const histories = new Map(state.histories)
         const current = state.profiles[0]
-        if (current) histories.set(current.id, { messages: state.messages, chatId: state.chatId })
+        if (current && !storage?.cartography) histories.set(current.id, { messages: state.messages, chatId: state.chatId })
         let temporary = false
         for (const prior of state.profiles) {
           const next = profiles.find((p) => p.id === prior.id)
-          if (
-            !next ||
-            prior.endpoint !== next.endpoint ||
-            prior.protocol !== next.protocol ||
-            prior.model !== next.model ||
-            (prior.apiKey !== next.apiKey && !(prior.requiresKey && !prior.apiKey))
-          )
+          const changed = !next || prior.endpoint !== next.endpoint || prior.protocol !== next.protocol || prior.model !== next.model
+          if (changed || (prior.apiKey !== next.apiKey && !(prior.requiresKey && !prior.apiKey)))
             histories.delete(prior.id)
-          if (
-            !next ||
-            prior.endpoint !== next.endpoint ||
-            prior.protocol !== next.protocol ||
-            prior.model !== next.model
-          ) {
+          if (!service && changed && !storage?.cartography) {
             try {
               removeProfileChats(prior.id)
             } catch {
@@ -115,23 +112,50 @@ export function createCartographySession() {
             }
           }
         }
-        try {
-          localStorage.setItem(storageKey, JSON.stringify(storedProfile.array().parse(profiles)))
-        } catch {
-          temporary = true
+        if (!service) {
+          try {
+            localStorage.setItem(storageKey, JSON.stringify(storedProfile.array().parse(profiles)))
+          } catch {
+            temporary = true
+          }
         }
         const next = profiles[0]
         const sameModel = current && next && current.id === next.id && current.endpoint === next.endpoint &&
           current.model === next.model && current.protocol === next.protocol
         return {
+          ...(!sameModel && current && storage?.cartography ? emptyConversation : !sameModel && !storage?.cartography && { references: [] }),
           approval: sameModel ? state.approval : "ask",
           profiles,
           settings,
           histories,
           temporary,
-          ...(histories.get(profiles[0]?.id) ?? { messages: [], chatId: undefined }),
+          ...(!storage?.cartography && (histories.get(profiles[0]?.id) ?? { messages: [], chatId: undefined })),
         }
       }),
   }))
+  const scope = service?.scopeKey?.()
+  const lifetime = new AbortController()
+  const isCurrent = () => !lifetime.signal.aborted && service?.scopeKey?.() === scope &&
+    (!storage?.cartography || storage.isCurrent())
+  const chats = storage?.cartography && createChatStorage(storage, isCurrent)
+  if (chats) {
+    store.subscribe((next, prev) => {
+      if (!isCurrent() || next.chatId !== prev.chatId ||
+        (next.prompt === prev.prompt && next.images === prev.images && next.references === prev.references &&
+         next.picked === prev.picked && next.notes === prev.notes &&
+         !(next.profiles[0] && !prev.profiles[0] && next.chatId))) return
+      if (!next.chatId && !next.prompt && !next.picked && !next.images.length && !next.notes.length && !next.references?.length) return
+      const id = next.chatId ?? crypto.randomUUID()
+      if (!next.chatId) store.setState({ chatId: id })
+      chats.saveDraft(id, next, next.profiles[0], next.layers ?? [])
+    })
+  }
+  return Object.assign(store, {
+    service,
+    chats,
+    history: chats ? undefined : service ? service.history : browserCartographyHistory,
+    lifetime,
+    isCurrent,
+  })
 }
 export type CartographySession = ReturnType<typeof createCartographySession>

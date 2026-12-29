@@ -1,4 +1,6 @@
 import isEqual from "lodash.isequal"
+import cloneDeep from "lodash.clonedeep"
+import { renderContext, type WorkbenchRendering } from "../lib/workbench-rendering"
 import "../lib/maplibre-worker"
 import { MapResourcesContext } from "../lib/map-resources"
 import { useContext, useEffectEvent, useEffect, useRef, useState } from "react"
@@ -106,6 +108,11 @@ function styleForDiff(previous: StyleSpecification, next: StyleSpecification) {
 }
 
 type UseMapInstanceProps = {
+  rendering?: WorkbenchRendering
+  renderGeneration?: number
+  retry?: number
+  onRenderFailure?: (failed: boolean) => void
+  onSourcesResolved?: (sources: StyleSpecification["sources"]) => void
   container: HTMLElement | null
   mapStyle: StyleSpecification
   resolveStyle?: (signal: AbortSignal) => Promise<StyleSpecification>
@@ -123,6 +130,11 @@ type UseMapInstanceProps = {
 }
 
 export const useMapInstance = ({
+  rendering,
+  renderGeneration = 0,
+  retry = 0,
+  onRenderFailure,
+  onSourcesResolved,
   container,
   mapStyle,
   options = EMPTY_OPTIONS,
@@ -137,8 +149,11 @@ export const useMapInstance = ({
   const resources = useContext(MapResourcesContext)
   const [map, setMap] = useState<MapLibreMap | null>(null)
   const appliedStyle = useRef<StyleSpecification | null>(null)
+  const cameraStyle = useRef<StyleSpecification | null>(null)
   const stylePending = useRef(true)
   const mapRef = useRef<MapLibreMap | null>(null)
+  const requests = useRef<{ controller: AbortController; revision: number } | null>(null)
+  const reportFailure = useEffectEvent((failed: boolean) => onRenderFailure?.(failed))
   const callbacksRef = useRef({
     onChange,
     onDataChange,
@@ -159,10 +174,14 @@ export const useMapInstance = ({
 
   // Read construction options only when attaching to a new container.
   // Later updates use setStyle and debug setters without replacing the map.
-  const getInitialOptions = useEffectEvent(() => ({ options, mapStyle, prepareStyle, resolveStyle }))
+  const getInitialOptions = useEffectEvent(() => ({ options, mapStyle, prepareStyle, resolveStyle, rendering }))
   useEffect(() => {
     if (!container || mapRef.current) return
-    const { options, mapStyle, prepareStyle, resolveStyle } = getInitialOptions()
+    const { options, mapStyle, prepareStyle, resolveStyle, rendering } = getInitialOptions()
+    const deferred = resolveStyle || rendering?.resolveStyle
+    const session = { controller: new AbortController(), revision: 0 }
+    requests.current = session
+    let detach: void | (() => void)
 
     let cancelled = false
     let hasLoaded = false
@@ -171,6 +190,7 @@ export const useMapInstance = ({
     let resourceRegistered = false
     const dispose = () => {
       cancelled = true
+      session.controller.abort()
       const instance = mapRef.current
       mapRef.current = null
       appliedStyle.current = null
@@ -178,6 +198,7 @@ export const useMapInstance = ({
       try {
         if (instance) {
           try {
+            detach?.()
             callbacksRef.current.onMapRemoved?.(instance)
           } finally {
             instance.remove()
@@ -198,15 +219,23 @@ export const useMapInstance = ({
         resourceRegistered = true
       }
       const transformRequest = async (url: string, type: ResourceType = "Unknown"): Promise<RequestParameters> => {
-        const request = (await callbacksRef.current.transformRequest?.(url, type)) ?? { url }
-        return resources?.transform(url, type, request) ?? request
+        const { signal } = session.controller
+        const revision = session.revision
+        try {
+          const request = await renderContext(signal, callbacksRef.current.transformRequest, rendering)
+            .transformRequest(url, type)
+          return resources?.transform(url, type, request) ?? request
+        } catch (error) {
+          if (!signal.aborted && session.revision === revision && rendering?.transformRequest) reportFailure(true)
+          throw error
+        }
       }
 
       const mapOpts: MapOptions = {
         ...options,
         container,
         transformRequest,
-        style: resolveStyle
+        style: deferred
           ? {
               version: 8,
               sources: {},
@@ -227,7 +256,9 @@ export const useMapInstance = ({
       const mapInstance = new MapLibreGl.Map(mapOpts)
       stylePending.current = true
       mapRef.current = mapInstance
-      appliedStyle.current = resolveStyle ? null : mapStyle
+      appliedStyle.current = deferred ? null : mapStyle
+      cameraStyle.current = mapStyle
+      detach = rendering?.onMap?.(mapInstance)
 
       const mapViewChange = () => {
         if (cancelled) return
@@ -282,10 +313,25 @@ export const useMapInstance = ({
       mapInstance.showOverdrawInspector = options.showOverdrawInspector
   }, [container, resources, options.showTileBoundaries, options.showCollisionBoxes, options.showOverdrawInspector])
 
+  const previousScope = useRef({ renderGeneration, retry })
   useEffect(() => {
     const mapInstance = mapRef.current
-    if (!mapInstance) return
+    const session = requests.current
+    if (!mapInstance || !session) return
 
+    // Tile requests continue across paint edits. Only report failures for the current revision.
+    session.revision++
+    const refresh = previousScope.current.renderGeneration !== renderGeneration || previousScope.current.retry !== retry
+    previousScope.current = { renderGeneration, retry }
+    if (refresh) {
+      session.controller.abort()
+      session.controller = new AbortController()
+      // The same URL can now serve a different source, glyph or sprite.
+      appliedStyle.current = null
+      mapInstance.setStyle({ version: 8, sources: {}, layers: [] }, { diff: false, validate: false })
+      stylePending.current = true
+    }
+    reportFailure(false)
     const applyStyle = (next: StyleSpecification) => {
       const previous = appliedStyle.current
       if (previous === next) return
@@ -303,13 +349,14 @@ export const useMapInstance = ({
       const prepared = prepareStyle?.(rendered, previous ?? undefined, mapInstance) ?? rendered
       stylePending.current = !diff
       mapInstance.setStyle(prepared, { diff, validate: false })
+      const camera = cameraStyle.current
       if (
         next.center &&
-        (!previous ||
-          !isEqual(previous.center, next.center) ||
-          previous.zoom !== next.zoom ||
-          previous.bearing !== next.bearing ||
-          previous.pitch !== next.pitch)
+        (!camera ||
+          !isEqual(camera.center, next.center) ||
+          camera.zoom !== next.zoom ||
+          camera.bearing !== next.bearing ||
+          camera.pitch !== next.pitch)
       ) {
         mapInstance.jumpTo({
           center: next.center,
@@ -318,22 +365,39 @@ export const useMapInstance = ({
           pitch: next.pitch ?? 0,
         })
       }
+      cameraStyle.current = next
       appliedStyle.current = next
     }
-    if (!resolveStyle) return applyStyle(mapStyle)
+    if (!resolveStyle && !rendering?.resolveStyle) return applyStyle(mapStyle)
     const controller = new AbortController()
     const { signal } = controller
     const load = async () => {
       try {
-        const next = await resolveStyle(signal)
-        if (!signal.aborted) applyStyle(next)
+        if (resolveStyle) {
+          const next = await resolveStyle(signal)
+          if (!signal.aborted) applyStyle(next)
+        } else if (rendering?.resolveStyle) {
+          const context = renderContext(signal, options.transformRequest, rendering)
+          const next = await rendering.resolveStyle(cloneDeep(mapStyle), context)
+          if (signal.aborted) return
+          // Restore structural sharing for single-property paint edits after cloning.
+          const layers = next.layers.map((layer, index) => {
+            const before = appliedStyle.current?.layers[index]
+            return before && isEqual(before, layer) ? before : layer
+          })
+          applyStyle({ ...next, layers })
+          onSourcesResolved?.(next.sources)
+        }
       } catch (error) {
-        if (!signal.aborted) mapInstance.fire("error", { error })
+        if (!signal.aborted) {
+          if (rendering?.resolveStyle) reportFailure(true)
+          else mapInstance.fire("error", { error })
+        }
       }
     }
     void load()
     return () => controller.abort()
-  }, [mapStyle, container, resources, applyStylePatch, prepareStyle, resolveStyle])
+  }, [mapStyle, container, resources, applyStylePatch, prepareStyle, resolveStyle, rendering, renderGeneration, retry, options.transformRequest, onSourcesResolved])
 
   return map
 }

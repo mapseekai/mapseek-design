@@ -1,4 +1,5 @@
 import { LayerActionsMenu, type LayerMenuOptions } from "./LayerActionsMenu"
+import { BufferTarget } from "./WorkbenchBuffers"
 import React, { useCallback, useMemo } from "react"
 import { IconEye, IconEyeOff, IconStack2 } from "@tabler/icons-react"
 import type { LayerSpecification, SourceSpecification } from "maplibre-gl"
@@ -172,7 +173,7 @@ function LayerEditor({
     },
   )
 
-  return (
+  const editor = (
     <LayerStyleEditor
       ariaLabel={t("Layer editor")}
       dataWdKey="layer-editor"
@@ -214,6 +215,7 @@ function LayerEditor({
       onClose={onClose}
     />
   )
+  return <BufferTarget value={["layer", layer.id]}>{editor}</BufferTarget>
 }
 
 export default withTranslation()(React.memo(LayerEditor))

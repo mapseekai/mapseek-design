@@ -5,7 +5,27 @@ import "./ui/styles/globals.css"
 import "./styles/editor-overrides.css"
 import "./i18n"
 import App, { type WorkbenchHost } from "./components/App"
-export type { WorkbenchHost }
+export {
+  StorageConflict,
+  type WorkbenchStorage, type WorkbenchRecords, type WorkbenchSyncControls,
+  type StoredRecord, type RecordChange, type RecordPage, type RecordQuery,
+  type StorageRequest, type StorageStatus, type WorkbenchFiles,
+} from "./lib/workbench-storage"
+export { createMemoryRecords } from "./lib/memory-records"
+export type { WorkbenchEdit, EditRevision, WorkbenchEditAssociation, WorkbenchSaveContext } from "./lib/workbench-edits"
+export type { StyleSpecificationWithId, StyleStorage } from "./lib/definitions"
+export type { WorkbenchDocument, WorkbenchHost, WorkbenchResourceContext, WorkbenchStoreContext } from "./components/App"
+export type { WorkbenchChat } from "./lib/workbench-chat"
+export type { WorkbenchBuffer } from "./lib/workbench-buffers"
+export type { WorkbenchAnnotation } from "./lib/workbench-annotations"
+export type { MapNote, WorkbenchNotes } from "./lib/map-design-notes"
+export type { WorkbenchRendering, WorkbenchRenderContext } from "./lib/workbench-rendering"
+export {
+  browserCartographyHistory,
+  type WorkbenchCartography,
+  type WorkbenchCartographyModel,
+  type WorkbenchCartographyRequest,
+} from "./lib/workbench-cartography"
 import { ThemeProvider } from "./ui/components/theme-provider"
 import { TooltipProvider } from "./ui/components/tooltip"
 import { ConfirmProvider } from "./ui/components/confirm-dialog"

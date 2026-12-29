@@ -306,6 +306,7 @@ class GeoJSONSourceFieldJsonEditor extends React.Component<GeoJSONSourceFieldJso
       <div>
         <Block label={t("GeoJSON")} fieldSpec={latest.source_geojson.data} wideMode>
           <FieldJson
+            bufferPath={["data"]}
             value={this.props.source.data}
             lintType="json"
             onChange={(data: unknown) => {

@@ -1,3 +1,4 @@
+import { BufferTarget } from "./WorkbenchBuffers"
 import React, { useState, useRef } from "react"
 import { IconDatabase, IconDots, IconSettings, IconPlus, IconTrash } from "@tabler/icons-react"
 import {
@@ -33,6 +34,7 @@ import { useEditorUiApi, useEditorUiStore } from "../lib/store/editor-ui-store"
 
 type ActiveModalSourcesTypeEditorProps = {
   sourceId: string
+  label?: string
   source: SourceSpecification
   layerCount: number
   onDelete(id: string): void
@@ -41,6 +43,7 @@ type ActiveModalSourcesTypeEditorProps = {
 
 const ActiveModalSourcesTypeEditor: React.FC<ActiveModalSourcesTypeEditorProps> = ({
   sourceId,
+  label,
   source,
   layerCount,
   onDelete,
@@ -60,7 +63,7 @@ const ActiveModalSourcesTypeEditor: React.FC<ActiveModalSourcesTypeEditorProps> 
   return (
     <>
       <StyleEditorPanelCard
-        title={sourceId}
+        title={label ? `${label} · ${sourceId}` : sourceId}
         icon={<IconDatabase size={19} stroke={1.7} />}
         subtitle={source.type === "geojson" ? "GeoJSON" : source.type.toUpperCase()}
         onOpenDialog={() => openEditor(false)}
@@ -112,20 +115,22 @@ const ActiveModalSourcesTypeEditor: React.FC<ActiveModalSourcesTypeEditorProps> 
             : t("Edit source: {{sourceId}}", { sourceId })}
         >
           <DialogBody>
-            {draft && (advanced ? (
-              <SourceAdvancedSettings
-                onInvalid={setInvalidFilter}
-                value={draft}
-                onChange={(next) => setDraft(next as SourceSpecification)}
-              />
-            ) : (
-              <ModalSourcesTypeEditor
-                basicOnly
-                onChange={setDraft}
-                mode={getSourceEditorMode(source)}
-                source={draft}
-              />
-            ))}
+            <BufferTarget value={["source", sourceId]}>
+              {draft && (advanced ? (
+                <SourceAdvancedSettings
+                  onInvalid={setInvalidFilter}
+                  value={draft}
+                  onChange={(next) => setDraft(next as SourceSpecification)}
+                />
+              ) : (
+                <ModalSourcesTypeEditor
+                  basicOnly
+                  onChange={setDraft}
+                  mode={getSourceEditorMode(source)}
+                  source={draft}
+                />
+              ))}
+            </BufferTarget>
           </DialogBody>
           <DialogFooter>
             <Button variant="outline" onClick={() => setDraft(null)}>{t("Cancel")}</Button>
@@ -146,9 +151,13 @@ export type SourcesPanelProps = {
   mapStyle: StyleSpecificationWithId
   onStyleChanged: OnStyleChangedCallback
   onRetryMetadata?: () => void
+  sourceLabels?: Readonly<Record<string, string>>
+  footer?: React.ReactNode
 }
 
-const SourcesPanel: React.FC<SourcesPanelProps> = ({ mapStyle, onStyleChanged, onRetryMetadata }) => {
+const SourcesPanel: React.FC<SourcesPanelProps> = ({
+  mapStyle, onStyleChanged, onRetryMetadata, sourceLabels, footer,
+}) => {
   const { t } = useTranslation()
   const confirm = useConfirm()
   const uiStore = useEditorUiApi()
@@ -186,10 +195,13 @@ const SourcesPanel: React.FC<SourcesPanelProps> = ({ mapStyle, onStyleChanged, o
   }
 
   const sourceNames = useEditorUiStore((state) => state.sourceNames)
-  const activeSources = Object.entries(mapStyle.sources).filter(([key]) => !(key in sourceNames)).map(([sourceId, source]) => (
+  const activeSources = Object.entries(mapStyle.sources).filter(([key]) =>
+    !Object.hasOwn(sourceNames, key) || (sourceLabels && Object.hasOwn(sourceLabels, key)),
+  ).map(([sourceId, source]) => (
     <ActiveModalSourcesTypeEditor
       key={sourceId}
       sourceId={sourceId}
+      label={sourceLabels && Object.hasOwn(sourceLabels, sourceId) ? sourceLabels[sourceId] : undefined}
       source={source}
       layerCount={
         mapStyle.layers.filter((layer) => "source" in layer && layer.source === sourceId).length
@@ -234,6 +246,7 @@ const SourcesPanel: React.FC<SourcesPanelProps> = ({ mapStyle, onStyleChanged, o
           )}
         </StyleEditorPanelSection>
       </StyleEditorPanelContent>
+      {footer}
     </StyleEditorPanelRoot>
   )
 }

@@ -56,6 +56,8 @@ export interface JsonEditorProps {
   onBlur?(): void
   withScroll?: boolean
   validate?(value: unknown): string[]
+  initialText?: string
+  onTextEdit?(text: string, invalid: boolean): void
   onValidationChange?(messages: string[]): void
 }
 
@@ -256,8 +258,10 @@ function JsonEditorField({
   withScroll = false,
   validate,
   onValidationChange,
+  initialText,
+  onTextEdit,
 }: JsonEditorProps & { observed: string }) {
-  const [code, setCode] = useState(() => formatJsonValue(value, fullDocument))
+  const [code, setCode] = useState(() => initialText ?? formatJsonValue(value, fullDocument))
   const [isFocused, setIsFocused] = useState(false)
   const [echoes] = useState(createEchoTracker)
   const sync = useRef({
@@ -330,7 +334,7 @@ function JsonEditorField({
         if (echo !== "replay" && echo.revision === state.revision) state.deferred = null
       } else if (formatChanged || state.observed !== observed) {
         state.revision++
-        const invalidDraft = isFocused && state.edited && messages.length > 0
+        const invalidDraft = onTextEdit ? initialText !== undefined : isFocused && state.edited && messages.length > 0
         state.deferred = invalidDraft ? null : formatJsonValue(value, fullDocument)
       }
       state.value = value
@@ -342,7 +346,7 @@ function JsonEditorField({
       state.edited = false
       state.deferred = null
     }
-  }, [echoes, fullDocument, isFocused, messages.length, observed, value])
+  }, [echoes, fullDocument, isFocused, messages.length, observed, value, initialText, onTextEdit])
 
   const handleChange = useCallback(
     (nextCode: string) => {
@@ -350,11 +354,12 @@ function JsonEditorField({
       sync.current.deferred = null
       setCode(nextCode)
       const result = getValidation(nextCode)
+      onTextEdit?.(nextCode, result.messages.length > 0)
       if (result.messages.length > 0) return
       echoes.record(result.value, sync.current.revision)
       onChange(result.value)
     },
-    [echoes, getValidation, onChange],
+    [echoes, getValidation, onChange, onTextEdit],
   )
 
   const handleUpdate = useCallback(

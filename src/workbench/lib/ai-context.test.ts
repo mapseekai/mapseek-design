@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest"
-import { compactHistory, contextHistory, measure } from "./ai-context"
+import { compactHistory, contextHistory, measure, modelMessages } from "./ai-context"
 import { runCartography, type AIMessage, type AIConfig } from "./ai-client"
 
 const config: AIConfig = {
@@ -76,4 +76,14 @@ it("continues with full history if automatic summarization returns empty and the
   })
   expect(onCompressionSkipped).toHaveBeenCalledOnce()
   expect(fetch.mock.calls[1][1].body).toContain("给道路调色")
+})
+
+it("sends text references only to the model for the active and following turns", () => {
+  const message: AIMessage = { role: "user", content: "调整", references: [{ name: "brief.md", text: "只调绿色" }] }
+  const followUp = contextHistory([message])
+  for (const turn of [[message], followUp]) {
+    expect(modelMessages(turn)[0].content).toContain("只调绿色")
+    expect(turn[0].content).toBe("调整")
+  }
+  expect(modelMessages(contextHistory([{ ...message, summary: "已调整" }]))[0].content).not.toContain("只调绿色")
 })

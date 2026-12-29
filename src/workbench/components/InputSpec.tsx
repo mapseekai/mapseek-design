@@ -302,6 +302,7 @@ const InputSpec: React.FC<InputSpecProps> = ({
         console.warn(`No proper field input for ${fieldName} type: ${fieldSpec?.type}`)
         return (
           <JsonFieldButton label={label ?? fieldName ?? t("JSON editor")}
+            propertyKey={fieldName}
             lintType="json"
             value={value ?? fieldSpec.default ?? {}}
             onChange={(next) => onChange?.(fieldName, next)}

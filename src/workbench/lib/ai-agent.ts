@@ -114,7 +114,8 @@ function registry(options: AgentOptions, captures: Map<string, MapImage[]>, run:
             result = rest
           }
         } catch (error) {
-          result = { error: error instanceof Error ? error.message : "AI_TOOL_FAILED" }
+          result = { error: options.config.formatToolError?.(error) ??
+            (error instanceof Error ? error.message : "AI_TOOL_FAILED") }
         }
         options.signal.throwIfAborted()
         options.assertCurrent()

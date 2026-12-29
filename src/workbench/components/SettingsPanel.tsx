@@ -1,3 +1,4 @@
+import { BufferTarget } from "./WorkbenchBuffers"
 import React, { useCallback, useMemo } from "react"
 import latest from "../../style-spec"
 import type { StyleSpecification } from "maplibre-gl"
@@ -197,18 +198,20 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
                                 }
                               />
                             )}
-                            <SpecObjectEditor
-                              exclude={key === "terrain" ? ["source"] : []}
-                              value={
-                                typeof styleRecord[key] === "object" && styleRecord[key] !== null
-                                  ? (styleRecord[key] as Record<string, unknown>)
-                                  : undefined
-                              }
-                              spec={specRecord[key] as Record<string, StyleFieldSpec>}
-                              onChange={(value) =>
-                                changeStyleProperty(key as keyof StyleSpecification, value)
-                              }
-                            />
+                            <BufferTarget value={["settings", key]}>
+                              <SpecObjectEditor
+                                exclude={key === "terrain" ? ["source"] : []}
+                                value={
+                                  typeof styleRecord[key] === "object" && styleRecord[key] !== null
+                                    ? (styleRecord[key] as Record<string, unknown>)
+                                    : undefined
+                                }
+                                spec={specRecord[key] as Record<string, StyleFieldSpec>}
+                                onChange={(value) =>
+                                  changeStyleProperty(key as keyof StyleSpecification, value)
+                                }
+                              />
+                            </BufferTarget>
                             <Button
                               size="sm"
                               variant="ghost"

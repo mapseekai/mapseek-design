@@ -6,14 +6,16 @@ import { ApprovalPicker } from "./ApprovalPicker"
 import MapDesignTools, { type PickContext } from "./MapDesignTools"
 import { LayerMentionInput, layerMessageText, referencedLayers } from "./LayerMentionInput"
 import { CartographyTrace, describeStep } from "./CartographyTrace"
-import { CartographyHistory } from "./CartographyHistory"
+import CartographyReferences from "./CartographyReferences"
+import { CartographyHistory, StoredCartographyHistory } from "./CartographyHistory"
 import { MapToolPopup } from "./MapToolPopup"
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/components/tooltip"
 import { useNoteMarkers } from "./useNoteMarkers"
 import { Textarea } from "../ui/components/textarea"
-import { mapNotesStorageKeys, readMapNotes, markNotesProcessed, writeMapNotes, type MapNote } from "../lib/map-design-notes"
-import { saveChat } from "../lib/cartography-history"
-import { ModelSettings, ModelPicker } from "./CartographyModels"
+import { resolveSubmittedNotes, useAnnotationDraft } from "../lib/workbench-annotations"
+import { useWorkbenchStorage } from "../lib/workbench-storage"
+import { isTextNote, noteLabel, mapNotesStorageKeys, readMapNotes, markNotesProcessed, writeMapNotes, type MapNote, type WorkbenchNotes } from "../lib/map-design-notes"
+import { ModelSettings, ModelPicker, useHostModels } from "./CartographyModels"
 import { Dialog, DialogContent, DialogTrigger } from "../ui/components/dialog"
 import { Fragment, memo, type ComponentProps, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { useStore } from "zustand"
@@ -52,6 +54,10 @@ import { MAX_IMAGES, captureMap, readMapImage, type MapImage } from "../lib/ai-i
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "../ui/components/hover-card"
 import { emptyConversation, mapPrompt, type Conversation, type CartographySession } from "../lib/store/cartography-session"
 
+function transcript(messages: AIMessage[]) {
+  return messages.map(({ references: _references, images: _images, ...message }) => message)
+}
+
 function failure(error: unknown) {
   if (error instanceof TypeError || error instanceof SyntaxError)
     return "无法连接 AI 服务，请核对地址、跨域设置和响应格式。"
@@ -60,6 +66,7 @@ function failure(error: unknown) {
 }
 
 type Props = Cartography & {
+  noteHost?: WorkbenchNotes
   ensureOwner?: () => void
   session: CartographySession
   onBusyChange: (busy: boolean) => void
@@ -67,11 +74,15 @@ type Props = Cartography & {
 export default function AICartographyPanel(props: Props) {
   const uiStore = useEditorUiApi()
   const { session, ready, onBusyChange } = props
+  const models = useHostModels(session)
+  const { service, history: storage, chats } = session
   const profiles = useStore(session, (s) => s.profiles)
   const chatId = useStore(session, (s) => s.chatId)
   const settings = useStore(session, (s) => s.settings)
   const messages = useStore(session, (s) => s.messages)
   const images = useStore(session, (s) => s.images)
+  const references = useStore(session, (s) => s.references)
+  const [readingReferences, setReadingReferences] = useState(false)
   const notes = useStore(session, (s) => s.notes)
   const picked = useStore(session, (s) => s.picked)
   const [addingNote, setAddingNote] = useState(false)
@@ -97,6 +108,8 @@ export default function AICartographyPanel(props: Props) {
   useEffect(() => {
     return session.subscribe((next, previous) => {
       if (next.profiles[0] === previous.profiles[0]) return
+      if (session.chats && previous.profiles[0] && (next.profiles[0]?.id !== previous.profiles[0].id ||
+        next.profiles[0]?.model !== previous.profiles[0].model)) controller.current?.abort()
       setStatus("")
       setError("")
     })
@@ -104,23 +117,31 @@ export default function AICartographyPanel(props: Props) {
   useLayoutEffect(() => {
     latest.current = props
   })
-  useLayoutEffect(
-    () => () => {
+  useLayoutEffect(() => {
+    const cancel = () => {
       controller.current?.abort()
       controller.current = null
-    },
-    [],
-  )
+    }
+    session.lifetime.signal.addEventListener("abort", cancel)
+    return () => {
+      session.lifetime.signal.removeEventListener("abort", cancel)
+      cancel()
+    }
+  }, [session])
+  function assertSession() {
+    if (!session.isCurrent()) throw new Error("会话已切换，请重新选择模型。")
+  }
   function append(message: AIMessage) {
     session.setState((s) => ({ messages: [...s.messages, message] }))
   }
   async function run(task: (request: AbortController) => Promise<void>) {
-    if (controller.current) return
+    if (controller.current || session.lifetime.signal.aborted) return
     const request = (controller.current = new AbortController())
     setBusy(true)
     onBusyChange(true)
     setError("")
     try {
+      assertSession()
       await task(request)
     } catch (e) {
       if (!request.signal.aborted) {
@@ -147,6 +168,7 @@ export default function AICartographyPanel(props: Props) {
       else throw new Error("地图尚未就绪")
       request.signal.throwIfAborted()
       if (props.getSnapshot().revision !== revision) throw new Error("地图已变化，请重新添加")
+      assertSession()
       session.setState({ images: [...images, image] })
       setStatus("")
     })
@@ -154,15 +176,17 @@ export default function AICartographyPanel(props: Props) {
   const { style } = props.getSnapshot()
   const title = typeof style.name === "string" && style.name ? style.name : "当前地图"
   const visibleNotes = runningNotes.length ? runningNotes : notes
+  const noteStorage = useWorkbenchStorage()
+  const draft = useAnnotationDraft(setError)
+  const key = noteStorage?.notes ? undefined : mapNotesStorageKeys(style.id, props.noteHost)?.current
   const order = useMemo(() => {
-    const keys = mapNotesStorageKeys(style.id)
-    if (!keys || !visibleNotes.length) return
+    if (!key || !visibleNotes.length) return
     try {
-      return new Map(readMapNotes(keys).map((note, i) => [note.id, i]))
+      return new Map(readMapNotes({ current: key }, props.noteHost).map((note, i) => [note.id, i]))
     } catch {
       return undefined
     }
-  }, [style.id, visibleNotes])
+  }, [key, props.noteHost, visibleNotes])
   useEffect(() => {
     if (!addingNote) return
     const root = composerBox.current?.closest<HTMLElement>("[data-workbench-root]")
@@ -179,42 +203,54 @@ export default function AICartographyPanel(props: Props) {
   }, [addingNote])
 
   function editNote(note: MapNote) {
-    if (!props.map || busy || saving || addingNote) return
+    if ((!props.map && !isTextNote(note)) || busy || saving || addingNote) return
     if (editing && noteText !== editing.text && editing.id !== note.id) return
-    props.map.easeTo({ center: note.target.anchor })
+    if (!isTextNote(note)) props.map?.easeTo({ center: note.target.anchor })
     if (editing?.id === note.id) return
+    draft.begin(note)
     setNoteText(note.text)
     setEditing(note)
   }
   useNoteMarkers(settings || history ? null : props.map, visibleNotes, editNote, editing?.id, order)
 
+  function isCurrentNoteScope() {
+    return session.isCurrent() && latest.current.getSnapshot().style.id === style.id &&
+      (noteStorage?.notes ? noteStorage.isCurrent() : mapNotesStorageKeys(style.id, latest.current.noteHost)?.current === key)
+  }
+
   async function saveNote() {
-    const key = mapNotesStorageKeys(style.id)?.current
-    if (!editing || !key || !noteText.trim() || saving) return
+    if (!editing || (!key && !noteStorage?.notes) || !noteText.trim() || saving || !isCurrentNoteScope()) return
     setSaving(true)
     try {
-      const updated = { ...editing, text: noteText.trim() }
-      await writeMapNotes(key, [editing], [updated], () => {
-        if (latest.current.getSnapshot().style.id !== style.id) throw new Error("MAP_NOTES_SESSION_CHANGED")
+      let updated = { ...editing, text: noteText.trim() }
+      if (noteStorage?.notes) {
+        if (!editing.version) throw new Error("MAP_NOTES_SESSION_CHANGED")
+        updated = await draft.save(updated)
+        if (!isCurrentNoteScope()) return
+        noteStorage.refresh()
+      } else if (key) await writeMapNotes(key, [editing], [updated], () => {
+        if (!isCurrentNoteScope()) throw new Error("MAP_NOTES_SESSION_CHANGED")
         latest.current.ensureOwner?.()
-      })
+      }, props.noteHost)
+      if (!isCurrentNoteScope()) return
       session.setState(s => ({ notes: s.notes.map(n => n.id === updated.id ? updated : n) }))
       setEditing(null)
       setError("")
     } catch {
-      setError("批注保存失败，请检查批注是否已在其他页面更改或删除。")
+      if (isCurrentNoteScope()) setError("批注保存失败，请检查批注是否已在其他页面更改或删除。")
     } finally {
       setSaving(false)
     }
   }
 
   function compact() {
-    if (!configured || !messages.length) return
+    if (!configured || models.status !== "ready" || !messages.length) return
     void run(async request => {
       const mapId = props.getSnapshot().style.id
       setStatus("正在压缩上下文…")
       const { compactHistory } = await import("../lib/ai-context")
       function assertCurrent() {
+        assertSession()
         const state = session.getState()
         if (state.messages !== messages || state.profiles[0] !== config || latest.current.getSnapshot().style.id !== mapId)
           throw Error("对话已变更，请重新压缩")
@@ -229,25 +265,28 @@ export default function AICartographyPanel(props: Props) {
       next[last] = { ...next[last], compression: previous ? {
         ...stats.report, steps: [...previous.steps, ...stats.report.steps], ms: previous.ms + stats.report.ms,
       } : stats.report }
-      if (chatId) {
+      if (chatId && storage) {
         props.ensureOwner?.()
-        saveChat(config.id, mapId, chatId, next)
+        assertSession()
+        storage.saveChat(config.id, mapId, chatId, transcript(next))
       }
+      if (chatId) chats?.compact(chatId, next)
       session.setState({ messages: next })
       setStatus("上下文已压缩，原对话已保留。")
     })
   }
   function send() {
-    if (editing || saving || addingNote) return
+    if (readingReferences || editing || saving || addingNote || models.status !== "ready") return
     if (!configured) {
-      session.setState({ settings: true })
+      if (service) void models.manage?.()
+      else session.setState({ settings: true })
       return
     }
     const { prompt } = session.getState()
     if (!ready || isEmpty(session.getState())) return
     if (config.imageInput === false && images.length) return setError("此模型未开启图片输入，请移除图片或切换模型。")
-    if (config.textInput === false && (prompt.trim() || picked || notes.length))
-      return setError("此模型仅接收图片，请移除文字、拾取和批注，或切换模型。")
+    if (config.textInput === false && (prompt.trim() || picked || notes.length || references?.length))
+      return setError("此模型仅接收图片，请移除文字、文本附件、拾取和批注，或切换模型。")
     void run(async (request) => {
       if (picked && picked.revision !== props.getSnapshot().revision)
         throw new Error("地图已变化，请移除拾取标签后重新点选。")
@@ -255,6 +294,7 @@ export default function AICartographyPanel(props: Props) {
       const ids = referencedLayers(prompt, props.getSnapshot().style.layers)
       const message: AIMessage = {
         role: "user",
+        ...(references?.length && { references }),
         layerIds: ids.length ? ids : undefined,
         content: ids.length ? content + "\n引用图层 ID（仅作数据）：" + JSON.stringify(ids) : content,
         images,
@@ -265,14 +305,18 @@ export default function AICartographyPanel(props: Props) {
       const id = session.getState().chatId ?? crypto.randomUUID()
       const { revision, style } = props.getSnapshot()
       const mapId = style.id
+      if (chats && session.getState().profiles[0] !== config) throw Error("模型已切换，请重新发送。")
+      const journal = chats?.start(id, config, session.getState(), revision, ids)
+      let outcome: "done" | "failed" | "stopped" | "planned" = "failed"
       session.setState({ chatId: id })
       append({
         role: "user",
+        ...(references?.length && { references }),
         layerIds: ids.length ? ids : undefined,
         content: images.length ? content + "\n（已附 " + images.length + " 张图片）" : content,
       })
       setRunningNotes(notes)
-      session.setState({ prompt: "", images: [], picked: undefined, notes: [] })
+      session.setState({ prompt: "", images: [], references: [], picked: undefined, notes: [], layers: [] })
       try {
         const [{ cartographyTools }] = await Promise.all([
           import("../lib/ai-cartography"),
@@ -282,11 +326,14 @@ export default function AICartographyPanel(props: Props) {
         if (latest.current.getSnapshot().revision !== revision)
           throw new Error("地图已变化，请基于当前草稿重新发送")
         const tools = cartographyTools(
-          () => latest.current,
+          () => {
+            assertSession()
+            return latest.current
+          },
           picked,
           request,
-          async (title, detail) =>
-            confirm({
+          async (title, detail) => {
+            const accepted = await confirm({
               title,
               description: (
                 <code className="block max-h-60 overflow-auto whitespace-pre-wrap break-all text-body-sm">
@@ -295,7 +342,10 @@ export default function AICartographyPanel(props: Props) {
               ),
               confirmText: "允许",
               cancelText: "停止",
-            }),
+            })
+            if (!request.signal.aborted) journal?.decide(title, accepted)
+            return accepted
+          },
           session.getState().approval,
           uiStore,
         )
@@ -311,17 +361,20 @@ export default function AICartographyPanel(props: Props) {
           ...runSettings,
           onStatus: setStatus,
           onReport: report => {
-            if (session.getState().chatId !== id || (controller.current && controller.current !== request)) return
+            if (!session.isCurrent() || session.getState().chatId !== id || (controller.current && controller.current !== request)) return
+            journal?.update(report.status, session.getState().messages, report)
             session.setState(s => ({
               messages: s.messages.map((m, i) => i === messages.length ? { ...m, report } : m),
             }))
           },
           onPlan: () => new Promise<boolean>(resolve => {
+            assertSession()
             request.signal.throwIfAborted()
             setStatus("")
             function finish(accepted: boolean) {
               request.signal.removeEventListener("abort", cancel)
               setDecide(null)
+              if (!request.signal.aborted) journal?.decide("执行方案", accepted)
               keepPlan = !accepted
               resolve(accepted)
             }
@@ -336,6 +389,7 @@ export default function AICartographyPanel(props: Props) {
             setStatus("未能压缩，正在使用原上下文…")
           },
           onCompacted: next => {
+            assertSession()
             archived = next
             session.setState(s => ({ messages: [...next, ...s.messages.slice(messages.length)] }))
             setStatus("上下文已压缩，正在分析地图…")
@@ -345,6 +399,7 @@ export default function AICartographyPanel(props: Props) {
             return tools.execute(name, args, callId)
           },
           onToolResult: (name, args, result) => {
+            assertSession()
             const step = describeStep(name, args, result)
             if (name === "map_apply_transaction" || name === "map_apply_selection") {
               if (step.error) applyFailed = true
@@ -355,6 +410,7 @@ export default function AICartographyPanel(props: Props) {
             append({ role: "tool", content: step.title, step })
           },
           onMessage: (text, continuation) => {
+            assertSession()
             setStatus("")
             session.setState(s => {
               const last = s.messages.at(-1)
@@ -364,31 +420,36 @@ export default function AICartographyPanel(props: Props) {
             })
           },
         })
-        if (keepPlan) {
-          session.setState({ prompt, picked, notes, images })
+        outcome = keepPlan ? "planned" : "done"
+        if (keepPlan && isCurrentNoteScope()) {
+          session.setState({ prompt, picked, notes, images, references, layers: ids })
           setStatus("")
           return
         }
-        if (notes.length && applied && !applyFailed && !request.signal.aborted) {
+        if (notes.length && applied && !applyFailed && !request.signal.aborted && isCurrentNoteScope()) {
           try {
-            await markNotesProcessed(mapId, notes, () => {
+            const checkOwner = () => {
               request.signal.throwIfAborted()
-              if (latest.current.getSnapshot().style.id !== mapId) throw new Error("MAP_NOTES_SESSION_CHANGED")
-              latest.current.ensureOwner?.()
-            })
+              if (!isCurrentNoteScope()) throw new Error("MAP_NOTES_SESSION_CHANGED")
+              if (!noteStorage?.notes) latest.current.ensureOwner?.()
+            }
+            if (noteStorage?.notes) await resolveSubmittedNotes(noteStorage, notes, checkOwner)
+            else await markNotesProcessed(mapId, notes, checkOwner, props.noteHost)
           } catch {
             if (!request.signal.aborted) setError("地图修改已应用，批注状态更新失败，请在批注历史中检查。")
           }
         }
         setStatus(skippedCompression ? "本次未能压缩，已使用原上下文。" : "")
       } catch (e) {
-        if ((!request.signal.aborted || keepPlan) && controller.current === request) {
+        if ((!request.signal.aborted || keepPlan) && session.isCurrent() && session.getState().chatId === id && controller.current === request) {
           session.setState((s) => ({
             prompt,
+            layers: ids,
             picked,
             notes,
             images,
-            ...(s.messages.at(-1)?.role === "user" && !s.messages.at(-1)?.report ? { messages: archived } : {}),
+            references,
+            ...(!chats && s.messages.at(-1)?.role === "user" && !s.messages.at(-1)?.report ? { messages: archived } : {}),
           }))
           setStatus("")
         }
@@ -397,42 +458,92 @@ export default function AICartographyPanel(props: Props) {
         setDecide(null)
         setRunningNotes([])
         const current = session.getState()
-        if (current.chatId === id && current.messages !== messages && current.messages.length) {
+        if (journal && session.isCurrent() && current.chatId === id && current.profiles[0] === config)
+          journal.update(request.signal.aborted ? "stopped" : outcome, current.messages)
+        if (storage && session.isCurrent() && current.chatId === id &&
+          current.messages !== messages && current.messages.length) {
           try {
             props.ensureOwner?.()
-            saveChat(config.id, mapId, id, current.messages)
+            assertSession()
+            storage.saveChat(config.id, mapId, id, transcript(current.messages))
           } catch {
-            setError("对话未写入本机，请检查浏览器存储空间。")
+            setError(service ? "对话保存失败，请稍后重试。" : "对话未写入本机，请检查浏览器存储空间。")
           }
         }
       }
     })
   }
-  if (settings) return <ModelSettings session={session} />
+  if (!service && settings) return <ModelSettings session={session} />
+  const showImages = !service || (!!config && config.imageInput !== false)
   const canAttach = config?.imageInput !== false && !addingNote && !busy && images.length < MAX_IMAGES
-  if (history)
+  if (history && chats)
     return (
-      <CartographyHistory
-        profile={config}
-        map={style.id}
-        active={chatId}
+      <StoredCartographyHistory
+        chats={chats}
+        session={session}
+        revision={props.getSnapshot().revision}
         onBack={() => setHistory(false)}
-        onDelete={() => session.setState({ approval: "ask", messages: [], chatId: undefined })}
-        onSelect={(chat) => {
-          setStatus("")
-          setError("")
+        onSelect={(restored) => {
           setRunSettings(direct)
-          session.setState({ approval: "ask", messages: chat.messages, chatId: chat.id })
+          setStatus("")
+          setError(restored.invalid.length ? "已失效，请重新添加：" + restored.invalid.join("、") : "")
+          session.setState({ ...emptyConversation, chatId: restored.chatId, messages: restored.messages,
+            prompt: restored.prompt, notes: restored.notes, images: restored.images, references: restored.references,
+            picked: restored.picked, approval: "ask" })
           setHistory(false)
         }}
       />
     )
+  if (history && storage)
+    return (
+      <CartographyHistory
+        storage={storage}
+        isCurrent={session.isCurrent}
+        profile={config}
+        map={style.id}
+        active={chatId}
+        onBack={() => setHistory(false)}
+        onDelete={() => session.setState({ approval: "ask", references: [], messages: [], chatId: undefined })}
+        onSelect={(chat) => {
+          setStatus("")
+          setError("")
+          setRunSettings(direct)
+          session.setState({ approval: "ask", references: [], messages: chat.messages, chatId: chat.id })
+          setHistory(false)
+        }}
+      />
+    )
+
+  function closeEditor() {
+    draft.close()
+    setEditing(null)
+  }
+  const noteEditor = editing && (
+    <>
+      <p className="truncate">{noteLabel(editing)}</p>
+      <Textarea
+        aria-label="批注内容"
+        value={noteText}
+        readOnly={saving}
+        maxLength={4000}
+        onChange={e => {
+          setNoteText(e.target.value)
+          draft.change({ ...editing, text: e.target.value })
+        }}
+      />
+      <div className="flex justify-end gap-2">
+        <Button size="sm" variant="outline" disabled={saving} onClick={closeEditor}>取消</Button>
+        <Button size="sm" disabled={saving || !noteText.trim()} onClick={saveNote}>保存批注</Button>
+      </div>
+    </>
+  )
 
   return (
     <div className="flex min-h-0 flex-1 flex-col text-body-sm">
       {addingNote && props.map && (
         <MapDesignTools
           tab="notes"
+          {...props.noteHost}
           map={props.map}
           ready={ready}
           busy={busy}
@@ -449,20 +560,10 @@ export default function AICartographyPanel(props: Props) {
           }}
         />
       )}
-      {props.map && editing && (
-        <MapToolPopup map={props.map} anchor={editing.target.anchor} editing saving={saving} onClose={() => setEditing(null)}>
-          <p className="truncate">{editing.scope === "location" ? "位置批注" : scopeNames[editing.scope] + " · " + editing.target.layerId}</p>
-          <Textarea
-            aria-label="批注内容"
-            value={noteText}
-            readOnly={saving}
-            maxLength={4000}
-            onChange={e => setNoteText(e.target.value)}
-          />
-          <div className="flex justify-end gap-2">
-            <Button size="sm" variant="outline" disabled={saving} onClick={() => setEditing(null)}>取消</Button>
-            <Button size="sm" disabled={saving || !noteText.trim()} onClick={saveNote}>保存批注</Button>
-          </div>
+      {editing && isTextNote(editing) && <div className="flex flex-col gap-2 p-3">{noteEditor}</div>}
+      {props.map && editing && !isTextNote(editing) && (
+        <MapToolPopup map={props.map} anchor={editing.target.anchor} editing saving={saving} onClose={closeEditor}>
+          {noteEditor}
         </MapToolPopup>
       )}
       <div className="flex items-center gap-2 border-b border-border px-4 py-2">
@@ -471,20 +572,23 @@ export default function AICartographyPanel(props: Props) {
           {title}
         </span>
         <span className="shrink-0 text-muted-foreground">{style.layers.length} 个图层</span>
-        <Button
-          size="icon-sm"
-          variant="ghost"
-          className="ms-auto"
-          title="历史对话"
-          aria-label="历史对话"
-          disabled={busy || !!editing || addingNote}
-          onClick={() => setHistory(true)}
-        >
-          <IconHistory />
-        </Button>
+        {(storage || chats) && (
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            className="ms-auto"
+            title="历史对话"
+            aria-label="历史对话"
+            disabled={busy || !!editing || addingNote || (!chats && !!service && !config)}
+            onClick={() => setHistory(true)}
+          >
+            <IconHistory />
+          </Button>
+        )}
         <Button
           variant="ghost"
           size="sm"
+          className={storage || chats ? undefined : "ms-auto"}
           disabled={busy || !!editing || addingNote}
           onClick={() => {
             setRunSettings(direct)
@@ -563,9 +667,9 @@ export default function AICartographyPanel(props: Props) {
                   <ContextTag
                     key={note.id}
                     note
-                    onEdit={props.map ? () => editNote(note) : undefined}
+                    onEdit={props.map || isTextNote(note) ? () => editNote(note) : undefined}
                     label={`批注 · ${note.text}`}
-                    details={note.text + "\n\n" + (note.scope === "location"
+                    details={note.text + "\n\n" + (isTextNote(note) ? noteLabel(note) : note.scope === "location"
                       ? `位置 · ${note.target.anchor.join(", ")}`
                       : pickDetails(note))}
                     disabled={busy || !!editing || addingNote}
@@ -611,53 +715,66 @@ export default function AICartographyPanel(props: Props) {
               onSend={send}
             />
             <PromptInputFooter className="@container flex-wrap">
-              <PromptInputTools className="gap-1">
-                <input
-                  hidden
-                  type="file"
-                  accept="image/png,image/jpeg,image/webp"
-                  ref={input}
-                  onChange={(e) => {
-                    const file = e.target.files?.[0]
-                    if (file) attach(file)
-                    e.target.value = ""
-                  }}
-                />
-                <Tooltip>
-                  <TooltipTrigger
-                    render={
-                      <PromptInputButton
-                        aria-label="添加图片"
-                        disabled={!canAttach}
-                        onClick={() => input.current?.click()}
-                      />
-                    }
-                  >
-                    <IconPaperclip />
-                  </TooltipTrigger>
-                  <TooltipContent>添加图片</TooltipContent>
-                </Tooltip>
-                <Tooltip>
-                  <TooltipTrigger
-                    render={
-                      <PromptInputButton
-                        aria-label="截取地图"
-                        disabled={!props.map || !ready || !canAttach}
-                        onClick={() => attach()}
-                      />
-                    }
-                  >
-                    <IconCamera />
-                  </TooltipTrigger>
-                  <TooltipContent>截取地图</TooltipContent>
-                </Tooltip>
+              <PromptInputTools className="min-w-0 max-w-full flex-wrap gap-1">
+                {service?.textAttachments && config && config.textInput !== false && (
+                  <CartographyReferences
+                    files={references ?? []}
+                    onChange={references => session.setState({ references })}
+                    disabled={busy || addingNote || !!editing}
+                    onError={setError}
+                    onReadingChange={setReadingReferences}
+                  />
+                )}
+                {showImages && (
+                  <>
+                    <input
+                      hidden
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      ref={input}
+                      onChange={(e) => {
+                        const file = e.target.files?.[0]
+                        if (file) attach(file)
+                        e.target.value = ""
+                      }}
+                    />
+                    <Tooltip>
+                      <TooltipTrigger
+                        render={
+                          <PromptInputButton
+                            aria-label="添加图片"
+                            disabled={!canAttach}
+                            onClick={() => input.current?.click()}
+                          />
+                        }
+                      >
+                        <IconPaperclip />
+                      </TooltipTrigger>
+                      <TooltipContent>添加图片</TooltipContent>
+                    </Tooltip>
+                    <Tooltip>
+                      <TooltipTrigger
+                        render={
+                          <PromptInputButton
+                            aria-label="截取地图"
+                            disabled={!props.map || !ready || !canAttach}
+                            onClick={() => attach()}
+                          />
+                        }
+                      >
+                        <IconCamera />
+                      </TooltipTrigger>
+                      <TooltipContent>截取地图</TooltipContent>
+                    </Tooltip>
+                  </>
+                )}
                 <Tooltip>
                   <TooltipTrigger
                     render={
                       <PromptInputButton
                         aria-label="添加批注"
                         aria-pressed={addingNote}
-                        disabled={config?.textInput === false || !props.map || !ready || busy || !!editing}
+                        disabled={!key || config?.textInput === false || !props.map || !ready || busy || !!editing}
                         onClick={() => setAddingNote(active => !active)}
                       />
                     }
@@ -671,14 +788,14 @@ export default function AICartographyPanel(props: Props) {
               </PromptInputTools>
               <div className="ms-auto flex min-w-0 max-w-full flex-1 items-center justify-end gap-1 basis-48">
                 <ContextMeter session={session} live={liveUsage} disabled={busy || addingNote || !!editing} onCompact={compact} />
-                <ModelPicker session={session} busy={busy || addingNote} />
+                <ModelPicker session={session} models={models} busy={busy || addingNote} />
                 {busy ? (
                   <PromptInputSubmit status="streaming" aria-label="停止" title="停止" onStop={() => controller.current?.abort()} />
                 ) : (
                   <SendButton
                     session={session}
                     configured={configured}
-                    ready={(ready || !configured) && !editing && !addingNote}
+                    ready={!readingReferences && models.status === "ready" && (ready || !configured) && !editing && !addingNote}
                     onSend={send}
                   />
                 )}
@@ -743,7 +860,7 @@ function ContextTag({ label, details, note, disabled, onEdit, onRemove }: {
 }
 
 function isEmpty(s: Conversation) {
-  return !s.prompt.trim() && !s.images.length && !s.picked && !s.notes.length
+  return !s.prompt.trim() && !s.images.length && !s.references?.length && !s.picked && !s.notes.length
 }
 
 function PromptInput({
@@ -751,7 +868,7 @@ function PromptInput({
   ...props
 }: Omit<ComponentProps<typeof LayerMentionInput>, "value" | "onChange"> & { session: CartographySession }) {
   const prompt = useStore(session, (s) => s.prompt)
-  return <LayerMentionInput {...props} value={prompt} onChange={(prompt) => session.setState({ prompt })} />
+  return <LayerMentionInput {...props} value={prompt} onChange={(prompt) => session.setState({ prompt, layers: referencedLayers(prompt, props.layers) })} />
 }
 
 function SendButton({ session, configured, ready, onSend }: {

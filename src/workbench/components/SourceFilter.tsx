@@ -52,7 +52,7 @@ export default function SourceFilter({ value, fields, onChange, onInvalid }: {
                 </TabsContent>
                 <TabsContent value="json">
                   <div className="h-48">
-                    <InputJson hideTitle withScroll lintType="expression" propertyKey="filter" value={value ?? ["all"]}
+                    <InputJson bufferPath={["filter"]} hideTitle withScroll lintType="expression" propertyKey="filter" value={value ?? ["all"]}
                       validateValue={validateFilterExpression} onInvalidChange={updateValidity} onChange={onChange} />
                   </div>
                 </TabsContent>

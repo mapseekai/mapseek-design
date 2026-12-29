@@ -17,6 +17,8 @@
       --splash-bg: var(--background, oklch(0.145 0.01 149));
       --splash-fg: var(--foreground, oklch(0.955 0.005 149));
     }
+    body:has(#app[data-workbench-root]) { margin: 0; }
+    #app[data-workbench-root] { height: 100dvh; }
     .loading {
       position: fixed;
       inset: 0;
