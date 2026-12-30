@@ -103,7 +103,7 @@ With `edits`, explicit save calls `host.save(style, map, { revisionId, savedVers
 
 ## Project resources
 
-Provide any of `resourceActions.sources`, `.fonts` and `.icons`. Each function returns a React element or `null` below the scrolling list. Keep the catalog, permissions and association records in the host. The native add, preview, edit and removal controls remain available.
+Each resource panel has its own Add dialog. Provide `resourceActions.sources`, `.fonts` or `.icons` independently. Return a React element to show it on the **From project** tab, selected by default. Render the picker directly in the tab or return a button that opens a host picker. The host manages the catalog, permissions and association records. **Add manually** keeps the native form and preserves input across tab switches. Omit an action or return `null` to show the native form without tabs. Editing an existing resource always opens the native editor.
 
 ```tsx
 import type { WorkbenchResourceContext } from "@mapseekai/mapseek-design/workbench"
@@ -121,7 +121,7 @@ function addSites({ style, canEdit, commit }: WorkbenchResourceContext) {
 }
 ```
 
-Keep the context captured when the picker opens. Its `style` is a detached snapshot. One successful `commit` adds one undo step, even for a whole batch. A stale revision, a closed panel, an invalid or unchanged edit, or a read-only state returns `false`. Ask the user to review a fresh selection in that case. For an external font catalog, call `setFontLabels` with the matching glyph URL and labels. After success, optionally call `fitBounds([west, south, east, north], options)`. Recompute associations from current sources on save and undo.
+Keep the context captured when the picker opens. Its `style` is a detached snapshot. A successful `commit` closes the dialog and adds one undo step, even for a whole batch. Leaving the project tab or closing the dialog invalidates pending selections. A stale revision, a closed picker or panel, an invalid or unchanged edit, or a read-only state returns `false`. Ask the user to review a fresh selection in that case. For an external font catalog, call `setFontLabels` with the matching glyph URL and labels. After success, optionally call `fitBounds([west, south, east, north], options)`. Recompute associations from current sources on save and undo.
 
 `sourceLabels` accepts an ID-to-label map or a function of the current sources. The native row shows both label and ID. Legacy `sourceNames` entries normally hide externally managed rows. An explicit `sourceLabels` entry keeps that row visible. Each configured action takes precedence over the legacy `resources` wrapper for its panel.
 
@@ -149,7 +149,7 @@ Call subscribers after changing the note key, rendering scope or AI session, eve
 
 ## Rendering and metadata
 
-The editor keeps the original style for editing, undo, save and JSON export. Only the map sees resolved tiles. Try **从项目添加码头** in the demo's Data Sources panel. Undo removes both the source and its layer. Redo, save and export. The `piers` source still points to `https://catalog.example.invalid/places.json`.
+The editor keeps the original style for editing, undo, save and JSON export. Only the map sees resolved tiles. In the hosted demo, open **Data Sources → Add New Source → From project** and select **添加** next to **码头**. Undo removes both the source and its layer. Redo, save and export. The `piers` source still points to `https://catalog.example.invalid/places.json`.
 
 | Consumer | Request order |
 | --- | --- |

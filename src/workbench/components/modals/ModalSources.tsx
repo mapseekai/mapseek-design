@@ -12,6 +12,7 @@ import type {
 } from "maplibre-gl"
 import { useTranslation } from "react-i18next"
 
+import ResourceAddTabs, { type ProjectPicker } from "../ResourceAddTabs"
 import Modal from "./Modal"
 import { Button } from "../../ui/components/button"
 import FieldString from "../FieldString"
@@ -222,6 +223,7 @@ export const AddSource: React.FC<AddSourceProps> = ({ onAdd, existingSourceIds }
 
 export type ModalSourcesProps = {
   mapStyle: StyleSpecificationWithId
+  project?: ProjectPicker
   isOpen: boolean
   onOpenToggle(): void
   onStyleChanged: OnStyleChangedCallback
@@ -229,6 +231,7 @@ export type ModalSourcesProps = {
 
 const ModalSources: React.FC<ModalSourcesProps> = ({
   mapStyle,
+  project,
   isOpen,
   onOpenToggle,
   onStyleChanged,
@@ -242,13 +245,15 @@ const ModalSources: React.FC<ModalSourcesProps> = ({
       onOpenToggle={onOpenToggle}
       title={t("Add New Source")}
     >
-      <AddSource
-        existingSourceIds={Object.keys(mapStyle.sources)}
-        onAdd={(sourceId, source) => {
-          onStyleChanged(addSource(mapStyle, sourceId, source))
-          onOpenToggle()
-        }}
-      />
+      <ResourceAddTabs project={project} onAdded={onOpenToggle}>
+        <AddSource
+          existingSourceIds={Object.keys(mapStyle.sources)}
+          onAdd={(sourceId, source) => {
+            onStyleChanged(addSource(mapStyle, sourceId, source))
+            onOpenToggle()
+          }}
+        />
+      </ResourceAddTabs>
     </Modal>
   )
 }

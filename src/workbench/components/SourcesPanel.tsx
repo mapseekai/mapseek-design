@@ -1,3 +1,4 @@
+import type { ProjectPicker } from "./ResourceAddTabs"
 import { BufferTarget } from "./WorkbenchBuffers"
 import React, { useState, useRef } from "react"
 import { IconDatabase, IconDots, IconSettings, IconPlus, IconTrash } from "@tabler/icons-react"
@@ -152,11 +153,11 @@ export type SourcesPanelProps = {
   onStyleChanged: OnStyleChangedCallback
   onRetryMetadata?: () => void
   sourceLabels?: Readonly<Record<string, string>>
-  footer?: React.ReactNode
+  project?: ProjectPicker
 }
 
 const SourcesPanel: React.FC<SourcesPanelProps> = ({
-  mapStyle, onStyleChanged, onRetryMetadata, sourceLabels, footer,
+  mapStyle, onStyleChanged, onRetryMetadata, sourceLabels,
 }) => {
   const { t } = useTranslation()
   const confirm = useConfirm()
@@ -246,7 +247,6 @@ const SourcesPanel: React.FC<SourcesPanelProps> = ({
           )}
         </StyleEditorPanelSection>
       </StyleEditorPanelContent>
-      {footer}
     </StyleEditorPanelRoot>
   )
 }

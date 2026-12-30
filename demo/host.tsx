@@ -1,4 +1,6 @@
 import { createMemoryRecords, type StyleSpecificationWithId, type WorkbenchHost, type WorkbenchResourceContext } from "../src/workbench"
+import { IconDatabase, IconIcons, IconTypography } from "@tabler/icons-react"
+import { Item, ItemContent, ItemDescription, ItemMedia, ItemTitle } from "../src/workbench/ui/components/item"
 import { Button } from "../src/workbench/ui/components/button"
 import { sampleStyle } from "./sample-style"
 
@@ -35,6 +37,28 @@ function catalogRequest(url: string) {
     return { url: canvas.toDataURL() }
   }
   return { url }
+}
+
+function ProjectResource({ icon: Icon, name, detail, canEdit, status, onAdd }: {
+  icon: typeof IconDatabase
+  name: string
+  detail: string
+  canEdit: boolean
+  status?: string
+  onAdd(): void
+}) {
+  return (
+    <Item variant="outline">
+      <ItemMedia variant="icon"><Icon aria-hidden /></ItemMedia>
+      <ItemContent>
+        <ItemTitle>{name}</ItemTitle>
+        <ItemDescription>{detail}</ItemDescription>
+      </ItemContent>
+      <Button type="button" size="sm" disabled={!canEdit || !!status} onClick={onAdd}>
+        {status ?? "添加"}
+      </Button>
+    </Item>
+  )
 }
 
 function addPlaces({ style, commit }: WorkbenchResourceContext) {
@@ -101,17 +125,26 @@ export function createDemoHost(withDraft = false): WorkbenchHost {
     sourceLabels: { piers: "码头" },
     resourceActions: {
       sources: context => (
-        <Button variant="outline" className="w-full"
-          disabled={!context.canEdit || !!context.style.sources.piers || context.style.layers.some(layer => layer.id === "Piers")}
-          onClick={() => addPlaces(context)}>从项目添加码头</Button>
+        <ProjectResource
+          icon={IconDatabase} name="码头" detail="矢量数据源 · 包含 1 个点图层"
+          canEdit={context.canEdit}
+          status={context.style.sources.piers ? "已添加" : context.style.layers.some(layer => layer.id === "Piers") ? "图层重名" : undefined}
+          onAdd={() => addPlaces(context)}
+        />
       ),
       fonts: ({ style, canEdit, commit }) => (
-        <Button variant="outline" className="w-full" disabled={!canEdit || !!style.glyphs}
-          onClick={() => commit({ ...style, glyphs })}>添加示例字体服务</Button>
+        <ProjectResource
+          icon={IconTypography} name="Noto Sans" detail="示例字体服务"
+          canEdit={canEdit} status={style.glyphs === glyphs ? "已添加" : style.glyphs ? "已配置其他服务" : undefined}
+          onAdd={() => commit({ ...style, glyphs })}
+        />
       ),
       icons: ({ style, canEdit, commit }) => (
-        <Button variant="outline" className="w-full" disabled={!canEdit || !!style.sprite}
-          onClick={() => commit({ ...style, sprite })}>添加码头图标</Button>
+        <ProjectResource
+          icon={IconIcons} name="码头图标" detail="图标集 · 1 个图标"
+          canEdit={canEdit} status={style.sprite === sprite ? "已添加" : style.sprite ? "已配置其他图标集" : undefined}
+          onAdd={() => commit({ ...style, sprite })}
+        />
       ),
     },
     request: catalogRequest,

@@ -2017,6 +2017,10 @@ export class App extends React.Component<AppProps, AppState> {
       showOverdrawInspector: maplibreGlDebugOptions.showOverdrawInspector,
     }
 
+    const projectPicker = (view: keyof typeof resourcePanels) => {
+      const render = host?.resourceActions?.[view]
+      return render && { render, context: this.resourceContext(view) }
+    }
     const sidePanelContent = (() => {
       switch (activeSideView) {
         case "settings":
@@ -2050,20 +2054,18 @@ export class App extends React.Component<AppProps, AppState> {
           return null
         default: {
           const ResourcePanel = resourcePanels[activeSideView]
-          const renderAction = host?.resourceActions?.[activeSideView]
+          const project = activeSideView === "sources" ? undefined : projectPicker(activeSideView)
           const labels = activeSideView === "sources" ? host?.sourceLabels : undefined
-          const context = this.resourceContext(activeSideView)
-          const action = renderAction?.(context)
           const panel = (
             <ResourcePanel
-              sourceLabels={typeof labels === "function" ? labels(context.style.sources) : labels}
-              footer={action && <footer className="shrink-0 p-4">{action}</footer>}
+              sourceLabels={typeof labels === "function" ? labels(this.resourceContext("sources").style.sources) : labels}
+              project={project}
               mapStyle={mapStyle}
               onStyleChanged={this.onStyleChanged}
               onRetryMetadata={this.retrySourceMetadata}
             />
           )
-          return renderAction ? panel : host?.resources?.(this, panel) ?? panel
+          return host?.resourceActions?.[activeSideView] ? panel : host?.resources?.(this, panel) ?? panel
         }
       }
     })()
@@ -2086,6 +2088,7 @@ export class App extends React.Component<AppProps, AppState> {
       isOpen.sources ? (
         <ModalSources
           key="modal-sources"
+          project={activeSideView === "sources" ? projectPicker("sources") : undefined}
           isOpen={isOpen.sources}
           onOpenToggle={() => this.toggleModal("sources")}
           mapStyle={mapStyle}

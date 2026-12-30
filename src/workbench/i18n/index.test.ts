@@ -14,6 +14,9 @@ import zh from "./locales/zh.json"
 
 const requiredKeys = [
   "Add New Source",
+  "From project",
+  "Add manually",
+  "Add icons",
   "Select one or more datasets/tilesets to add into active sources.",
   "Add Link",
   "Change Link",

@@ -23,7 +23,7 @@ describe("Icons panel", () => {
     screen.getByText("No icons available.")
     expect(screen.queryByRole("textbox")).toBeNull()
     expect(screen.queryByRole("heading", { name: "Available icons" })).toBeNull()
-    screen.getByRole("button", { name: "Add sprite" })
+    screen.getByRole("button", { name: "Add icons" })
   })
 
   it("edits the single sprite URL and manages multiple sprite sources", async () => {
@@ -62,7 +62,7 @@ describe("Icons panel", () => {
     fireEvent.click(edit.getByRole("button", { name: "Save" }))
     expect(onStyleChanged).toHaveBeenLastCalledWith({ ...initialStyle, sprite: url })
 
-    fireEvent.click(await screen.findByRole("button", { name: "Add sprite" }))
+    fireEvent.click(await screen.findByRole("button", { name: "Add icons" }))
     const dialog = within(await screen.findByRole("dialog"))
     const extra = "https://example.test/extra"
     fireEvent.change(dialog.getByRole("textbox", { name: "Sprite URL" }), { target: { value: extra } })

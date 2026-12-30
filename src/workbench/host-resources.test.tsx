@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, fireEvent, within } from "@testing-library/react"
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, expect, it, vi } from "vitest"
 import { mountDesignWorkbench, type WorkbenchHost, type WorkbenchResourceContext } from "./index"
 import i18n from "./i18n"
@@ -43,7 +43,11 @@ async function mount(options: Partial<WorkbenchHost> = {}) {
   }
   switchTo("Data Sources")
   await ui.findByText("Add New Source", {}, { timeout: 5000 })
-  return { ui, root, editor, switchTo }
+  async function openAdd(name = "Add New Source") {
+    fireEvent.click(await ui.findByRole("button", { name }, { timeout: 5000 }))
+    return within(await screen.findByRole("dialog", { name }, { timeout: 5000 }))
+  }
+  return { ui, root, editor, switchTo, openAdd }
 }
 
 function addProject(context: WorkbenchResourceContext) {
@@ -55,7 +59,7 @@ function addProject(context: WorkbenchResourceContext) {
 }
 
 it("keeps native controls and mounts only the active resource action, with legacy fallback", async () => {
-  const { ui, root, editor, switchTo } = await mount({
+  const { ui, root, editor, switchTo, openAdd } = await mount({
     resourceActions: {
       sources: context => <button onClick={() => addProject(context)}>Add project</button>,
       fonts: () => <button>Project fonts</button>,
@@ -63,21 +67,93 @@ it("keeps native controls and mounts only the active resource action, with legac
     sourceLabels: { places: "Project places" },
     resources: (_, panel) => <div>Legacy wrapper{panel}</div>,
   })
-  const action = ui.getByText("Add project")
-  expect(action.closest("footer")?.previousElementSibling?.contains(ui.getByText("No active sources."))).toBe(true)
+  expect(ui.queryByText("Add project")).toBeNull()
+  const sources = await openAdd()
+  sources.getByRole("tab", { name: "From project", selected: true })
+  fireEvent.click(sources.getByRole("tab", { name: "Add manually" }))
+  const id = sources.getAllByRole("textbox")[0]
+  fireEvent.change(id, { target: { value: "custom-source" } })
+  fireEvent.blur(id)
+  fireEvent.click(sources.getByRole("tab", { name: "From project" }))
+  fireEvent.click(sources.getByRole("tab", { name: "Add manually" }))
+  sources.getByDisplayValue("custom-source")
+  fireEvent.click(sources.getByRole("tab", { name: "From project" }))
+  const action = sources.getByRole("button", { name: "Add project" })
   act(() => editor.uiStore.setState({ sourceNames: { places: "External places" } }))
   fireEvent.click(action)
   ui.getByRole("button", { name: "More actions" })
   expect(ui.getByRole("button", { name: /Project places · places/ }).textContent).toMatch(/1 layer/)
   switchTo("Fonts")
-  await ui.findByText("Project fonts", {}, { timeout: 5000 })
-  expect(ui.queryByText("Add project")).toBeNull()
-  ui.getByText("No fonts available.")
+  const fonts = await openAdd("Add font")
+  fonts.getByText("Project fonts")
+  expect(fonts.queryByText("Add project")).toBeNull()
+  fireEvent.click(fonts.getByRole("tab", { name: "Add manually" }))
+  fonts.getByRole("textbox", { name: "Glyphs URL" })
+  fireEvent.click(fonts.getByRole("button", { name: "Cancel" }))
   switchTo("Icons")
   await ui.findByText("No icons available.", {}, { timeout: 5000 })
   ui.getByText("Legacy wrapper")
   expect(ui.queryByText("Project fonts")).toBeNull()
   expect(root.querySelector("footer")).toBeNull()
+  const icons = await openAdd("Add icons")
+  expect(icons.queryByRole("tab")).toBeNull()
+  icons.getByRole("textbox", { name: "Sprite URL" })
+})
+
+it("accepts only the current icon picker and leaves edits and null actions on the native form", async () => {
+  const sprite = "https://example.test/icons"
+  let picker!: WorkbenchResourceContext
+  const { editor, switchTo, openAdd, ui } = await mount({
+    resourceActions: {
+      sources: () => null,
+      icons: context => {
+        picker = context
+        return <button onClick={() => context.commit({ ...context.style, sprite })}>Project icons</button>
+      },
+    },
+  })
+  const sources = await openAdd()
+  expect(sources.queryByRole("tab")).toBeNull()
+  sources.getByText("Source ID")
+  fireEvent.click(sources.getByRole("button", { name: "Close" }))
+  switchTo("Icons")
+  const icons = await openAdd("Add icons")
+  const pending = picker
+  fireEvent.click(icons.getByRole("tab", { name: "Add manually" }))
+  const field = icons.getByRole("textbox", { name: "Sprite URL" })
+  fireEvent.change(field, { target: { value: "/my-icons" } })
+  fireEvent.click(icons.getByRole("tab", { name: "From project" }))
+  expect(pending.commit({ ...pending.style, sprite })).toBe(false)
+  fireEvent.click(icons.getByRole("tab", { name: "Add manually" }))
+  icons.getByDisplayValue("/my-icons")
+  fireEvent.click(icons.getByRole("tab", { name: "From project" }))
+  fireEvent.click(icons.getByRole("button", { name: "Project icons" }))
+  expect(editor.state.mapStyle.sprite).toBe(sprite)
+  fireEvent.click(await ui.findByRole("button", { name: /Sprite sheet/ }))
+  const edit = within(await screen.findByRole("dialog", { name: "Edit sprite" }))
+  expect(edit.queryByRole("tab")).toBeNull()
+  edit.getByDisplayValue(sprite)
+})
+
+it("keeps the Chinese manual font form usable when a project plugin is installed", async () => {
+  const { openAdd, switchTo, editor } = await mount({
+    fonts: async () => ({}),
+    resourceActions: { fonts: () => <span>项目字体库</span> },
+  })
+  await act(async () => { await i18n.changeLanguage("zh") })
+  switchTo("字体")
+  const dialog = await openAdd("添加字体")
+  dialog.getByText("项目字体库")
+  const project = dialog.getByRole("tab", { name: "从项目选择", selected: true })
+  act(() => project.focus())
+  fireEvent.keyDown(project, { key: "ArrowRight" })
+  const manual = dialog.getByRole("tab", { name: "手动添加" })
+  await waitFor(() => expect(document.activeElement === manual).toBe(true))
+  fireEvent.click(manual)
+  const glyphs = "https://example.test/fonts/{fontstack}/{range}.pbf"
+  fireEvent.change(dialog.getByRole("textbox", { name: "字体服务地址" }), { target: { value: glyphs } })
+  fireEvent.click(dialog.getByRole("button", { name: "添加" }))
+  expect(editor.state.mapStyle.glyphs).toBe(glyphs)
 })
 
 it("commits one isolated edit and rejects stale, invalid and unmounted picker results", async () => {
@@ -95,18 +171,22 @@ it("commits one isolated edit and rejects stale, invalid and unmounted picker re
   const second = actions()
   const a = await mount({ resourceActions: { sources: first.sources } })
   const b = await mount({ resourceActions: { sources: second.sources } })
+  await a.openAdd()
   const initial = first.read()
   initial.style.name = "detached"
   expect(a.editor.state.mapStyle.name).toBeUndefined()
   expect(initial.commit({ ...initial.style, id: "other" })).toBe(false)
   expect(initial.commit({ ...initial.style, layers: [{ id: "bad", type: "circle", source: "missing" }] })).toBe(false)
   act(() => expect(addProject(initial)).toBe(true))
-  expect(second.read().style.layers).toEqual([])
+  expect(b.editor.state.mapStyle.layers).toEqual([])
+  const reopened = await a.openAdd()
   expect(first.read().style.layers).toEqual([{ id: "cities", type: "circle", source: "places" }])
   const added = first.read()
   added.style.layers[0].id = "detached"
   expect(a.editor.state.mapStyle.layers[0].id).toBe("cities")
+  fireEvent.click(reopened.getByRole("button", { name: "Close" }))
   fireEvent.click(a.ui.getByText("Undo edit"))
+  await a.openAdd()
   expect(first.read().style.layers).toEqual([])
   expect(first.read().style.sources).toEqual({})
   expect(addProject(initial)).toBe(false)
@@ -114,24 +194,30 @@ it("commits one isolated edit and rejects stale, invalid and unmounted picker re
   expect(first.read().style.layers[0].id).toBe("cities")
   expect(first.read().style.sources.places.type).toBe("geojson")
   expect(added.commit(added.style)).toBe(false)
-  const pending = second.read()
-  b.switchTo("Icons")
-  b.switchTo("Data Sources")
-  expect(addProject(pending)).toBe(false)
   const late = first.read()
   mounts.shift()?.()
   expect(late.commit({ ...late.style, name: "late" })).toBe(false)
+  const dialog = await b.openAdd()
+  const pending = second.read()
+  fireEvent.click(dialog.getByRole("button", { name: "Close" }))
+  await b.openAdd()
+  expect(addProject(pending)).toBe(false)
+  const previousPanel = second.read()
+  act(() => b.editor.uiStore.getState().setActiveSideView("icons"))
+  act(() => b.editor.uiStore.getState().setActiveSideView("sources"))
+  expect(addProject(previousPanel)).toBe(false)
   act(() => expect(addProject(second.read())).toBe(true))
 })
 
 it("fits the originating map after a successful pick and ignores obsolete camera requests", async () => {
   let picker!: WorkbenchResourceContext
-  const { editor } = await mount({
+  const { editor, openAdd } = await mount({
     resourceActions: { sources: context => {
       picker = context
       return <button>Pick places</button>
     } },
   })
+  await openAdd()
   const map = { fitBounds: vi.fn() } as unknown as Parameters<typeof editor.handleMapLoaded>[0]
   act(() => editor.handleMapLoaded(map))
   const picked = picker
@@ -148,7 +234,7 @@ it("lets hosts record project links after acceptance and before the draft is wri
   let picker!: WorkbenchResourceContext
   const links: string[] = []
   const writes: string[][] = []
-  const { ui, editor } = await mount({
+  const { ui, editor, openAdd } = await mount({
     async createStore(_changed, _confirm, _initial, { open }) {
       const savedStyle = { version: 8 as const, id: "catalog", sources: {}, layers: [] }
       open({ savedStyle })
@@ -166,6 +252,7 @@ it("lets hosts record project links after acceptance and before the draft is wri
       return <button>Browse places</button>
     } },
   })
+  await openAdd()
   act(() => {
     if (addProject(picker)) links.push("places")
   })
@@ -179,14 +266,15 @@ it("lets hosts record project links after acceptance and before the draft is wri
 
 it("disables editing while the editor is unavailable and checks again on completion", async () => {
   let picker!: WorkbenchResourceContext
-  const { ui, editor } = await mount({
+  const { editor, openAdd } = await mount({
     resourceActions: { sources: context => {
       picker = context
       return <button disabled={!context.canEdit}>Pick source</button>
     } },
   })
+  const dialog = await openAdd()
   const before = picker
-  const button = ui.getByText("Pick source")
+  const button = dialog.getByText("Pick source")
   act(() => editor.uiStore.getState().setDraftErrors("code", ["Invalid JSON"]))
   expect(button).toHaveProperty("disabled", true)
   expect(addProject(before)).toBe(false)
@@ -212,7 +300,8 @@ it("shows native resources with no action footer when a host supplies storage on
 
 it("invalidates a picker when map-only mode or a map tool hides its panel", async () => {
   let current!: WorkbenchResourceContext
-  const { editor } = await mount({ resourceActions: { sources: ctx => { current = ctx; return null } } })
+  const { editor, openAdd } = await mount({ resourceActions: { sources: ctx => { current = ctx; return <span>Pick</span> } } })
+  await openAdd()
   const first = current
   act(() => editor.uiStore.getState().setPanelsVisible(false))
   expect(current.canEdit).toBe(false)
@@ -234,7 +323,8 @@ it("refreshes the active font service without changing the document or another w
   } } })
   const b = await mount()
   a.switchTo("Fonts")
-  await a.ui.findByText("Project fonts", {}, { timeout: 5000 })
+  const dialog = await a.openAdd("Add font")
+  dialog.getByText("Project fonts")
   const glyphs = "https://example.test/{fontstack}/{range}.pbf"
   const initial = context
   expect(initial.setFontLabels?.(glyphs, { a: "A" })).toBe(false)
@@ -244,10 +334,12 @@ it("refreshes the active font service without changing the document or another w
   })
   expect(a.editor.uiStore.getState().fontNames).toEqual({ a: "A" })
   expect(b.editor.uiStore.getState().fontNames).toEqual({})
+  await a.openAdd("Add font")
   const revision = context.revision
   act(() => { context.setFontLabels?.(glyphs, {}) })
   expect(a.editor.uiStore.getState().spec.$root.glyphs?.values).toEqual([])
   expect(context.revision).toBe(revision)
+  fireEvent.click(screen.getByRole("button", { name: "Close" }))
   a.switchTo("Icons")
   expect(initial.setFontLabels?.(glyphs, { b: "B" })).toBe(false)
 })
