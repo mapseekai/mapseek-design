@@ -5,8 +5,8 @@ import { InputNumber } from "../ui/components/input-number"
 
 type Stroke = Pick<StylePreset, "strokeColor" | "strokeWidth">
 
-export function PresetSwatch({ preset, type = "fill" }: {
-  preset: Stroke & { fillColor?: string }
+export function PresetSwatch({ preset, type = preset.type ?? "fill" }: {
+  preset: Stroke & { fillColor?: string; type?: "line" | "fill" }
   type?: "fill" | "circle" | "line"
 }) {
   const width = Math.min(preset.strokeWidth, 8)
@@ -35,15 +35,20 @@ export function PresetColor({ label, color, onChange }: {
   )
 }
 
-export function StrokeFields({ stroke, onChange }: { stroke: Stroke; onChange(value: Stroke): void }) {
+export function StrokeFields({ stroke, line, onChange }: {
+  stroke: Stroke
+  line?: boolean
+  onChange(value: Stroke): void
+}) {
   const { t } = useTranslation()
+  const widthLabel = line ? t("Line width") : t("Border width")
   return (
     <>
-      <PresetColor label={t("Border color")} color={stroke.strokeColor}
+      <PresetColor label={line ? t("Line color") : t("Border color")} color={stroke.strokeColor}
         onChange={strokeColor => onChange({ ...stroke, strokeColor })} />
       <div className="flex min-w-0 flex-col gap-1.5">
-        <span className="text-body-sm-medium">{t("Border width")}</span>
-        <InputNumber controlSize="sm" min={0} step={0.5} unit="px" aria-label={t("Border width")}
+        <span className="text-body-sm-medium">{widthLabel}</span>
+        <InputNumber controlSize="sm" min={0} step={0.5} unit="px" aria-label={widthLabel}
           value={stroke.strokeWidth} onValueChange={width => onChange({ ...stroke, strokeWidth: width ?? 0 })} />
       </div>
     </>

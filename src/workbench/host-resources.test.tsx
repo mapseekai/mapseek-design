@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, expect, it, vi } from "vitest"
-import { addStyleLibrary, mountDesignWorkbench, type StyleLibrary, type WorkbenchHost, type WorkbenchResourceContext } from "./index"
+import { addStyleLibrary, mountDesignWorkbench, type StyleLibrary, type StyleLibraryImportContext, type WorkbenchHost, type WorkbenchResourceContext } from "./index"
 import { presetId, readPresets } from "./lib/style-library"
 import { createDemoHost } from "../../demo/host"
 import i18n from "./i18n"
@@ -442,12 +442,15 @@ it("reuses a library in a second workbench through the demo host", async () => {
   const { styleLibrarySave, resourceActions } = createDemoHost()
   const first = await mount({ styleLibrarySave })
   first.switchTo("Styles")
-  const local = await first.openAdd("Import library")
+  await first.ui.findByText("No styles yet.")
+  expect(first.ui.queryByRole("button", { name: "Import library" })).toBeNull()
+  const local = await first.openAdd("Add style")
+  fireEvent.click(local.getByRole("button", { name: "Import library" }))
   const field = local.getByRole("textbox", { name: "Style library JSON" })
   fireEvent.change(field, { target: { value: "{}" } })
   const submit = local.getByRole("button", { name: "Import library" })
   expect(submit).toHaveProperty("disabled", true)
-  const preset = { name: "Canal", fillColor: "blue", strokeColor: "black", strokeWidth: 1 }
+  const preset = { name: "Canal", type: "line", strokeColor: "black", strokeWidth: 1 }
   fireEvent.change(field, { target: { value: JSON.stringify({ name: "Local", presets: [preset] }) } })
   fireEvent.click(submit)
   const share = await first.openAdd("Save to project")
@@ -459,4 +462,90 @@ it("reuses a library in a second workbench through the demo host", async () => {
   fireEvent.click(project.getByRole("button", { name: "添加Project water" }))
   expect(readPresets(second.editor.state.mapStyle.metadata)).toMatchObject([{ ...preset, library: "Project water" }])
   localStorage.removeItem("mapseek:demo:project-libraries:v1")
+}, 15000)
+
+it("edits only one geometry at a time and offers matching styles in the layer picker", async () => {
+  const { ui, switchTo, openAdd, editor } = await mount()
+  switchTo("Styles")
+  const add = await openAdd("Add style")
+  fireEvent.change(add.getByRole("textbox", { name: "Style name" }), { target: { value: "Boulevard" } })
+  fireEvent.change(add.getByRole("textbox", { name: "Fill color" }), { target: { value: "#345678" } })
+  fireEvent.click(add.getByRole("button", { name: "Line style" }))
+  expect(add.queryByText("Fill color")).toBeNull()
+  expect(add.queryByText("Border color")).toBeNull()
+  fireEvent.change(add.getByRole("textbox", { name: "Line color" }), { target: { value: "#F09E12" } })
+  const width = add.getByLabelText("Line width")
+  fireEvent.change(width, { target: { value: "3" } })
+  fireEvent.blur(width)
+  fireEvent.click(add.getByRole("button", { name: "Area style" }))
+  expect(add.getByRole("textbox", { name: "Fill color" })).toHaveProperty("value", "#345678")
+  fireEvent.click(add.getByRole("button", { name: "Line style" }))
+  fireEvent.click(add.getByRole("button", { name: "Save" }))
+  const [line] = readPresets(editor.state.mapStyle.metadata)
+  expect(line).toMatchObject({ type: "line", strokeColor: "#F09E12", strokeWidth: 3 })
+  expect(line).not.toHaveProperty("fillColor")
+  fireEvent.click(ui.getByRole("button", { name: /^Boulevard/ }))
+  const edit = within(await screen.findByRole("dialog", { name: "Edit style" }))
+  edit.getByRole("button", { name: "Line style", pressed: true })
+  expect(edit.queryByText("Import library")).toBeNull()
+  fireEvent.click(edit.getByRole("button", { name: "Cancel" }))
+  const area = await openAdd("Add style")
+  fireEvent.change(area.getByRole("textbox", { name: "Style name" }), { target: { value: "Meadow" } })
+  fireEvent.click(area.getByRole("button", { name: "Save" }))
+  fireEvent.click(ui.getByRole("combobox", { name: "Style type" }))
+  fireEvent.keyDown(await screen.findByRole("option", { name: "Line style" }), { key: "Enter" })
+  expect(ui.queryByText("Meadow")).toBeNull()
+  ui.getByText("Boulevard")
+  const another = await openAdd("Add style")
+  another.getByRole("button", { name: "Line style", pressed: true })
+  fireEvent.click(another.getByRole("button", { name: "Cancel" }))
+  act(() => editor.onStyleChanged({
+    ...editor.state.mapStyle, sources: { geo: { type: "geojson", data: { type: "FeatureCollection", features: [] } } },
+    layers: [{ id: "road", type: "line", source: "geo" }, { id: "field", type: "fill", source: "geo" }],
+  }))
+  act(() => editor.onLayerSelect(0))
+  fireEvent.click(ui.getByRole("button", { name: "Choose a style" }))
+  expect(screen.queryByText("Meadow")).toBeNull()
+  fireEvent.click(await screen.findByRole("button", { name: /Boulevard/ }))
+  expect(editor.state.mapStyle.layers[0].paint).toMatchObject({ "line-color": "#F09E12", "line-width": 3 })
+  act(() => editor.onLayerSelect(1))
+  fireEvent.click(ui.getByRole("button", { name: "Choose a style" }))
+  expect(screen.queryByText("Boulevard")).toBeNull()
+  fireEvent.click(await screen.findByRole("button", { name: /Meadow/ }))
+  expect(editor.state.mapStyle.layers[1].paint).toHaveProperty("fill-color")
+}, 20000)
+
+it("scopes the library import slot to Add style and keeps the manual form while navigating", async () => {
+  let current!: StyleLibraryImportContext
+  const library: StyleLibrary = { name: "City", presets: [{ name: "Street", type: "line", strokeColor: "orange", strokeWidth: 3 }] }
+  const { switchTo, editor, openAdd } = await mount({
+    resourceActions: { styles: () => <span>Project styles</span> },
+    styleLibraryImport: context => {
+      current = context
+      return <button onClick={() => context.commit(library)}>Custom import</button>
+    },
+  })
+  switchTo("Styles")
+  const dialog = await openAdd("Add style")
+  dialog.getByText("Project styles")
+  expect(dialog.queryByText("Custom import")).toBeNull()
+  fireEvent.click(dialog.getByRole("tab", { name: "Add manually" }))
+  fireEvent.change(dialog.getByRole("textbox", { name: "Style name" }), { target: { value: "In progress" } })
+  fireEvent.click(dialog.getByRole("button", { name: "Import library" }))
+  expect(dialog.queryByLabelText("Style library JSON")).toBeNull()
+  const first = current
+  expect(first.commit({ name: "Invalid", presets: [] })).toBe(false)
+  fireEvent.click(dialog.getByRole("button", { name: "Back to style" }))
+  dialog.getByDisplayValue("In progress")
+  expect(first.commit(library)).toBe(false)
+  fireEvent.click(dialog.getByRole("button", { name: "Import library" }))
+  const second = current
+  fireEvent.click(dialog.getByRole("tab", { name: "From project" }))
+  fireEvent.click(dialog.getByRole("tab", { name: "Add manually" }))
+  expect(second.commit(library)).toBe(false)
+  fireEvent.click(dialog.getByText("Custom import"))
+  expect(readPresets(editor.state.mapStyle.metadata)).toMatchObject(library.presets)
+  expect(current.commit(library)).toBe(false)
+  act(() => editor.onUndo())
+  expect(readPresets(editor.state.mapStyle.metadata)).toEqual([])
 }, 15000)

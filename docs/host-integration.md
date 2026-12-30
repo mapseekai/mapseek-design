@@ -127,29 +127,34 @@ Keep the context captured when the picker opens. Its `style` is a detached snaps
 
 ### Reusable layer styles
 
-Use **Styles → Add style → Add manually** to create a named fill and border. Choose it in the **Style** tab of a fill, circle or line layer. Lines use the border color and width. Applying a solid style replaces conflicting patterns, line gradients and native fill outlines. Other settings, including circle radius and layer opacity, stay in place.
+Open **Styles → Add style**. **From project** uses the same optional picker slot as fonts and data sources. **Add manually** opens the native form, which also appears directly when the project slot is absent. Choose **Area style** for a fill and border on a polygon or circle, or **Line style** for a line color and width. Filter the library by type or choose a compatible style from the layer's **Style** tab.
+
+New area styles use `type: "fill"` and require `fillColor`. Use `type: "line"` and omit `fillColor` for lines. Both use `strokeColor` and `strokeWidth`. Older entries without a type remain available for both geometries. Saving a change of type unlinks any incompatible layers and preserves their appearance.
+
+Applying a solid style replaces conflicting patterns, line gradients and native fill outlines. Other settings, including circle radius and layer opacity, stay in place.
 
 Changes to a local style update all its linked layers in one undo step. Editing a linked property directly unlinks just that layer. Removing the style or unlinking it keeps the current appearance. To support variable polygon border widths, the workbench writes a standard MapLibre line immediately above its fill, except at zero width. The editor moves and hides both together. Preserve the map and layer metadata (keys starting with `mapseek:`) and generated lines when saving. Exported maps render without the plugin.
 
-**Import library**, **Export library** and both host slots use the same portable JSON format.
+Choose **Import library** in the manual form to load a file or paste JSON. The import and export controls and all three host slots use the same format. Try the [riverfront library](examples/riverfront.styles.json) with the built-in demo map.
 
 ```json
 {
   "name": "Land use",
   "presets": [
-    { "name": "Park", "fillColor": "#b8e2c5", "strokeColor": "#308367", "strokeWidth": 2 }
+    { "type": "fill", "name": "Park", "fillColor": "#b8e2c5", "strokeColor": "#308367", "strokeWidth": 2 },
+    { "type": "line", "name": "Trail", "strokeColor": "#89643b", "strokeWidth": 1.5 }
   ]
 }
 ```
 
 Use a nonempty library name, unique nonempty style names, MapLibre colors and finite nonnegative pixel widths. `parseStyleLibrary` returns a sanitized copy or `null`. `addStyleLibrary` returns a new map snapshot for valid additions and throws on invalid data. Imports skip identical styles and suffix conflicting names, leaving local changes intact. Updating a project library does not rewrite maps that already imported it.
 
-The host provides the two components in this example. Install either slot independently and merge `styles` with any existing resource actions.
+The host provides the components below. Install any of these slots independently and merge `styles` with existing resource actions.
 
 ```tsx
 import { addStyleLibrary, parseStyleLibrary, type WorkbenchHost } from "@mapseekai/mapseek-design/workbench"
 
-const slots: Pick<WorkbenchHost, "resourceActions" | "styleLibrarySave"> = {
+const slots: Pick<WorkbenchHost, "resourceActions" | "styleLibraryImport" | "styleLibrarySave"> = {
   resourceActions: {
     styles: ctx => <ProjectLibraries
       disabled={!ctx.canEdit}
@@ -159,10 +164,14 @@ const slots: Pick<WorkbenchHost, "resourceActions" | "styleLibrarySave"> = {
       }}
     />,
   },
+  styleLibraryImport: ({ canEdit, commit }) =>
+    <ImportLibrary disabled={!canEdit} onImport={commit} />,
   styleLibrarySave: ({ library, close }) =>
     <SaveLibrary library={library} onSuccess={close} />,
 }
 ```
+
+`resourceActions.styles` receives the standard project resource context. Its `commit` accepts the updated map. To replace the manual import form, supply `styleLibraryImport`. Its `commit` accepts just a `StyleLibrary` and returns `true` after a successful import. The editor validates and merges the library as one undoable change. Invalid, duplicate or stale submissions return `false`. Returning to the form, leaving the tab or closing the dialog invalidates pending imports. Omit this slot or return `null` to keep the built-in JSON importer.
 
 **Save to project** passes all local styles from the panel or one from a style's menu. The save slot receives just the portable library and a close callback. Choose the destination in the host, check access, handle conflicts and call `close()` after persistence succeeds. Show any errors inside the slot. The [demo host](../demo/style-library.tsx) uses browser storage at `?host=1`. Connect your own shared storage for use across devices or accounts.
 

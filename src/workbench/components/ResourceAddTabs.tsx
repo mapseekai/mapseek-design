@@ -11,7 +11,7 @@ export type ProjectPicker = {
 type Props = {
   project?: ProjectPicker
   onAdded(): void
-  children: ReactElement
+  children: ReactElement | ((active: boolean) => ReactElement)
   inset?: boolean
 }
 
@@ -46,7 +46,8 @@ export default function ResourceAddTabs(props: Props) {
     commit,
   })
 
-  if (!content) return children
+  const manual = typeof children === "function" ? children(!content || tab.value === "manual") : children
+  if (!content) return manual
 
   return (
     <Tabs value={tab.value} onValueChange={value => setTab({ value })} variant="flush">
@@ -60,7 +61,7 @@ export default function ResourceAddTabs(props: Props) {
         <div ref={panelRef} className={inset ? "p-4" : undefined}>{content}</div>
       </TabsContent>
       <TabsContent value="manual" keepMounted>
-        {children}
+        {manual}
       </TabsContent>
     </Tabs>
   )

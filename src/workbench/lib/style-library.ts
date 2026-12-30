@@ -5,14 +5,18 @@ import isEqual from "lodash.isequal"
 
 export type StylePreset = {
   name: string
-  fillColor: string
   strokeColor: string
   strokeWidth: number
-}
+} & (
+  // Previously saved libraries have no type and remain usable on either geometry.
+  | { type?: "fill"; fillColor: string }
+  | { type: "line"; fillColor?: never }
+)
 
 /** Portable, independent of the map's layer IDs, sources and credentials. */
 export type StyleLibrary = { name: string; presets: StylePreset[] }
 export type SavedPreset = StylePreset & { id: string; library?: string }
+export type StyleLibraryImportContext = { canEdit: boolean; commit(library: StyleLibrary): boolean }
 export type StyleLibrarySaveContext = { library: StyleLibrary; close(): void }
 
 const libraryKey = "mapseek:style-library"
@@ -42,12 +46,22 @@ function validStroke(item: Record<string, unknown>): boolean {
 
 export function isStylePreset(value: unknown): value is StylePreset {
   const item = record(value)
-  return hasName(item.name) && isPresetColor(item.fillColor) && validStroke(item)
+  if (!hasName(item.name) || !validStroke(item)) return false
+  if (item.type === "line") return item.fillColor === undefined
+  return (item.type === undefined || item.type === "fill") && isPresetColor(item.fillColor)
 }
 
 // Explicitly copy only portable fields across the host/file boundary.
-export function portablePreset({ name, fillColor, strokeColor, strokeWidth }: StylePreset): StylePreset {
-  return { name: name.trim(), fillColor, strokeColor, strokeWidth }
+export function portablePreset(preset: StylePreset): StylePreset {
+  const { type, name, strokeColor, strokeWidth } = preset
+  const common = { name: name.trim(), strokeColor, strokeWidth }
+  if (type === "line") return { ...common, type }
+  return { ...common, ...(type && { type }), fillColor: preset.fillColor }
+}
+
+export function supportsLayer(preset: StylePreset, type: Layer["type"]): boolean {
+  if (type === "line") return preset.type !== "fill"
+  return (type === "fill" || type === "circle") && preset.type !== "line"
 }
 
 export function parseStyleLibrary(input: unknown): StyleLibrary | null {
@@ -127,6 +141,7 @@ export function setFillStroke(layer: FillLayerSpecification, stroke?: Stroke): L
 }
 
 export function applyPreset(layer: Layer, preset: SavedPreset): Layer {
+  if (!supportsLayer(preset, layer.type)) return layer
   const { fillColor, strokeColor, strokeWidth } = preset
   if (layer.type === "fill") {
     const paint = { ...layer.paint, "fill-color": fillColor }
@@ -155,7 +170,10 @@ export function savePreset(style: StyleSpecificationWithId, preset: SavedPreset)
   entries[index] = preset
   return withPresets({
     ...style,
-    layers: style.layers.map(layer => presetId(layer) === preset.id ? applyPreset(layer, preset) : layer),
+    layers: style.layers.map(layer => {
+      if (presetId(layer) !== preset.id) return layer
+      return supportsLayer(preset, layer.type) ? applyPreset(layer, preset) : detachPreset(layer)
+    }),
   }, entries)
 }
 
@@ -167,9 +185,10 @@ export function removePreset(style: StyleSpecificationWithId, id: string): Style
 }
 
 function matches(layer: Layer, preset: SavedPreset) {
+  if (!supportsLayer(preset, layer.type)) return false
   const { fillColor, strokeColor, strokeWidth } = preset
   if (layer.type === "circle") return layer.paint?.["circle-color"] === fillColor &&
-    layer.paint["circle-stroke-color"] === strokeColor && layer.paint["circle-stroke-width"] === strokeWidth
+    layer.paint?.["circle-stroke-color"] === strokeColor && layer.paint["circle-stroke-width"] === strokeWidth
   if (layer.type === "line") return layer.paint?.["line-color"] === strokeColor &&
     layer.paint["line-width"] === strokeWidth && !layer.paint["line-pattern"] && !layer.paint["line-gradient"]
   const stroke = fillStroke(layer)

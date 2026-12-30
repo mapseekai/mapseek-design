@@ -14,7 +14,7 @@ export {
 export { createMemoryRecords } from "./lib/memory-records"
 export type { WorkbenchEdit, EditRevision, WorkbenchEditAssociation, WorkbenchSaveContext } from "./lib/workbench-edits"
 export type { StyleSpecificationWithId, StyleStorage } from "./lib/definitions"
-export { addStyleLibrary, parseStyleLibrary, type StyleLibrary, type StylePreset, type StyleLibrarySaveContext } from "./lib/style-library"
+export { addStyleLibrary, parseStyleLibrary, type StyleLibrary, type StylePreset, type StyleLibraryImportContext, type StyleLibrarySaveContext } from "./lib/style-library"
 export type { WorkbenchDocument, WorkbenchHost, WorkbenchResourceContext, WorkbenchStoreContext } from "./components/App"
 export type { WorkbenchChat } from "./lib/workbench-chat"
 export type { WorkbenchBuffer } from "./lib/workbench-buffers"

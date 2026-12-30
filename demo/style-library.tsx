@@ -13,14 +13,19 @@ import { Select } from "../src/workbench/ui/components/select"
 const storageKey = "mapseek:demo:project-libraries:v1"
 const examples: StyleLibrary[] = [
   { name: "自然地貌", presets: [
-    { name: "滨水公园", fillColor: "#B8E2C5", strokeColor: "#308367", strokeWidth: 2 },
-    { name: "河流湖泊", fillColor: "#A3D6F1", strokeColor: "#377EB9", strokeWidth: 1.5 },
-    { name: "浅滩", fillColor: "#F3E4BC", strokeColor: "#BB8849", strokeWidth: 1 },
+    { name: "滨水公园", type: "fill", fillColor: "#B8E2C5", strokeColor: "#308367", strokeWidth: 2 },
+    { name: "河流湖泊", type: "fill", fillColor: "#A3D6F1", strokeColor: "#377EB9", strokeWidth: 1.5 },
+    { name: "浅滩", type: "fill", fillColor: "#F3E4BC", strokeColor: "#BB8849", strokeWidth: 1 },
+  ] },
+  { name: "道路与边界", presets: [
+    { name: "主干道", type: "line", strokeColor: "#D98125", strokeWidth: 4 },
+    { name: "滨水步道", type: "line", strokeColor: "#178775", strokeWidth: 2 },
+    { name: "行政边界", type: "line", strokeColor: "#7651A5", strokeWidth: 1.5 },
   ] },
   { name: "城市规划", presets: [
-    { name: "居住用地", fillColor: "#FFE2A4", strokeColor: "#D08832", strokeWidth: 1 },
-    { name: "公共设施", fillColor: "#E0D7F7", strokeColor: "#8560B6", strokeWidth: 2 },
-    { name: "重点区域", fillColor: "rgba(239, 117, 98, 0.35)", strokeColor: "#C34734", strokeWidth: 3 },
+    { name: "居住用地", type: "fill", fillColor: "#FFE2A4", strokeColor: "#D08832", strokeWidth: 1 },
+    { name: "公共设施", type: "fill", fillColor: "#E0D7F7", strokeColor: "#8560B6", strokeWidth: 2 },
+    { name: "重点区域", type: "fill", fillColor: "rgba(239, 117, 98, 0.35)", strokeColor: "#C34734", strokeWidth: 3 },
   ] },
 ]
 

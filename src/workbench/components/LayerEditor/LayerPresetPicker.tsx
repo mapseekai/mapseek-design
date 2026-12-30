@@ -2,7 +2,7 @@ import { IconCheck, IconChevronDown, IconLinkOff, IconPalette } from "@tabler/ic
 import type { FillLayerSpecification, LayerSpecification } from "maplibre-gl"
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
-import { applyPreset, detachPreset, fillStroke, isPresetColor, presetId, readPresets, setFillStroke } from "../../lib/style-library"
+import { applyPreset, detachPreset, fillStroke, isPresetColor, presetId, readPresets, setFillStroke, supportsLayer } from "../../lib/style-library"
 import { useEditorUiApi } from "../../lib/store/editor-ui-store"
 import { Button } from "../../ui/components/button"
 import { Input } from "../../ui/components/input"
@@ -63,7 +63,7 @@ export function LayerPresetPicker({ metadata, layer, onChange }: Props) {
   const ui = useEditorUiApi()
   const type = layer.type
   if (type !== "fill" && type !== "line" && type !== "circle") return null
-  const presets = readPresets(metadata)
+  const presets = readPresets(metadata).filter(p => supportsLayer(p, type))
   const current = presets.find(p => p.id === presetId(layer))
   const matches = presets.filter(p => [p.name, p.library].some(v => v?.toLowerCase().includes(search.trim().toLowerCase())))
   const unlink = t("Unlink style")
@@ -84,7 +84,7 @@ export function LayerPresetPicker({ metadata, layer, onChange }: Props) {
                 <Input type="search" aria-label={t("Search styles")} placeholder={t("Search styles")}
                   value={search} onChange={event => setSearch(event.target.value)} />
                 <p className="text-body-sm text-muted-foreground">
-                  {type === "line" ? t("Lines use the border color and width.") : t("Edits to a preset update its linked layers.")}
+                  {t("Edits to a preset update its linked layers.")}
                 </p>
               </>
             )}
@@ -100,7 +100,7 @@ export function LayerPresetPicker({ metadata, layer, onChange }: Props) {
               ))}
               {!matches.length && (
                 <p className="py-2 text-center text-body-sm text-muted-foreground">
-                  {presets.length ? t("No matching styles.") : t("Create or import a style in the library first.")}
+                  {presets.length ? t("No matching styles.") : type === "line" ? t("Create or import a line style first.") : t("Create or import an area style first.")}
                 </p>
               )}
             </div>

@@ -1,7 +1,7 @@
 import { createStorageSession, type WorkbenchStorage } from "../lib/workbench-storage"
 import { WorkbenchEdits, type EditRevision, type WorkbenchEdit, type WorkbenchEditAssociation, type WorkbenchSaveContext } from "../lib/workbench-edits"
 import { WorkbenchHistory } from "./WorkbenchHistory"
-import { editableLayers, isPresetOutline, syncPresetLayers, type StyleLibrarySaveContext } from "../lib/style-library"
+import { editableLayers, isPresetOutline, syncPresetLayers, type StyleLibraryImportContext, type StyleLibrarySaveContext } from "../lib/style-library"
 import { validateLayerEdit } from "../lib/validate-layer-edit"
 import { toggleVisibility } from "../lib/layer-visibility"
 import React from "react"
@@ -259,6 +259,7 @@ export type WorkbenchHost = {
   fonts?(url: string): Promise<Record<string, string> | undefined>
   MapView?: React.ComponentType<React.ComponentProps<typeof MapMaplibreGl>>
   actions?(editor: App): React.ReactElement
+  styleLibraryImport?(context: StyleLibraryImportContext): React.ReactElement | null
   styleLibrarySave?(context: StyleLibrarySaveContext): React.ReactElement | null
   resourceActions?: Partial<Record<keyof typeof resourcePanels, (context: WorkbenchResourceContext) => React.ReactElement | null>>
   sourceLabels?: Readonly<Record<string, string>> |
@@ -2090,6 +2091,9 @@ export class App extends React.Component<AppProps, AppState> {
             <ResourcePanel
               sourceLabels={typeof labels === "function" ? labels(this.resourceContext("sources").style.sources) : labels}
               project={project}
+              libraryImport={activeSideView === "styles" ? {
+                context: project?.context ?? this.resourceContext("styles"), render: host?.styleLibraryImport,
+              } : undefined}
               styleLibrarySave={activeSideView === "styles" ? host?.styleLibrarySave : undefined}
               mapStyle={mapStyle}
               onStyleChanged={this.onStyleChanged}

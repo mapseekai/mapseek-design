@@ -91,3 +91,41 @@ it("updates linked layers together, including zero width, without changing detac
   expect(native.layers).toHaveLength(1)
   expect(fillStroke(native.layers[0])).toBeUndefined()
 })
+
+it("validates typed entries and preserves their geometry when saving and importing a mixed library", () => {
+  const line = { name: "Creek", type: "line" as const, strokeColor: "blue", strokeWidth: 2 }
+  const fill = { ...preset, type: "fill" as const }
+  const items = { name: "Water", presets: [line, fill] }
+  const result = addStyleLibrary(map, items)
+  const saved = readPresets(result.metadata)
+  expect(parseStyleLibrary({ ...items, presets: saved })).toEqual(parseStyleLibrary(items))
+  expect(saved[0]).not.toHaveProperty("fillColor")
+  expect(addStyleLibrary(result, items)).toBe(result)
+  expect(applyPreset(area, saved[0])).toBe(area)
+  const road = { id: "road", type: "line" as const, source: "land", "source-layer": "use" }
+  expect(applyPreset(road, fill)).toBe(road)
+  const circle = { ...road, type: "circle" as const }
+  expect(applyPreset(circle, saved[0])).toBe(circle)
+  expect(applyPreset(circle, fill).paint).toMatchObject({ "circle-color": fill.fillColor })
+  for (const type of ["fill", "unknown", 1, null]) {
+    expect(parseStyleLibrary({ ...items, presets: [{ ...line, type }] })).toBeNull()
+  }
+})
+
+it("keeps existing links on older maps until the user assigns a type, then preserves the other layers' paint", () => {
+  const original = styled()
+  const road = applyPreset({ id: "road", type: "line", source: "land", "source-layer": "use" }, preset)
+  const before = syncPresetLayers({ ...original, layers: [...original.layers, road] })
+  expect(presetId(before.layers[3])).toBe(preset.id)
+  const after = syncPresetLayers(savePreset(before, { ...preset, type: "fill", strokeWidth: 5 }))
+  expect(presetId(after.layers[3])).toBeUndefined()
+  expect(after.layers[3].paint).toEqual(road.paint)
+  expect(after.layers[1].paint).toMatchObject({ "line-width": 5 })
+  const converted = syncPresetLayers(savePreset(before, {
+    id: preset.id, type: "line", name: preset.name, strokeColor: "orange", strokeWidth: 2,
+  }))
+  expect(presetId(converted.layers[0])).toBeUndefined()
+  expect(converted.layers[1]).toEqual(before.layers[1])
+  expect(converted.layers[3].paint).toMatchObject({ "line-color": "orange" })
+  expect(validateStyleMin(converted)).toEqual([])
+})

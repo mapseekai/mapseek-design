@@ -1,4 +1,4 @@
-import { isPresetOutline, type StyleLibrarySaveContext } from "../lib/style-library"
+import { isPresetOutline, type StyleLibraryImportContext, type StyleLibrarySaveContext } from "../lib/style-library"
 import type { ProjectPicker } from "./ResourceAddTabs"
 import { BufferTarget } from "./WorkbenchBuffers"
 import React, { useState, useRef } from "react"
@@ -155,6 +155,10 @@ export type SourcesPanelProps = {
   onRetryMetadata?: () => void
   sourceLabels?: Readonly<Record<string, string>>
   project?: ProjectPicker
+  libraryImport?: {
+    context: ProjectPicker["context"]
+    render?(context: StyleLibraryImportContext): React.ReactElement | null
+  }
   styleLibrarySave?(context: StyleLibrarySaveContext): React.ReactElement | null
 }
 

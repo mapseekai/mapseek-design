@@ -127,29 +127,36 @@ function addSites({ style, canEdit, commit }: WorkbenchResourceContext) {
 
 ### 可复用的图层样式
 
-在「样式库 → 添加样式 → 手动添加」中将填充色、边框颜色和粗细保存为一套样式。在面、圆点或线图层的「样式」页签中直接选择。线图层取边框颜色与粗细。套用纯色样式会替换冲突的图案、线渐变和原生面描边，保留圆点半径、图层透明度等其他设置。
+在「样式库 → 添加样式」中，「从项目选择」沿用数据源和字体的项目资源插槽。「手动添加」中可选「面样式」或「线样式」。未提供项目选择器时直接进入手动表单。样式库支持按类型筛选，图层的「样式」页签只显示适用的样式。
+
+- **面样式**使用 `type: "fill"`，包含填充色 `fillColor`、边框颜色 `strokeColor` 和边框粗细 `strokeWidth`，适用于面和圆点图层。
+- **线样式**使用 `type: "line"`，只提供线条颜色 `strokeColor` 和线宽 `strokeWidth`，省略 `fillColor`。
+- 旧版未指定类型的通用样式仍适用于两种类型。保存类型切换时，不适用的图层会解除关联并保留原有外观。
+
+套用纯色样式会替换冲突的图案、线渐变和原生面描边，保留圆点半径、图层透明度等其他设置。
 
 修改当前地图中的样式会同步更新关联图层，一次撤销即可还原。直接修改组合内的属性会解除该图层的关联。解除关联或移除样式后，图层保留当前外观。为支持面图层的边框粗细，编辑器在填充层正上方写入一条标准 MapLibre 线图层，宽度为零时省略。两者在编辑器中一起移动和隐藏。保存时请保留地图和图层中以 `mapseek:` 开头的元数据及配套线图层。导出的地图无需插件即可渲染。
 
-「导入样式库」「导出样式库」及两个外部插槽共用以下 JSON 格式。
+在手动表单中点击「导入样式库」即可选择文件或粘贴 JSON。导入、导出和三个宿主插槽使用相同的样式库格式。可在内置示例地图中试用[滨江街区样式库](examples/riverfront.styles.json)。
 
 ```json
 {
   "name": "Land use",
   "presets": [
-    { "name": "Park", "fillColor": "#b8e2c5", "strokeColor": "#308367", "strokeWidth": 2 }
+    { "type": "fill", "name": "Park", "fillColor": "#b8e2c5", "strokeColor": "#308367", "strokeWidth": 2 },
+    { "type": "line", "name": "Trail", "strokeColor": "#89643b", "strokeWidth": 1.5 }
   ]
 }
 ```
 
 样式库和样式名称不能为空，同一库内的样式名称应唯一。颜色须符合 MapLibre 规范，粗细使用非负有限数值，单位为像素。`parseStyleLibrary` 返回只含标准字段的副本，格式无效时返回 `null`。`addStyleLibrary` 将新增样式写入新的地图快照，输入无效时抛出错误。重复导入会跳过相同样式，同名但内容不同的样式自动加序号。项目样式库更新后，之前导入的地图保留各自的副本。
 
-示例中的两个组件由宿主提供，两个插槽可独立接入。已有其他资源选择器时，把 `styles` 合并到 `resourceActions` 即可。
+示例中的组件由宿主提供，三个插槽可独立接入。已有其他资源选择器时，把 `styles` 合并到 `resourceActions` 即可。
 
 ```tsx
 import { addStyleLibrary, parseStyleLibrary, type WorkbenchHost } from "@mapseekai/mapseek-design/workbench"
 
-const slots: Pick<WorkbenchHost, "resourceActions" | "styleLibrarySave"> = {
+const slots: Pick<WorkbenchHost, "resourceActions" | "styleLibraryImport" | "styleLibrarySave"> = {
   resourceActions: {
     styles: ctx => <ProjectLibraries
       disabled={!ctx.canEdit}
@@ -159,10 +166,14 @@ const slots: Pick<WorkbenchHost, "resourceActions" | "styleLibrarySave"> = {
       }}
     />,
   },
+  styleLibraryImport: ({ canEdit, commit }) =>
+    <ImportLibrary disabled={!canEdit} onImport={commit} />,
   styleLibrarySave: ({ library, close }) =>
     <SaveLibrary library={library} onSuccess={close} />,
 }
 ```
+
+`resourceActions.styles` 使用标准项目资源上下文，`commit` 接收更新后的地图。`styleLibraryImport` 可替换手动表单中的导入界面，`commit` 只接收 `StyleLibrary`。编辑器校验后一次性导入并返回 `true`，支持一次撤销。数据无效、内容重复或版本已过期时返回 `false`。返回样式编辑、切换页签或关闭弹窗后，原导入操作失效。未提供此插槽或返回 `null` 时沿用内置 JSON 导入。
 
 面板上的「保存到项目」传递当前地图的全部样式，单个样式菜单中的同名操作只传递一套。保存插槽仅接收样式库和关闭回调。宿主负责选库、鉴权、处理同名冲突，写入成功后调用 `close()`，失败时在插槽内提示。[宿主演示](../demo/style-library.tsx)（`?host=1`）使用浏览器存储。跨设备或账号复用时，由宿主接入共享存储。
 
