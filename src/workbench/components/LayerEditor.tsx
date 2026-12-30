@@ -115,7 +115,8 @@ function LayerEditor({
             onLayerChanged={onLayerChanged}
             onChangeProperty={changeLayerProperty}
           />
-          <LayerPresetPicker layer={layer} metadata={styleMetadata} onChange={next => onLayerChanged(layerIndex, next)} />
+          <LayerPresetPicker layer={layer} metadata={styleMetadata}
+            sourceType={layerSource ? sources[layerSource]?.type : undefined} onChange={next => onLayerChanged(layerIndex, next)} />
           <LayerAppearanceEditor
             layer={layer}
             layerIndex={layerIndex}

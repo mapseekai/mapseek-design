@@ -127,25 +127,36 @@ Keep the context captured when the picker opens. Its `style` is a detached snaps
 
 ### Reusable layer styles
 
-Open **Styles → Add style**. **From project** uses the same optional picker slot as fonts and data sources. **Add manually** opens the native form, which also appears directly when the project slot is absent. Choose **Area style** for a fill and border on a polygon or circle, or **Line style** for a line color and width. Filter the library by type or choose a compatible style from the layer's **Style** tab.
+Open **Styles → Add style**. **From project** uses the same optional picker mechanism as fonts, icons and data sources. **Add manually** opens the native form, which appears directly when no picker is installed. Select the type, name the style and edit **Basic style**. Click the stroke previews to compare patterns. Expand **Advanced style** for additional controls. Choose a compatible style from the layer’s **Style** tab.
 
-New area styles use `type: "fill"` and require `fillColor`. Use `type: "line"` and omit `fillColor` for lines. Both use `strokeColor` and `strokeWidth`. Older entries without a type remain available for both geometries. Saving a change of type unlinks any incompatible layers and preserves their appearance.
-
-Applying a solid style replaces conflicting patterns, line gradients and native fill outlines. Other settings, including circle radius and layer opacity, stay in place.
-
-Changes to a local style update all its linked layers in one undo step. Editing a linked property directly unlinks just that layer. Removing the style or unlinking it keeps the current appearance. To support variable polygon border widths, the workbench writes a standard MapLibre line immediately above its fill, except at zero width. The editor moves and hides both together. Preserve the map and layer metadata (keys starting with `mapseek:`) and generated lines when saving. Exported maps render without the plugin.
-
-Choose **Import library** in the manual form to load a file or paste JSON. The import and export controls and all three host slots use the same format. Try the [riverfront library](examples/riverfront.styles.json) with the built-in demo map.
+The project picker (`resourceActions.styles`), custom import (`styleLibraryImport`), save slot (`styleLibrarySave`) and JSON files all use the same `StyleLibrary`. A single library can mix all four types. Choose **Import library** in the manual form to select a file or paste JSON. Try the [riverfront library](examples/riverfront.styles.json) with the demo map.
 
 ```json
 {
-  "name": "Land use",
+  "name": "Riverfront",
   "presets": [
-    { "type": "fill", "name": "Park", "fillColor": "#b8e2c5", "strokeColor": "#308367", "strokeWidth": 2 },
-    { "type": "line", "name": "Trail", "strokeColor": "#89643b", "strokeWidth": 1.5 }
+    { "type": "point", "name": "Stop", "radius": 6, "fillColor": "#fff", "strokeColor": "#ad4a26", "strokeWidth": 2 },
+    { "type": "line", "name": "Trail", "strokeColor": "#89643b", "strokeWidth": 2, "lineStyle": "short-dash" },
+    { "type": "fill", "name": "Park", "fillColor": "#b8e2c5", "strokeColor": "#308367", "strokeWidth": 1 },
+    { "type": "text", "name": "District", "textColor": "#234a62", "textSize": 16, "haloColor": "#fff", "haloWidth": 1 }
   ]
 }
 ```
+
+| Type | Target layer | Additional fields |
+| --- | --- | --- |
+| `point` | `circle` | `fillOpacity`, `strokeOpacity`, `blur`, `offsetX`, `offsetY` |
+| `line` | `line` | Stroke options below, `centerColor` to fill the gap in a double line, `arrowSpacing` for direction arrows, `gradientColor` for the end of a solid GeoJSON line |
+| `fill` | `fill` | Stroke options below, `fillOpacity`, `fillPattern` for a sprite on the target map. The pattern replaces the fill color. |
+| `text` | `symbol` with a `text-field` | `textFont` (ordered font names available to the map), `textOpacity`, `haloColor`, `haloWidth`, `haloBlur`, `letterSpacing` and `lineHeight` in em, `textRotate` in degrees. Label content and icons stay in place. |
+
+Use opacity values from 0 to 1 in JSON. Widths, radii, offsets, spacing between arrows and font sizes use pixels. The editor enables `lineMetrics` for GeoJSON gradients. Direction arrows use the ▶ glyph in the map’s default font stack.
+
+Lines and polygon borders share `strokeOpacity`, `offset`, `blur`, `lineCap` (`butt`, `round`, `square`), `lineJoin` (`miter`, `round`, `bevel`) and `lineStyle`. The six previews map to `solid`, `short-dash`, `long-dash`, `dot`, `dash-dot` and `double`. Dots use round caps. Use `gapWidth` for double lines. For `custom`, supply a `dashArray` of alternating dash and gap lengths in multiples of the line width, such as `[4, 2, 1, 2]`. Use nonnegative pairs with at least one positive length. Set `widthAtZoom18` to interpolate linearly from `strokeWidth` at zoom 10 to this width at zoom 18.
+
+Older entries without a type work for fills, circles and lines. Circles linked to an older area style keep their appearance on load. Applying a style replaces conflicting patterns, gradients and native polygon outlines. Editing a local style updates its linked layers in one undo step. Changing its type unlinks incompatible layers. Editing a controlled property on the layer unlinks just that layer. Unlinking or removing a style preserves the current appearance.
+
+Polygon borders, double-line centers and direction arrows use adjacent native MapLibre layers. The editor moves and hides them with their owner. Preserve generated layers and map and layer metadata beginning with `mapseek:` when saving. Exported maps render without the plugin.
 
 Use a nonempty library name, unique nonempty style names, MapLibre colors and finite nonnegative pixel widths. `parseStyleLibrary` returns a sanitized copy or `null`. `addStyleLibrary` returns a new map snapshot for valid additions and throws on invalid data. Imports skip identical styles and suffix conflicting names, leaving local changes intact. Updating a project library does not rewrite maps that already imported it.
 

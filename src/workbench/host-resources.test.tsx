@@ -2,7 +2,7 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, expect, it, vi } from "vitest"
 import { addStyleLibrary, mountDesignWorkbench, type StyleLibrary, type StyleLibraryImportContext, type WorkbenchHost, type WorkbenchResourceContext } from "./index"
-import { presetId, readPresets } from "./lib/style-library"
+import { parseStyleLibrary, presetId, readPresets } from "./lib/style-library"
 import { createDemoHost } from "../../demo/host"
 import i18n from "./i18n"
 
@@ -372,7 +372,7 @@ it("creates a style locally, applies it in the layer editor and undoes the entir
   fireEvent.click(await screen.findByRole("button", { name: /Lagoon/ }))
   const snapshot = editor.state.mapStyle
   expect(snapshot.layers.map(l => l.id)).toEqual(["water", "mapseek-outline:water", "bank"])
-  expect(snapshot.layers[1].paint).toMatchObject({ "line-color": "red", "line-width": style.strokeWidth })
+  expect(snapshot.layers[1].paint).toMatchObject({ "line-color": "red", "line-width": 1.5 })
   expect(ui.queryByText("mapseek-outline:water")).toBeNull()
   expect(presetId(snapshot.layers[0])).toBe(style.id)
   act(() => editor.onUndo())
@@ -549,3 +549,130 @@ it("scopes the library import slot to Add style and keeps the manual form while 
   act(() => editor.onUndo())
   expect(readPresets(editor.state.mapStyle.metadata)).toEqual([])
 }, 15000)
+
+it("shows all four editors with collapsed advanced fields and saves the selected visual line and border", async () => {
+  const { switchTo, openAdd, editor, ui } = await mount()
+  switchTo("Styles")
+  const add = await openAdd("Add style")
+  for (const name of ["Point style", "Line style", "Area style", "Text style"]) add.getByRole("button", { name })
+  add.getByText("Basic style")
+  expect(add.queryByLabelText("Line offset")).toBeNull()
+  for (const name of ["Solid", "Short dash", "Long dash", "Dotted", "Dash-dot", "Double line"]) {
+    expect(add.getByRole("button", { name }).querySelector("svg path")).toBeTruthy()
+  }
+  fireEvent.click(add.getByRole("button", { name: "Dash-dot" }))
+  fireEvent.click(add.getByRole("button", { name: "Point style" }))
+  add.getByLabelText("Circle radius")
+  fireEvent.click(add.getByRole("button", { name: "Advanced style" }))
+  add.getByLabelText("Horizontal offset")
+  add.getByLabelText("Vertical offset")
+  expect(add.queryByText("Dash-dot")).toBeNull()
+  fireEvent.click(add.getByRole("button", { name: "Text style" }))
+  add.getByLabelText("Text size")
+  expect(add.queryByText("Border width")).toBeNull()
+  fireEvent.click(add.getByRole("button", { name: "Advanced style" }))
+  add.getByLabelText("Text letter spacing")
+  fireEvent.click(add.getByRole("button", { name: "Area style" }))
+  add.getByRole("button", { name: "Dash-dot", pressed: true })
+  fireEvent.change(add.getByRole("textbox", { name: "Style name" }), { target: { value: "Reserve" } })
+  fireEvent.click(add.getByRole("button", { name: "Save" }))
+  expect(readPresets(editor.state.mapStyle.metadata)[0]).toMatchObject({ type: "fill", lineStyle: "dash-dot" })
+  const line = await openAdd("Add style")
+  fireEvent.click(line.getByRole("button", { name: "Line style" }))
+  fireEvent.change(line.getByRole("textbox", { name: "Style name" }), { target: { value: "Cycle path" } })
+  fireEvent.click(line.getByRole("button", { name: "Custom dash" }))
+  const dash = line.getByRole("textbox", { name: "Custom dash" })
+  fireEvent.change(dash, { target: { value: "3, 1, 2" } })
+  const save = line.getByRole("button", { name: "Save" })
+  expect(save).toHaveProperty("disabled", true)
+  fireEvent.change(dash, { target: { value: "4, 1, 2, 1" } })
+  fireEvent.click(line.getByRole("button", { name: "Advanced style" }))
+  const offset = line.getByLabelText("Line offset")
+  fireEvent.change(offset, { target: { value: "3" } })
+  fireEvent.blur(offset)
+  fireEvent.click(save)
+  expect(readPresets(editor.state.mapStyle.metadata)[1]).toMatchObject({ type: "line", lineStyle: "custom", dashArray: [4, 1, 2, 1], offset: 3 })
+  ui.getByText("Cycle path")
+}, 25000)
+
+it("imports all four kinds from the host, filters label and point layers, and exports the same portable styles", async () => {
+  const { resourceActions } = createDemoHost()
+  const exports: StyleLibrary[] = []
+  const { switchTo, openAdd, editor, ui } = await mount({
+    resourceActions,
+    styleLibrarySave: ({ library, close }) => <button onClick={() => { exports.push(library); close() }}>Save all</button>,
+  })
+  switchTo("Styles")
+  const project = await openAdd("Add style")
+  fireEvent.click(project.getByRole("button", { name: "添加滨江街区配色" }))
+  const entries = readPresets(editor.state.mapStyle.metadata)
+  expect(new Set(entries.map(s => s.type))).toEqual(new Set(["point", "line", "fill", "text"]))
+  const share = await openAdd("Save to project")
+  fireEvent.click(share.getByText("Save all"))
+  expect(exports[0].presets).toEqual(entries.map(({ id: _id, library: _library, ...item }) => item))
+  act(() => editor.onStyleChanged({
+    ...editor.state.mapStyle,
+    sources: { places: { type: "geojson", data: { type: "FeatureCollection", features: [] } } },
+    layers: [
+      { id: "tram-stop", type: "circle", source: "places" },
+      { id: "city", type: "symbol", source: "places", layout: { "text-field": "{name}", "icon-image": "station" } },
+      { id: "marker", type: "symbol", source: "places", layout: { "icon-image": "station" } },
+    ],
+  }))
+  act(() => editor.onLayerSelect(0))
+  fireEvent.click(ui.getByRole("button", { name: "Choose a style" }))
+  expect(screen.queryByText("公园绿地")).toBeNull()
+  fireEvent.click(await screen.findByRole("button", { name: /电车站点/ }))
+  expect(editor.state.mapStyle.layers[0].paint).toMatchObject({ "circle-radius": 6, "circle-stroke-width": 2.5 })
+  act(() => editor.onLayerSelect(1))
+  fireEvent.click(ui.getByRole("button", { name: "Choose a style" }))
+  expect(screen.queryByText("河流")).toBeNull()
+  fireEvent.click(await screen.findByRole("button", { name: /街区名称/ }))
+  expect(editor.state.mapStyle.layers[1].layout).toMatchObject({ "text-size": 17, "text-field": "{name}", "icon-image": "station" })
+  act(() => editor.onLayerSelect(2))
+  expect(ui.queryByRole("button", { name: "Choose a style" })).toBeNull()
+}, 25000)
+
+it("preserves a partial project style on rename and keeps line effects together across selection and undo", async () => {
+  const { ui, switchTo, editor } = await mount()
+  const library: StyleLibrary = { name: "Routes", presets: [
+    { name: "Express", type: "line", strokeColor: "red", strokeWidth: 2, lineStyle: "double", centerColor: "white", arrowSpacing: 90 },
+    { name: "Slope", type: "line", strokeColor: "blue", strokeWidth: 4, gradientColor: "green" },
+  ] }
+  act(() => editor.onStyleChanged(addStyleLibrary({
+    ...editor.state.mapStyle,
+    sources: {
+      geo: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
+      tiles: { type: "vector", url: "https://example.org/tiles.json" },
+    },
+    layers: [
+      { id: "tracks", type: "line", source: "tiles", "source-layer": "trains", paint: { "line-opacity": 0.6 } },
+      { id: "climb", type: "line", source: "geo" },
+    ],
+  }, library)))
+  switchTo("Styles")
+  fireEvent.click(ui.getByRole("button", { name: /^Express/ }))
+  const edit = within(await screen.findByRole("dialog", { name: "Edit style" }))
+  fireEvent.change(edit.getByRole("textbox", { name: "Style name" }), { target: { value: "Train" } })
+  fireEvent.click(edit.getByRole("button", { name: "Save" }))
+  expect(parseStyleLibrary({ name: "Routes", presets: readPresets(editor.state.mapStyle.metadata) })?.presets[0])
+    .toEqual({ ...library.presets[0], name: "Train" })
+  act(() => editor.onLayerSelect(0))
+  fireEvent.click(ui.getByRole("button", { name: "Choose a style" }))
+  expect(screen.queryByText("Slope")).toBeNull()
+  fireEvent.click(await screen.findByRole("button", { name: /Train/ }))
+  const snapshot = editor.state.mapStyle
+  expect(snapshot.layers.map(layer => layer.type)).toEqual(["line", "line", "symbol", "line"])
+  expect(snapshot.layers[0].paint).toHaveProperty("line-opacity", 0.6)
+  act(() => editor.onLayerSelect(2))
+  expect(editor.uiStore.getState().selectedLayerIndex).toBe(0)
+  act(() => editor.onUndo())
+  expect(editor.state.mapStyle.layers.map(layer => layer.id)).toEqual(["tracks", "climb"])
+  act(() => editor.onRedo())
+  expect(editor.state.mapStyle.layers).toEqual(snapshot.layers)
+  act(() => editor.onLayerSelect(3))
+  fireEvent.click(ui.getByRole("button", { name: "Choose a style" }))
+  fireEvent.click(await screen.findByRole("button", { name: /Slope/ }))
+  expect(editor.state.mapStyle.sources.geo).toHaveProperty("lineMetrics", true)
+  expect(editor.state.mapStyle.layers[3].paint).toHaveProperty("line-gradient")
+}, 20000)

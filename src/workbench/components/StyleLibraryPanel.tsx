@@ -2,7 +2,7 @@ import { IconCloudUpload, IconDots, IconDownload, IconPalette, IconPlus, IconTra
 import { useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
 import {
-  parseStyleLibrary, portablePreset, presetId, readPresets, removePreset, savePreset, supportsLayer,
+  parseStyleLibrary, portablePreset, presetId, readPresets, removePreset, savePreset,
   type SavedPreset, type StyleLibrary,
 } from "../lib/style-library"
 import {
@@ -19,7 +19,8 @@ import { Input } from "../ui/components/input"
 import { Select } from "../ui/components/select"
 import { Tooltip } from "../ui/components/tooltip"
 import StylePresetForm, { type Usage } from "./StylePresetForm"
-import { PresetSwatch } from "./PresetFields"
+import { PresetSwatch, typeLabels, lineLabels, sizeLabel } from "./PresetSwatch"
+import { presetTypeForLayer, presetTypes, type PresetType } from "../lib/style-preset"
 import ResourceAddTabs from "./ResourceAddTabs"
 import type { SourcesPanelProps } from "./SourcesPanel"
 
@@ -40,16 +41,17 @@ function downloadLibrary(library: StyleLibrary) {
 export default function StyleLibraryPanel({ mapStyle, project, libraryImport, styleLibrarySave, onStyleChanged }: SourcesPanelProps) {
   const { t } = useTranslation()
   const [search, setSearch] = useState("")
-  const [filter, setFilter] = useState<"all" | "fill" | "line">("all")
+  const [filter, setFilter] = useState<"all" | PresetType>("all")
   const [dialog, setDialog] = useState<PanelDialog>()
   const presets = useMemo(() => readPresets(mapStyle.metadata), [mapStyle.metadata])
   const counts = useMemo(() => {
     const uses = new Map<string, Usage>()
     for (const layer of mapStyle.layers) {
       const id = presetId(layer)
-      if (!id) continue
-      const usage = uses.get(id) ?? { fill: 0, line: 0 }
-      usage[layer.type === "line" ? "line" : "fill"]++
+      const type = presetTypeForLayer(layer.type)
+      if (!id || !type) continue
+      const usage = uses.get(id) ?? { point: 0, fill: 0, line: 0, text: 0 }
+      usage[type]++
       uses.set(id, usage)
     }
     return uses
@@ -57,7 +59,7 @@ export default function StyleLibraryPanel({ mapStyle, project, libraryImport, st
   const groups = new Map<string, SavedPreset[]>()
   const query = search.trim().toLowerCase()
   for (const preset of presets) {
-    if (filter !== "all" && !supportsLayer(preset, filter)) continue
+    if (filter !== "all" && preset.type !== filter && (preset.type || filter === "text")) continue
     const group = preset.library || t("Current map")
     if (![preset.name, group].some(v => v.toLowerCase().includes(query))) continue
     const items = groups.get(group) ?? []
@@ -91,11 +93,11 @@ export default function StyleLibraryPanel({ mapStyle, project, libraryImport, st
           <div className="flex flex-wrap items-center gap-2">
             <Select size="sm" width="content" className="me-auto" aria-label={t("Style type")} value={filter}
               onValueChange={next => {
-                if (next === "all" || next === "line" || next === "fill") setFilter(next)
+                const selected = presetTypes.find(k => k === next)
+                setFilter(selected ?? "all")
               }}>
               <Select.Item value="all">{t("All")}</Select.Item>
-              <Select.Item value="fill">{t("Area style")}</Select.Item>
-              <Select.Item value="line">{t("Line style")}</Select.Item>
+              {presetTypes.map(type => <Select.Item key={type} value={type}>{t(typeLabels[type])}</Select.Item>)}
             </Select>
             <Tooltip content={t("Export library")}>
               <Button size="icon-sm" variant="outline" aria-label={t("Export library")} onClick={() => downloadLibrary(library)}>
@@ -114,7 +116,7 @@ export default function StyleLibraryPanel({ mapStyle, project, libraryImport, st
             onChange={event => setSearch(event.target.value)} />
         ) : (
           <StyleEditorPanelEmpty icon={<IconPalette size={28} stroke={1.5} />}
-            hint={t("Create an area style for polygons and circles or a line style for paths.")}>
+            hint={t("Create or import point, line, area and text styles to reuse on compatible layers.")}>
             {t("No styles yet.")}
           </StyleEditorPanelEmpty>
         )}
@@ -123,12 +125,14 @@ export default function StyleLibraryPanel({ mapStyle, project, libraryImport, st
           <StyleEditorPanelSection key={group} title={group}>
             {items.map(preset => {
               const count = counts.get(preset.id)
-              const usage = count ? count.line + count.fill : 0
-              const label = preset.type === "line" ? t("Line style") : preset.type === "fill" ? t("Area style") : t("Shared style")
+              const usage = count ? Object.values(count).reduce((sum, n) => sum + n, 0) : 0
+              const label = preset.type ? t(typeLabels[preset.type]) : t("Shared style")
+              const detail = preset.type === "text" ? preset.textColor : preset.type === "point" ? preset.fillColor
+                : preset.lineStyle ? t(lineLabels[preset.lineStyle]) : preset.strokeColor
               return (
                 <StyleEditorPanelCard key={preset.id} title={preset.name}
                   icon={<PresetSwatch preset={preset} />}
-                  subtitle={[label, preset.fillColor, preset.strokeColor, preset.strokeWidth + " px"].filter(Boolean).join(" · ")}
+                  subtitle={[label, detail, sizeLabel(preset)].join(" · ")}
                   meta={usage > 0 && <span className="text-body-sm text-muted-foreground">{t("{{count}} layers", { count: usage })}</span>}
                   onOpenDialog={() => setDialog({ type: "edit", preset })}
                   action={
@@ -168,7 +172,7 @@ export default function StyleLibraryPanel({ mapStyle, project, libraryImport, st
           onOpenChange={open => { if (!open) close() }} onConfirm={() => commit(removePreset(mapStyle, dialog.preset.id))} />
       ) : dialog && (
         <Dialog open onOpenChange={open => { if (!open) close() }}>
-          <DialogContent title={title} width={510}>
+          <DialogContent title={title} width={dialog.type === "edit" ? 590 : 510}>
             {dialog.type === "share" ? (
               <DialogBody>
                 {styleLibrarySave?.({ library: dialog.library, close }) ?? t("Project library unavailable.")}
@@ -176,7 +180,10 @@ export default function StyleLibraryPanel({ mapStyle, project, libraryImport, st
             ) : (
               <ResourceAddTabs project={editing ? undefined : project} onAdded={onAdded} inset>
                 {active => (
-                  <StylePresetForm defaultType={filter === "line" ? "line" : "fill"} initial={editing} presets={presets} usage={editing && counts.get(editing.id)}
+                  <StylePresetForm defaultType={filter === "all" ? "fill" : filter} initial={editing} presets={presets}
+                    usage={editing && counts.get(editing.id)}
+                    incompatibleGradients={editing ? mapStyle.layers.filter(l => l.type === "line" &&
+                      presetId(l) === editing.id && mapStyle.sources[l.source]?.type !== "geojson").length : 0}
                     active={active} picker={libraryImport} onAdded={onAdded} save={value => commit(savePreset(mapStyle, value))} />
                 )}
               </ResourceAddTabs>

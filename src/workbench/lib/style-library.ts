@@ -1,17 +1,14 @@
-import { Color, convertFilter } from "@maplibre/maplibre-gl-style-spec"
+import { convertFilter } from "@maplibre/maplibre-gl-style-spec"
 import type { FillLayerSpecification, LayerSpecification, LineLayerSpecification } from "maplibre-gl"
 import type { StyleSpecificationWithId } from "./definitions"
 import isEqual from "lodash.isequal"
 
-export type StylePreset = {
-  name: string
-  strokeColor: string
-  strokeWidth: number
-} & (
-  // Previously saved libraries have no type and remain usable on either geometry.
-  | { type?: "fill"; fillColor: string }
-  | { type: "line"; fillColor?: never }
-)
+import {
+  copyStroke, isPresetColor, isStylePreset, portablePreset, supportsLayer, validStroke, type LineStroke, type StylePreset,
+} from "./style-preset"
+import { lineDetails, setLineProperties, type LineDetail } from "./preset-stroke"
+
+export { isPresetColor, isStylePreset, portablePreset, type StylePreset } from "./style-preset"
 
 /** Portable, independent of the map's layer IDs, sources and credentials. */
 export type StyleLibrary = { name: string; presets: StylePreset[] }
@@ -24,7 +21,7 @@ const presetKey = "mapseek:preset"
 const strokeKey = "mapseek:stroke"
 const outlineKey = "mapseek:outline-for"
 const outlinePrefix = "mapseek-outline:"
-type Stroke = Pick<StylePreset, "strokeColor" | "strokeWidth">
+const detailKey = "mapseek:line-detail"
 type Layer = LayerSpecification
 
 function record(value: unknown): Record<string, unknown> {
@@ -33,35 +30,6 @@ function record(value: unknown): Record<string, unknown> {
 
 function hasName(value: unknown): value is string {
   return typeof value === "string" && !!value.trim()
-}
-
-export function isPresetColor(value: unknown): value is string {
-  return typeof value === "string" && !!Color.parse(value)
-}
-
-function validStroke(item: Record<string, unknown>): boolean {
-  return isPresetColor(item.strokeColor) && typeof item.strokeWidth === "number" &&
-    Number.isFinite(item.strokeWidth) && item.strokeWidth >= 0
-}
-
-export function isStylePreset(value: unknown): value is StylePreset {
-  const item = record(value)
-  if (!hasName(item.name) || !validStroke(item)) return false
-  if (item.type === "line") return item.fillColor === undefined
-  return (item.type === undefined || item.type === "fill") && isPresetColor(item.fillColor)
-}
-
-// Explicitly copy only portable fields across the host/file boundary.
-export function portablePreset(preset: StylePreset): StylePreset {
-  const { type, name, strokeColor, strokeWidth } = preset
-  const common = { name: name.trim(), strokeColor, strokeWidth }
-  if (type === "line") return { ...common, type }
-  return { ...common, ...(type && { type }), fillColor: preset.fillColor }
-}
-
-export function supportsLayer(preset: StylePreset, type: Layer["type"]): boolean {
-  if (type === "line") return preset.type !== "fill"
-  return (type === "fill" || type === "circle") && preset.type !== "line"
 }
 
 export function parseStyleLibrary(input: unknown): StyleLibrary | null {
@@ -118,17 +86,18 @@ export function presetId(layer: Layer) {
   return hasName(id) ? id : undefined
 }
 
-export function fillStroke(layer: Layer): Stroke | undefined {
+export function fillStroke(layer: Layer): LineStroke | undefined {
   const stroke = record(record(layer.metadata)[strokeKey])
-  if (layer.type === "fill" && validStroke(stroke)) return stroke as Stroke
+  if (layer.type === "fill" && validStroke(stroke)) return stroke as LineStroke
 }
 
-function setBinding(layer: Layer, id?: string, stroke?: Stroke): Layer {
+function setBinding(layer: Layer, id?: string, stroke?: LineStroke): Layer {
   const metadata = { ...record(layer.metadata) }
   if (id) metadata[presetKey] = id
   else delete metadata[presetKey]
-  if (stroke) metadata[strokeKey] = { strokeColor: stroke.strokeColor, strokeWidth: stroke.strokeWidth }
+  if (stroke) metadata[strokeKey] = copyStroke(stroke)
   else delete metadata[strokeKey]
+  if (layer.type !== "line") delete metadata[detailKey]
   return { ...layer, metadata }
 }
 
@@ -136,29 +105,74 @@ export function detachPreset(layer: Layer): Layer {
   return setBinding(layer, undefined, fillStroke(layer))
 }
 
-export function setFillStroke(layer: FillLayerSpecification, stroke?: Stroke): Layer {
+export function setFillStroke(layer: FillLayerSpecification, stroke?: LineStroke): Layer {
   return setBinding(layer, undefined, stroke)
 }
 
+export function acceptsPreset(layer: Layer, preset: StylePreset) {
+  return supportsLayer(preset, layer.type) && (layer.type !== "symbol" || !!layer.layout?.["text-field"])
+}
+
 export function applyPreset(layer: Layer, preset: SavedPreset): Layer {
-  if (!supportsLayer(preset, layer.type)) return layer
-  const { fillColor, strokeColor, strokeWidth } = preset
-  if (layer.type === "fill") {
-    const paint = { ...layer.paint, "fill-color": fillColor }
-    delete paint["fill-pattern"]
+  if (!acceptsPreset(layer, preset)) return layer
+  if (layer.type === "symbol" && preset.type === "text") {
+    const layout = { ...layer.layout, "text-size": preset.textSize }
+    const paint = { ...layer.paint, "text-color": preset.textColor }
+    if (preset.textFont) layout["text-font"] = [...preset.textFont]
+    if (preset.letterSpacing !== undefined) layout["text-letter-spacing"] = preset.letterSpacing
+    if (preset.lineHeight !== undefined) layout["text-line-height"] = preset.lineHeight
+    if (preset.textRotate !== undefined) layout["text-rotate"] = preset.textRotate
+    if (preset.textOpacity !== undefined) paint["text-opacity"] = preset.textOpacity
+    if (preset.haloColor !== undefined) paint["text-halo-color"] = preset.haloColor
+    if (preset.haloWidth !== undefined) paint["text-halo-width"] = preset.haloWidth
+    if (preset.haloBlur !== undefined) paint["text-halo-blur"] = preset.haloBlur
+    return setBinding({ ...layer, layout, paint }, preset.id)
+  }
+  if (layer.type === "fill" && (preset.type === "fill" || preset.type === undefined)) {
+    const paint: NonNullable<FillLayerSpecification["paint"]> = { ...layer.paint }
     delete paint["fill-outline-color"]
+    if (preset.fillPattern) {
+      delete paint["fill-color"]
+      paint["fill-pattern"] = preset.fillPattern
+    } else {
+      delete paint["fill-pattern"]
+      paint["fill-color"] = preset.fillColor
+    }
+    if (preset.fillOpacity !== undefined) paint["fill-opacity"] = preset.fillOpacity
     return setBinding({ ...layer, paint }, preset.id, preset)
   }
-  if (layer.type === "circle") {
-    return setBinding({ ...layer, paint: {
-      ...layer.paint, "circle-color": fillColor, "circle-stroke-color": strokeColor, "circle-stroke-width": strokeWidth,
-    } }, preset.id)
-  }
-  if (layer.type === "line") {
-    const paint = { ...layer.paint, "line-color": strokeColor, "line-width": strokeWidth }
-    delete paint["line-pattern"]
-    delete paint["line-gradient"]
+  if (layer.type === "circle" && (preset.type === "point" || preset.type === undefined)) {
+    const paint = {
+      ...layer.paint, "circle-color": preset.fillColor, "circle-stroke-color": preset.strokeColor,
+      "circle-stroke-width": preset.strokeWidth,
+    }
+    if (preset.type === "point") {
+      paint["circle-radius"] = preset.radius
+      if (preset.offsetX !== undefined || preset.offsetY !== undefined)
+        paint["circle-translate"] = [preset.offsetX ?? 0, preset.offsetY ?? 0]
+    }
+    if (preset.fillOpacity !== undefined) paint["circle-opacity"] = preset.fillOpacity
+    if (preset.strokeOpacity !== undefined) paint["circle-stroke-opacity"] = preset.strokeOpacity
+    if (preset.blur !== undefined) paint["circle-blur"] = preset.blur
     return setBinding({ ...layer, paint }, preset.id)
+  }
+  if (layer.type === "line" && (preset.type === "line" || preset.type === undefined)) {
+    const layout = { ...layer.layout }
+    const paint = { ...layer.paint }
+    setLineProperties(preset, paint, layout)
+    const metadata = { ...record(layer.metadata) }
+    delete metadata[detailKey]
+    if (preset.type === "line") {
+      if (preset.gradientColor) {
+        delete paint["line-dasharray"]
+        paint["line-gradient"] = ["interpolate", ["linear"], ["line-progress"], 0, preset.strokeColor, 1, preset.gradientColor]
+      }
+      const detail: LineDetail = {}
+      if (preset.centerColor) detail.centerColor = preset.centerColor
+      if (preset.arrowSpacing) detail.arrowSpacing = preset.arrowSpacing
+      if (Object.keys(detail).length) metadata[detailKey] = detail
+    }
+    return setBinding({ ...layer, paint, metadata, ...(Object.keys(layout).length && { layout }) }, preset.id)
   }
   return layer
 }
@@ -172,7 +186,9 @@ export function savePreset(style: StyleSpecificationWithId, preset: SavedPreset)
     ...style,
     layers: style.layers.map(layer => {
       if (presetId(layer) !== preset.id) return layer
-      return supportsLayer(preset, layer.type) ? applyPreset(layer, preset) : detachPreset(layer)
+      const gradient = preset.type === "line" && preset.gradientColor && layer.type === "line"
+      if (gradient && style.sources[layer.source]?.type !== "geojson") return detachPreset(layer)
+      return acceptsPreset(layer, preset) ? applyPreset(layer, preset) : detachPreset(layer)
     }),
   }, entries)
 }
@@ -185,29 +201,26 @@ export function removePreset(style: StyleSpecificationWithId, id: string): Style
 }
 
 function matches(layer: Layer, preset: SavedPreset) {
-  if (!supportsLayer(preset, layer.type)) return false
-  const { fillColor, strokeColor, strokeWidth } = preset
-  if (layer.type === "circle") return layer.paint?.["circle-color"] === fillColor &&
-    layer.paint?.["circle-stroke-color"] === strokeColor && layer.paint["circle-stroke-width"] === strokeWidth
-  if (layer.type === "line") return layer.paint?.["line-color"] === strokeColor &&
-    layer.paint["line-width"] === strokeWidth && !layer.paint["line-pattern"] && !layer.paint["line-gradient"]
-  const stroke = fillStroke(layer)
-  return layer.type === "fill" && layer.paint?.["fill-color"] === fillColor &&
-    stroke?.strokeColor === strokeColor && stroke.strokeWidth === strokeWidth
+  // An older editor allowed area styles on circles. Keep those bindings visible
+  // until the style is edited, without offering them for new point assignments.
+  if (layer.type === "circle" && preset.type === "fill") {
+    return layer.paint?.["circle-color"] === preset.fillColor && layer.paint["circle-stroke-color"] === preset.strokeColor &&
+      layer.paint["circle-stroke-width"] === preset.strokeWidth
+  }
+  return acceptsPreset(layer, preset) && isEqual(layer, applyPreset(layer, preset))
 }
 
 export function isPresetOutline(layer: Layer) {
-  return layer.type === "line" && layer.id.startsWith(outlinePrefix) && hasName(record(layer.metadata)[outlineKey])
+  return (layer.type === "line" || layer.type === "symbol") && layer.id.startsWith(outlinePrefix) && hasName(record(layer.metadata)[outlineKey])
 }
 
 // MapLibre fill-outline-color has no width control. Use an adjacent native line
 // in the persisted document so consumers need no Mapseek renderer or plugin.
-function outline(layer: FillLayerSpecification, stroke: Stroke, id: string): LineLayerSpecification {
+function outline(layer: FillLayerSpecification, stroke: LineStroke, id: string): LineLayerSpecification {
   const paint = layer.paint
   const layout: NonNullable<LineLayerSpecification["layout"]> = { "line-join": "round" }
-  const linePaint: NonNullable<LineLayerSpecification["paint"]> = {
-    "line-color": stroke.strokeColor, "line-width": stroke.strokeWidth,
-  }
+  const linePaint: NonNullable<LineLayerSpecification["paint"]> = {}
+  setLineProperties(stroke, linePaint, layout)
   const result: LineLayerSpecification = {
     id, type: "line", source: layer.source, metadata: { [outlineKey]: layer.id },
     layout, paint: linePaint,
@@ -226,7 +239,7 @@ function outline(layer: FillLayerSpecification, stroke: Stroke, id: string): Lin
   if (layer.maxzoom !== undefined) result.maxzoom = layer.maxzoom
   if (layer.layout?.visibility !== undefined) layout.visibility = layer.layout.visibility
   if (layer.layout?.["fill-sort-key"] !== undefined) layout["line-sort-key"] = layer.layout["fill-sort-key"]
-  if (paint?.["fill-opacity"] !== undefined) linePaint["line-opacity"] = paint["fill-opacity"]
+  if (stroke.strokeOpacity === undefined && paint?.["fill-opacity"] !== undefined) linePaint["line-opacity"] = paint["fill-opacity"]
   if (paint?.["fill-layer-opacity"] !== undefined) linePaint["line-layer-opacity"] = paint["fill-layer-opacity"]
   if (paint?.["fill-translate"]) linePaint["line-translate"] = paint["fill-translate"]
   if (paint?.["fill-translate-anchor"]) linePaint["line-translate-anchor"] = paint["fill-translate-anchor"]
@@ -234,30 +247,41 @@ function outline(layer: FillLayerSpecification, stroke: Stroke, id: string): Lin
 }
 
 export function syncPresetLayers(style: StyleSpecificationWithId): StyleSpecificationWithId {
-  if (!style.layers.some(l => l.metadata && (presetId(l) || isPresetOutline(l) || record(l.metadata)[strokeKey]))) return style
+  if (!style.layers.some(l => l.metadata && (presetId(l) || isPresetOutline(l) || record(l.metadata)[strokeKey] || record(l.metadata)[detailKey]))) return style
   const presets = new Map(readPresets(style.metadata).map(p => [p.id, p]))
   const layers: Layer[] = []
   const ids = new Set(style.layers.filter(l => !isPresetOutline(l)).map(l => l.id))
+  function append(owner: string, detail: Layer) {
+    const base = outlinePrefix + detail.id
+    let id = base
+    for (let n = 2; ids.has(id); n++) id = base + "-" + n
+    ids.add(id)
+    const next = { ...detail, id, metadata: { [outlineKey]: owner } }
+    const existing = style.layers[layers.length]
+    layers.push(existing && isEqual(existing, next) ? existing : next)
+  }
   for (let layer of style.layers) {
     if (isPresetOutline(layer)) continue
     const id = presetId(layer)
     const linked = id && presets.get(id)
     if (id && (!linked || !matches(layer, linked))) layer = detachPreset(layer)
     let stroke = fillStroke(layer)
-    if (record(layer.metadata)[strokeKey] && (layer.type !== "fill" || layer.paint?.["fill-pattern"] !== undefined ||
+    if (record(layer.metadata)[strokeKey] && (layer.type !== "fill" ||
       layer.paint?.["fill-outline-color"] !== undefined)) {
       layer = setBinding(layer)
       stroke = undefined
     }
     layers.push(layer)
-    if (layer.type !== "fill" || !stroke || stroke.strokeWidth === 0) continue
-    const base = outlinePrefix + layer.id
-    let lineId = base
-    for (let n = 2; ids.has(lineId); n++) lineId = base + "-" + n
-    ids.add(lineId)
-    const line = outline(layer, stroke, lineId)
-    const existing = style.layers[layers.length]
-    layers.push(existing && isEqual(existing, line) ? existing : line)
+    if (layer.type === "fill" && stroke && (stroke.strokeWidth > 0 || stroke.widthAtZoom18)) {
+      append(layer.id, outline(layer, stroke, layer.id))
+    } else if (layer.type === "line" && record(layer.metadata)[detailKey]) {
+      const detail = record(record(layer.metadata)[detailKey])
+      const settings: LineDetail = {}
+      if (isPresetColor(detail.centerColor)) settings.centerColor = detail.centerColor
+      if (typeof detail.arrowSpacing === "number" && Number.isFinite(detail.arrowSpacing) && detail.arrowSpacing > 0)
+        settings.arrowSpacing = detail.arrowSpacing
+      for (const child of lineDetails(layer, settings)) append(layer.id, child)
+    }
   }
   if (layers.length === style.layers.length && layers.every((l, i) => l === style.layers[i])) return style
   return { ...style, layers }

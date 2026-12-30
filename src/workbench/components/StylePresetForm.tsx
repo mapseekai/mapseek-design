@@ -1,20 +1,23 @@
-import { IconArrowLeft, IconFileImport, IconLine, IconPolygon } from "@tabler/icons-react"
+import { IconArrowLeft, IconFileImport, IconLine, IconPolygon, IconCircle, IconTypography } from "@tabler/icons-react"
 import { useCallback, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import {
-  addStyleLibrary, isPresetColor, isStylePreset, parseStyleLibrary,
-  type SavedPreset, type StyleLibrary, type StylePreset,
+  addStyleLibrary, isStylePreset, parseStyleLibrary, portablePreset,
+  type SavedPreset, type StyleLibrary,
 } from "../lib/style-library"
 import { Button } from "../ui/components/button"
 import { DialogBody, DialogClose, DialogFooter } from "../ui/components/dialog"
 import { Input } from "../ui/components/input"
 import { Textarea } from "../ui/components/textarea"
 import { ToggleGroup, ToggleGroupItem } from "../ui/components/toggle-group"
-import { PresetColor, PresetSwatch, StrokeFields } from "./PresetFields"
+import { PresetSwatch, typeLabels } from "./PresetSwatch"
+import { defaultDrafts, PresetOptions } from "./PresetOptions"
+import { presetTypes, type PresetType } from "../lib/style-preset"
 import type { SourcesPanelProps } from "./SourcesPanel"
 
 type ImportPicker = NonNullable<SourcesPanelProps["libraryImport"]>
-type PresetType = NonNullable<StylePreset["type"]>
+const icons = { point: IconCircle, line: IconLine, fill: IconPolygon, text: IconTypography }
+const examples = { point: "e.g. Tram stop", line: "e.g. Main road", fill: "e.g. Park boundary", text: "e.g. District label" }
 export type Usage = Record<PresetType, number>
 
 function useLibraryCommit(context: ImportPicker["context"], onAdded: () => void) {
@@ -88,7 +91,7 @@ function ImportLibrary({ picker, onAdded, onBack }: {
   )
 }
 
-export default function StylePresetForm({ defaultType, initial, presets, usage, save, picker, active, onAdded }: {
+export default function StylePresetForm({ defaultType, initial, presets, usage, save, picker, active, onAdded, incompatibleGradients = 0 }: {
   defaultType: PresetType
   initial?: SavedPreset
   presets: SavedPreset[]
@@ -96,40 +99,56 @@ export default function StylePresetForm({ defaultType, initial, presets, usage, 
   save(value: SavedPreset): void
   picker?: ImportPicker
   active: boolean
+  incompatibleGradients?: number
   onAdded(): void
 }) {
   const { t } = useTranslation()
   const [importing, setImporting] = useState(false)
-  const [type, setType] = useState<PresetType>(initial ? initial.type ?? (usage?.line && !usage.fill ? "line" : "fill") : defaultType)
+  const [type, setType] = useState<PresetType>(() => {
+    if (!initial) return defaultType
+    if (initial.type) return initial.type
+    return presetTypes.find(k => usage?.[k]) ?? "fill"
+  })
   const [name, setName] = useState(initial?.name ?? "")
-  const [fillColor, setFillColor] = useState(initial?.fillColor ?? "#B1DDF4")
-  const [stroke, setStroke] = useState({
-    strokeColor: initial?.strokeColor ?? "#3881AA", strokeWidth: initial?.strokeWidth ?? 1.5,
+  const [drafts, setDrafts] = useState(() => {
+    const drafts = defaultDrafts()
+    if (initial) {
+      const { name: _name, ...fields } = portablePreset(initial)
+      // A partial imported style should not acquire new overrides when renamed.
+      const base = initial.type ? {} : drafts[type]
+      return { ...drafts, [type]: { ...base, ...fields, type } }
+    }
+    return drafts
   })
   if (importing && picker && active) {
     return <ImportLibrary picker={picker} onAdded={onAdded} onBack={() => setImporting(false)} />
   }
-  const line = type === "line"
-  const draft: StylePreset = line ? { name: name.trim(), type, ...stroke } : { name: name.trim(), type, fillColor, ...stroke }
+  const value = drafts[type]
+  const draft = { ...value, name: name.trim() }
   const conflict = presets.some(p => p.id !== initial?.id && p.name === draft.name)
   const valid = isStylePreset(draft) && !conflict
-  const updated = usage?.[type] ?? 0
-  const unlinked = usage?.[line ? "fill" : "line"] ?? 0
+  const blocked = value.type === "line" && value.gradientColor ? incompatibleGradients : 0
+  const updated = (usage?.[type] ?? 0) - blocked
+  const unlinked = usage ? Object.values(usage).reduce((sum, count) => sum + count, 0) - updated : 0
   return (
-    <form onSubmit={event => {
+    <form className="flex min-h-0 flex-col" onSubmit={event => {
       event.preventDefault()
       if (valid && active) save({
-        ...draft, id: initial?.id ?? crypto.randomUUID(), ...(initial?.library && { library: initial.library }),
+        ...portablePreset(draft), id: initial?.id ?? crypto.randomUUID(), ...(initial?.library && { library: initial.library }),
       })
     }}>
       <DialogBody>
         <div className="flex flex-col gap-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <ToggleGroup aria-label={t("Style type")} value={[type]} spacing={0} onValueChange={([next]) => {
-              if (next === "fill" || next === "line") setType(next)
-            }}>
-              <ToggleGroupItem type="button" value="fill"><IconPolygon aria-hidden />{t("Area style")}</ToggleGroupItem>
-              <ToggleGroupItem type="button" value="line"><IconLine aria-hidden />{t("Line style")}</ToggleGroupItem>
+            <ToggleGroup aria-label={t("Style type")} className="max-w-full flex-wrap" value={[type]} spacing={0}
+              onValueChange={([next]) => {
+                const selected = presetTypes.find(item => item === next)
+                if (selected) setType(selected)
+              }}>
+              {presetTypes.map(key => {
+                const Icon = icons[key]
+                return <ToggleGroupItem key={key} type="button" value={key}><Icon aria-hidden />{t(typeLabels[key])}</ToggleGroupItem>
+              })}
             </ToggleGroup>
             {!initial && picker && (
               <Button type="button" variant="outline" size="sm" onClick={() => setImporting(true)}>
@@ -139,25 +158,19 @@ export default function StylePresetForm({ defaultType, initial, presets, usage, 
           </div>
           <label className="flex flex-col gap-1.5 text-body-sm-medium">
             {t("Style name")}
-            <Input placeholder={line ? t("e.g. Main road") : t("e.g. Park boundary")} autoComplete="off" value={name}
+            <Input placeholder={t(examples[type])} autoComplete="off" value={name}
               aria-invalid={conflict} onChange={event => setName(event.target.value)} />
           </label>
           {conflict && <p role="alert" className="text-body-sm text-destructive">{t("This style name is already in use.")}</p>}
-          <div className="rounded-md border border-border bg-muted/30 p-3">
-            <svg aria-hidden="true" viewBox="0 0 256 72" className="h-18 w-full" strokeLinejoin="round"
-              fill={!line && isPresetColor(fillColor) ? fillColor : "none"}
-              stroke={isPresetColor(stroke.strokeColor) ? stroke.strokeColor : "none"} strokeWidth={Math.min(stroke.strokeWidth, 14)}>
-              {line ? <path d="M21 57 67 36 99 46 151 14 186 28 235 13" strokeLinecap="round" />
-                : <path d="M70 27 122 9 177 18 186 47 133 63 80 53Z" />}
-            </svg>
+          <div className="rounded-md border border-border bg-muted/30 p-2">
+            <PresetSwatch preset={draft} large />
           </div>
-          <div className={line ? "grid grid-cols-1 gap-3 sm:grid-cols-2" : "grid grid-cols-1 gap-3 sm:grid-cols-3"}>
-            {!line && <PresetColor label={t("Fill color")} color={fillColor} onChange={setFillColor} />}
-            <StrokeFields line={line} stroke={stroke} onChange={setStroke} />
-          </div>
+          <PresetOptions key={type} value={value} update={patch => setDrafts(prev => ({
+            ...prev, [type]: { ...prev[type], ...patch },
+          }))} />
           {updated > 0 && <p className="text-body-sm text-muted-foreground">{t("Saving updates {{total}} linked layers.", { total: updated })}</p>}
           {unlinked > 0 && <p role="alert" className="text-body-sm text-destructive">
-            {t("Saving unlinks {{total}} layers of the other type and keeps their appearance.", { total: unlinked })}
+            {t("Saving unlinks {{total}} incompatible layers and keeps their appearance.", { total: unlinked })}
           </p>}
         </div>
       </DialogBody>

@@ -2,17 +2,20 @@ import { IconCheck, IconChevronDown, IconLinkOff, IconPalette } from "@tabler/ic
 import type { FillLayerSpecification, LayerSpecification } from "maplibre-gl"
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
-import { applyPreset, detachPreset, fillStroke, isPresetColor, presetId, readPresets, setFillStroke, supportsLayer } from "../../lib/style-library"
+import { applyPreset, detachPreset, fillStroke, isPresetColor, presetId, readPresets, setFillStroke, acceptsPreset } from "../../lib/style-library"
 import { useEditorUiApi } from "../../lib/store/editor-ui-store"
 import { Button } from "../../ui/components/button"
 import { Input } from "../../ui/components/input"
 import { PickerTrigger, Popover, PopoverContent } from "../../ui/components/popover"
 import { Tooltip } from "../../ui/components/tooltip"
-import { PresetSwatch, StrokeFields } from "../PresetFields"
+import { StrokeFields } from "../PresetFields"
+import { PresetSwatch, sizeLabel } from "../PresetSwatch"
+import { presetTypeForLayer } from "../../lib/style-preset"
 
 type Props = {
   layer: LayerSpecification
   metadata: unknown
+  sourceType?: string
   onChange(layer: LayerSpecification): void
 }
 
@@ -56,15 +59,21 @@ function StrokePicker({ layer, onChange }: { layer: FillLayerSpecification; onCh
   )
 }
 
-export function LayerPresetPicker({ metadata, layer, onChange }: Props) {
+export function LayerPresetPicker({ metadata, layer, sourceType, onChange }: Props) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState("")
   const ui = useEditorUiApi()
-  const type = layer.type
-  if (type !== "fill" && type !== "line" && type !== "circle") return null
-  const presets = readPresets(metadata).filter(p => supportsLayer(p, type))
-  const current = presets.find(p => p.id === presetId(layer))
+  const type = presetTypeForLayer(layer.type)
+  if (!type || (layer.type === "symbol" && !layer.layout?.["text-field"])) return null
+  const all = readPresets(metadata)
+  const current = all.find(p => p.id === presetId(layer))
+  const presets = all.filter(p => acceptsPreset(layer, p) &&
+    !(p.type === "line" && p.gradientColor && sourceType !== "geojson"))
+  const empty = {
+    line: "Create or import a line style first.", fill: "Create or import an area style first.",
+    point: "Create or import a point style first.", text: "Create or import a text style first.",
+  }
   const matches = presets.filter(p => [p.name, p.library].some(v => v?.toLowerCase().includes(search.trim().toLowerCase())))
   const unlink = t("Unlink style")
 
@@ -94,13 +103,13 @@ export function LayerPresetPicker({ metadata, layer, onChange }: Props) {
                   aria-pressed={preset === current} onClick={() => { onChange(applyPreset(layer, preset)); setOpen(false) }}>
                   <PresetSwatch type={type} preset={preset} />
                   <span className="min-w-0 flex-1 truncate text-start">{preset.name}</span>
-                  <span className="text-body-sm tabular-nums text-muted-foreground">{preset.strokeWidth} px</span>
+                  <span className="text-body-sm tabular-nums text-muted-foreground">{sizeLabel(preset)}</span>
                   {preset === current && <IconCheck aria-hidden />}
                 </Button>
               ))}
               {!matches.length && (
                 <p className="py-2 text-center text-body-sm text-muted-foreground">
-                  {presets.length ? t("No matching styles.") : type === "line" ? t("Create or import a line style first.") : t("Create or import an area style first.")}
+                  {presets.length ? t("No matching styles.") : t(empty[type])}
                 </p>
               )}
             </div>

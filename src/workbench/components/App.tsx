@@ -1,7 +1,7 @@
 import { createStorageSession, type WorkbenchStorage } from "../lib/workbench-storage"
 import { WorkbenchEdits, type EditRevision, type WorkbenchEdit, type WorkbenchEditAssociation, type WorkbenchSaveContext } from "../lib/workbench-edits"
 import { WorkbenchHistory } from "./WorkbenchHistory"
-import { editableLayers, isPresetOutline, syncPresetLayers, type StyleLibraryImportContext, type StyleLibrarySaveContext } from "../lib/style-library"
+import { editableLayers, syncPresetLayers, type StyleLibraryImportContext, type StyleLibrarySaveContext } from "../lib/style-library"
 import { validateLayerEdit } from "../lib/validate-layer-edit"
 import { toggleVisibility } from "../lib/layer-visibility"
 import React from "react"
@@ -1973,7 +1973,8 @@ export class App extends React.Component<AppProps, AppState> {
     const match = /^(-|-?\d+)~(\d+)$/.exec(url.searchParams.get("layer") ?? "")
     if (!match || (match[1] !== "-" && match[1] !== String(getCachedStyleHash(mapStyle)))) return
     const index = Number(match[2])
-    const selected = mapStyle.layers[index] && isPresetOutline(mapStyle.layers[index]) ? index - 1 : index
+    const list = editableLayers(mapStyle.layers)
+    const selected = list.paint(list.row(index))
     const layer = mapStyle.layers[selected]
     if (layer) uiState.setSelectedLayer(selected, layer.id)
   }
@@ -1981,7 +1982,8 @@ export class App extends React.Component<AppProps, AppState> {
   onLayerSelect = (index: number) => {
     const ui = this.uiStore.getState()
     const layers = this.state.mapStyle.layers
-    if (layers[index] && isPresetOutline(layers[index])) index--
+    const list = editableLayers(layers)
+    index = list.paint(list.row(index))
     const layer = layers[index]
     if (!layer) return
     if (this.state.layerPreview) this.setState({ layerPreview: undefined })

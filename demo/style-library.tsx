@@ -1,3 +1,4 @@
+import riverfront from "../docs/examples/riverfront.styles.json"
 import { useState } from "react"
 import {
   addStyleLibrary, parseStyleLibrary,
@@ -12,15 +13,16 @@ import { Select } from "../src/workbench/ui/components/select"
 // Only the demo host knows where its project libraries live.
 const storageKey = "mapseek:demo:project-libraries:v1"
 const examples: StyleLibrary[] = [
+  ...[parseStyleLibrary(riverfront)].filter(item => item !== null),
   { name: "自然地貌", presets: [
     { name: "滨水公园", type: "fill", fillColor: "#B8E2C5", strokeColor: "#308367", strokeWidth: 2 },
     { name: "河流湖泊", type: "fill", fillColor: "#A3D6F1", strokeColor: "#377EB9", strokeWidth: 1.5 },
     { name: "浅滩", type: "fill", fillColor: "#F3E4BC", strokeColor: "#BB8849", strokeWidth: 1 },
   ] },
   { name: "道路与边界", presets: [
-    { name: "主干道", type: "line", strokeColor: "#D98125", strokeWidth: 4 },
-    { name: "滨水步道", type: "line", strokeColor: "#178775", strokeWidth: 2 },
-    { name: "行政边界", type: "line", strokeColor: "#7651A5", strokeWidth: 1.5 },
+    { name: "主干道", type: "line", lineStyle: "double", centerColor: "#FFF5D2", gapWidth: 6, strokeColor: "#D98125", strokeWidth: 4 },
+    { name: "滨水步道", type: "line", lineStyle: "dot", strokeColor: "#178775", strokeWidth: 2 },
+    { name: "行政边界", type: "line", lineStyle: "dash-dot", strokeColor: "#7651A5", strokeWidth: 1.5 },
   ] },
   { name: "城市规划", presets: [
     { name: "居住用地", type: "fill", fillColor: "#FFE2A4", strokeColor: "#D08832", strokeWidth: 1 },

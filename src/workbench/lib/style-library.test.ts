@@ -106,7 +106,7 @@ it("validates typed entries and preserves their geometry when saving and importi
   expect(applyPreset(road, fill)).toBe(road)
   const circle = { ...road, type: "circle" as const }
   expect(applyPreset(circle, saved[0])).toBe(circle)
-  expect(applyPreset(circle, fill).paint).toMatchObject({ "circle-color": fill.fillColor })
+  expect(applyPreset(circle, fill)).toBe(circle)
   for (const type of ["fill", "unknown", 1, null]) {
     expect(parseStyleLibrary({ ...items, presets: [{ ...line, type }] })).toBeNull()
   }
@@ -128,4 +128,130 @@ it("keeps existing links on older maps until the user assigns a type, then prese
   expect(converted.layers[1]).toEqual(before.layers[1])
   expect(converted.layers[3].paint).toMatchObject({ "line-color": "orange" })
   expect(validateStyleMin(converted)).toEqual([])
+})
+
+const pointStyle = {
+  type: "point", name: "Station", id: "pt", radius: 8, offsetX: -2, offsetY: 4, fillColor: "#FFE8C4", fillOpacity: 0.6, blur: 0.1,
+  strokeColor: "#B56414", strokeWidth: 2, strokeOpacity: 0.9,
+} as const
+const labelStyle = {
+  type: "text" as const, id: "label", name: "District", textColor: "#374467", textSize: 17, textOpacity: 0.8,
+  textFont: ["City Sans", "Arial"], haloColor: "#fff", haloWidth: 2, haloBlur: 1,
+  letterSpacing: 0.1, lineHeight: 1.4, textRotate: 5,
+}
+const road = { id: "road", type: "line" as const, source: "land", "source-layer": "use" }
+const lineStyle = { type: "line" as const, id: "route", name: "Route", strokeColor: "blue", strokeWidth: 3 }
+const circle = { ...road, id: "station", type: "circle" as const }
+const label = {
+  ...road, id: "district", type: "symbol" as const, layout: { "text-field": "{name}", "icon-image": "city", "icon-size": 1.4 },
+}
+
+it("round trips four kinds in one portable library and rejects invalid fields and conflicting effects", () => {
+  const items = [
+    pointStyle, { ...lineStyle, lineStyle: "custom", dashArray: [5, 2, 1, 2] },
+    { ...preset, type: "fill", fillOpacity: 0.5, lineStyle: "double", gapWidth: 4 }, labelStyle,
+  ]
+  const input = { name: "All types", presets: items }
+  const imported = addStyleLibrary(map, input)
+  const entries = readPresets(imported.metadata)
+  expect(entries.map(p => p.type)).toEqual(["point", "line", "fill", "text"])
+  const result = parseStyleLibrary({ name: input.name, presets: entries })
+  expect(result).toEqual(parseStyleLibrary(input))
+  expect(result?.presets.some(p => "id" in p || "library" in p)).toBe(false)
+  if (result?.presets[3].type === "text") expect(result.presets[3].textFont).not.toBe(labelStyle.textFont)
+  for (const invalid of [
+    { ...pointStyle, radius: 0 }, { ...pointStyle, strokeOpacity: 1.1 }, { ...labelStyle, textSize: -1 },
+    { ...labelStyle, textFont: [""] }, { ...labelStyle, textOpacity: -1 }, { ...preset, fillPattern: " " },
+    { ...lineStyle, lineStyle: "invalid" }, { ...lineStyle, lineJoin: "invalid" }, { ...lineStyle, arrowSpacing: -1 },
+    { ...lineStyle, lineStyle: "dot", gradientColor: "red" }, { ...lineStyle, centerColor: "red" },
+    ...[[1], [1, -2], [0, 0], [2, Infinity], []].map(dashArray => ({ ...lineStyle, lineStyle: "custom", dashArray })),
+  ]) expect(parseStyleLibrary({ name: "Invalid", presets: [invalid] })).toBeNull()
+})
+
+it("applies point and text style without overwriting a label field, icon, or unrelated layout", () => {
+  const doc = savePreset(savePreset(map, pointStyle), labelStyle)
+  const point = applyPreset(circle, pointStyle)
+  const town = applyPreset(label, labelStyle)
+  expect(point.paint).toMatchObject({ "circle-radius": 8, "circle-blur": 0.1, "circle-opacity": 0.6, "circle-stroke-opacity": 0.9 })
+  expect(point.paint).toHaveProperty("circle-translate", [-2, 4])
+  expect(town.layout).toMatchObject({ ...label.layout, "text-size": 17, "text-font": labelStyle.textFont, "text-rotate": 5 })
+  expect(town.paint).toMatchObject({ "text-halo-width": 2, "text-opacity": 0.8 })
+  const icon = { ...label, layout: { "icon-image": "city" } }
+  expect(applyPreset(icon, labelStyle)).toBe(icon)
+  expect(applyPreset(label, pointStyle)).toBe(label)
+  const result = syncPresetLayers({ ...doc, layers: [point, town] })
+  expect(validateStyleMin(result)).toEqual([])
+  expect(result.layers.map(presetId)).toEqual(["pt", "label"])
+  const changed = syncPresetLayers({ ...result, layers: [
+    { ...point, type: "circle", source: "land", paint: { "circle-radius": 7 } },
+    { ...label, layout: town.layout as typeof label.layout, paint: { "text-color": "red" } },
+  ] })
+  expect(changed.layers.map(presetId)).toEqual([undefined, undefined])
+  expect(syncPresetLayers(savePreset(result, { ...labelStyle, textSize: 20 })).layers[1].layout).toMatchObject({ "text-size": 20 })
+})
+
+it("keeps previously assigned circle appearances and links on load without suggesting area styles for new points", () => {
+  const areaPreset = { ...preset, type: "fill" as const }
+  const previous = applyPreset(circle, preset)
+  const doc = savePreset({ ...map, layers: [previous] }, areaPreset)
+  expect(syncPresetLayers(doc).layers[0]).toBe(previous)
+  expect(applyPreset(circle, areaPreset)).toBe(circle)
+})
+
+it("maps visual line choices and polygon outlines to native line properties, including independent opacity", () => {
+  for (const lineStyleName of ["solid", "short-dash", "long-dash", "dot", "dash-dot", "double", "custom"] as const) {
+    const props = {
+      lineStyle: lineStyleName, strokeOpacity: 0.75, offset: 2, blur: 0.5, lineJoin: "bevel" as const,
+      lineCap: "square" as const, widthAtZoom18: 7,
+      ...(lineStyleName === "custom" && { dashArray: [1, 1, 2, 2] }),
+    }
+    const route = { ...lineStyle, ...props }
+    const boundary = { ...preset, type: "fill" as const, ...props, strokeWidth: 3, fillOpacity: 0.2 }
+    const result = syncPresetLayers({
+      ...savePreset(savePreset(map, route), boundary),
+      layers: [applyPreset({ ...road, paint: { "line-dasharray": [2, 3], "line-gap-width": 2 } }, route), applyPreset(area, boundary)],
+    })
+    expect(validateStyleMin(result)).toEqual([])
+    expect(result.layers[1].paint).toMatchObject({ "fill-opacity": 0.2 })
+    expect(result.layers[2].paint).toMatchObject({
+      "line-opacity": 0.75, "line-width": ["interpolate", ["linear"], ["zoom"], 10, 3, 18, 7],
+      "line-blur": 0.5, "line-offset": 2,
+    })
+    for (const i of [0, 2]) {
+      expect(result.layers[i].layout).toMatchObject({ "line-join": "bevel", "line-cap": ["dot", "dash-dot"].includes(lineStyleName) ? "round" : "square" })
+      if (lineStyleName === "double") expect(result.layers[i].paint).toHaveProperty("line-gap-width", 3)
+      if (lineStyleName === "solid" || lineStyleName === "double") expect(result.layers[i].paint).not.toHaveProperty("line-dasharray")
+      else expect(result.layers[i].paint).toHaveProperty("line-dasharray")
+    }
+    expect(syncPresetLayers(result)).toBe(result)
+  }
+})
+
+it("preserves composite road details on move and detach, and removes them with the owner", () => {
+  const route = { ...lineStyle, lineStyle: "double" as const, gapWidth: 6, centerColor: "white", arrowSpacing: 110 }
+  const owner = applyPreset({ ...road, layout: { visibility: "none" }, minzoom: 5, filter: ["==", "kind", "trail"] }, route)
+  const doc = syncPresetLayers({ ...savePreset(map, route), layers: [owner, area] })
+  expect(validateStyleMin(doc)).toEqual([])
+  expect(doc.layers[1].paint).toMatchObject({ "line-color": "white", "line-width": 6 })
+  expect(doc.layers[2]).toMatchObject({ type: "symbol", layout: { visibility: "none", "symbol-spacing": 110 }, minzoom: 5, filter: ["==", "kind", "trail"] })
+  expect(editableLayers(doc.layers).row(2)).toBe(0)
+  const moved = syncPresetLayers({ ...doc, layers: [area, owner] })
+  expect(moved.layers.slice(2)).toEqual(doc.layers.slice(1, 3))
+  expect(syncPresetLayers(removePreset(doc, route.id)).layers.slice(1)).toEqual(doc.layers.slice(1))
+  expect(syncPresetLayers({ ...doc, layers: doc.layers.slice(1) }).layers).toEqual([area])
+  const plain = syncPresetLayers(savePreset(doc, { ...lineStyle, lineStyle: "solid" }))
+  expect(plain.layers).toHaveLength(2)
+})
+
+it("renders sprite fills with independent outlines and gradient line presets on GeoJSON", () => {
+  const patterned = { ...preset, type: "fill" as const, fillPattern: "hatch", lineStyle: "short-dash" as const }
+  const source = { type: "geojson" as const, lineMetrics: true, data: { type: "FeatureCollection" as const, features: [] } }
+  const gradient = { ...lineStyle, gradientColor: "red", lineStyle: "solid" as const }
+  const doc = syncPresetLayers({ ...savePreset(savePreset(map, patterned), gradient), sources: { ...map.sources, source },
+    layers: [applyPreset(area, patterned), applyPreset({ type: "line", source: "source", id: "geo" }, gradient)] })
+  expect(validateStyleMin(doc)).toEqual([])
+  expect(doc.layers[0].paint).toMatchObject({ "fill-pattern": "hatch" })
+  expect(doc.layers[1].paint).toMatchObject({ "line-dasharray": [2, 2] })
+  expect(doc.layers[2].paint).toHaveProperty("line-gradient")
+  expect(doc.layers.map(presetId)).toEqual([preset.id, undefined, gradient.id])
 })

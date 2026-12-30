@@ -127,27 +127,36 @@ function addSites({ style, canEdit, commit }: WorkbenchResourceContext) {
 
 ### 可复用的图层样式
 
-在「样式库 → 添加样式」中，「从项目选择」沿用数据源和字体的项目资源插槽。「手动添加」中可选「面样式」或「线样式」。未提供项目选择器时直接进入手动表单。样式库支持按类型筛选，图层的「样式」页签只显示适用的样式。
+打开「样式库 → 添加样式」。「从项目选择」沿用数据源、字体和图标的项目资源插槽。「手动添加」提供内置表单，未接入项目选择器时直接显示。选择类型、命名后，在「基础样式」中设置常用属性，点击线型图示即可预览。展开「高级样式」可继续调整。图层的「样式」页签只列出适用的样式。
 
-- **面样式**使用 `type: "fill"`，包含填充色 `fillColor`、边框颜色 `strokeColor` 和边框粗细 `strokeWidth`，适用于面和圆点图层。
-- **线样式**使用 `type: "line"`，只提供线条颜色 `strokeColor` 和线宽 `strokeWidth`，省略 `fillColor`。
-- 旧版未指定类型的通用样式仍适用于两种类型。保存类型切换时，不适用的图层会解除关联并保留原有外观。
-
-套用纯色样式会替换冲突的图案、线渐变和原生面描边，保留圆点半径、图层透明度等其他设置。
-
-修改当前地图中的样式会同步更新关联图层，一次撤销即可还原。直接修改组合内的属性会解除该图层的关联。解除关联或移除样式后，图层保留当前外观。为支持面图层的边框粗细，编辑器在填充层正上方写入一条标准 MapLibre 线图层，宽度为零时省略。两者在编辑器中一起移动和隐藏。保存时请保留地图和图层中以 `mapseek:` 开头的元数据及配套线图层。导出的地图无需插件即可渲染。
-
-在手动表单中点击「导入样式库」即可选择文件或粘贴 JSON。导入、导出和三个宿主插槽使用相同的样式库格式。可在内置示例地图中试用[滨江街区样式库](examples/riverfront.styles.json)。
+项目选择 `resourceActions.styles`、自定义导入 `styleLibraryImport`、保存 `styleLibrarySave` 和 JSON 文件共用同一份 `StyleLibrary` 格式，一个库可以同时包含四类样式。在手动表单中点击「导入样式库」即可选择文件或粘贴 JSON。可在内置示例地图中试用[滨江街区样式库](examples/riverfront.styles.json)。
 
 ```json
 {
-  "name": "Land use",
+  "name": "滨江街区",
   "presets": [
-    { "type": "fill", "name": "Park", "fillColor": "#b8e2c5", "strokeColor": "#308367", "strokeWidth": 2 },
-    { "type": "line", "name": "Trail", "strokeColor": "#89643b", "strokeWidth": 1.5 }
+    { "type": "point", "name": "站点", "radius": 6, "fillColor": "#fff", "strokeColor": "#ad4a26", "strokeWidth": 2 },
+    { "type": "line", "name": "步道", "strokeColor": "#89643b", "strokeWidth": 2, "lineStyle": "short-dash" },
+    { "type": "fill", "name": "绿地", "fillColor": "#b8e2c5", "strokeColor": "#308367", "strokeWidth": 1 },
+    { "type": "text", "name": "街区名称", "textColor": "#234a62", "textSize": 16, "haloColor": "#fff", "haloWidth": 1 }
   ]
 }
 ```
+
+| 样式类型 | 适用图层 | 可选字段 |
+| --- | --- | --- |
+| 点 `point` | 圆点 `circle` | 填充和边框不透明度 `fillOpacity`、`strokeOpacity`，模糊 `blur`，水平和垂直偏移 `offsetX`、`offsetY` |
+| 线 `line` | 线 `line` | 下方线型设置、双线中间填充色 `centerColor`、方向箭头间距 `arrowSpacing`、GeoJSON 实线的渐变终点颜色 `gradientColor` |
+| 面 `fill` | 面 `fill` | 下方线型设置、填充不透明度 `fillOpacity`、填充图案 `fillPattern`。图案使用目标地图已有的图标名称，启用后替代填充色。 |
+| 文字 `text` | 已设置 `text-field` 的标注图层 `symbol` | 字体优先级列表 `textFont`、不透明度 `textOpacity`、光晕颜色 `haloColor`、宽度 `haloWidth`、模糊 `haloBlur`、字间距 `letterSpacing` 和行高 `lineHeight`（em）、旋转角度 `textRotate`（度）。保留原标注内容和图标。 |
+
+JSON 中的不透明度取值为 0 到 1，宽度、半径、偏移、箭头间距和字号使用像素。目标地图需能加载样式指定的字体。方向箭头使用默认字体栈中的 ▶ 字符。使用渐变线时，编辑器自动为 GeoJSON 源开启 `lineMetrics`。
+
+线和面边框共用不透明度 `strokeOpacity`、偏移 `offset`、模糊 `blur`、端点 `lineCap`（`butt`、`round`、`square`）、转角 `lineJoin`（`miter`、`round`、`bevel`）和线型 `lineStyle`。六种预览按顺序对应实线 `solid`、短虚线 `short-dash`、长虚线 `long-dash`、圆点线 `dot`、点划线 `dash-dot`、双线 `double`。圆点线和点划线使用圆头。双线用 `gapWidth` 调整间距。自定义虚线 `custom` 需要提供 `dashArray`，如 `[4, 2, 1, 2]`，按线宽倍数交替指定线段和间隔。数值须成对、非负，且至少有一个大于 0。设置 `widthAtZoom18` 后，线宽从缩放级别 10 的 `strokeWidth` 线性变化到 18 级的指定宽度。
+
+旧版未指定类型的通用样式仍适用于面、圆点和线图层。已关联面样式的圆点在加载时保留外观和关联。套用新样式会替换冲突的图案、渐变和原生面描边。编辑库中的样式会同步更新关联图层，一次撤销即可还原。修改样式类型会解除不兼容图层的关联。直接在图层中修改样式控制的属性只解除当前图层的关联。删除样式或解除关联时保留当前外观。
+
+面边框、双线中间填色和方向箭头使用相邻的原生 MapLibre 图层，跟随主图层移动和隐藏。保存地图时请保留这些生成的图层，以及地图和图层中所有以 `mapseek:` 开头的元数据。导出的地图无需插件即可渲染。
 
 样式库和样式名称不能为空，同一库内的样式名称应唯一。颜色须符合 MapLibre 规范，粗细使用非负有限数值，单位为像素。`parseStyleLibrary` 返回只含标准字段的副本，格式无效时返回 `null`。`addStyleLibrary` 将新增样式写入新的地图快照，输入无效时抛出错误。重复导入会跳过相同样式，同名但内容不同的样式自动加序号。项目样式库更新后，之前导入的地图保留各自的副本。
 

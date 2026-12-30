@@ -1,24 +1,9 @@
 import { useTranslation } from "react-i18next"
-import { isPresetColor, type StylePreset } from "../lib/style-library"
+import { isPresetColor, type Stroke } from "../lib/style-preset"
 import { StyleColorInput } from "../ui/blocks/style-color-input"
 import { InputNumber } from "../ui/components/input-number"
 
-type Stroke = Pick<StylePreset, "strokeColor" | "strokeWidth">
-
-export function PresetSwatch({ preset, type = preset.type ?? "fill" }: {
-  preset: Stroke & { fillColor?: string; type?: "line" | "fill" }
-  type?: "fill" | "circle" | "line"
-}) {
-  const width = Math.min(preset.strokeWidth, 8)
-  return (
-    <svg aria-hidden="true" viewBox="0 0 32 28" className="size-7 shrink-0" strokeLinejoin="round"
-      fill={preset.fillColor} stroke={preset.strokeColor} strokeWidth={width}>
-      {type === "circle" ? <circle cx="16" cy="14" r="10" />
-        : type === "line" ? <path fill="none" d="M1 22 11 10 20 16 31 5" />
-        : <path d="M5 10 18 4 28 9 26 22 10 24 4 19Z" />}
-    </svg>
-  )
-}
+export { PresetSwatch } from "./PresetSwatch"
 
 export function PresetColor({ label, color, onChange }: {
   label: string

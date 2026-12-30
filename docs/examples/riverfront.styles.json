@@ -2,30 +2,34 @@
   "name": "滨江街区配色",
   "presets": [
     {
-      "type": "fill",
-      "name": "公园绿地",
-      "fillColor": "#C9E9CD",
-      "strokeColor": "#428366",
-      "strokeWidth": 1.5
+      "type": "point", "name": "电车站点",
+      "radius": 6, "fillColor": "#FFF8F1", "fillOpacity": 1,
+      "strokeColor": "#C94E37", "strokeWidth": 2.5, "strokeOpacity": 1
     },
     {
-      "type": "fill",
-      "name": "河流",
-      "fillColor": "#ADD9EE",
-      "strokeColor": "#4488AA",
-      "strokeWidth": 1
+      "type": "line", "name": "滨江步道",
+      "lineStyle": "short-dash", "lineCap": "round", "lineJoin": "round",
+      "strokeColor": "#1F866E", "strokeWidth": 2.5, "strokeOpacity": 0.95
     },
     {
-      "type": "line",
-      "name": "滨江步道",
-      "strokeColor": "#1F866E",
-      "strokeWidth": 2.5
+      "type": "line", "name": "滨江电车",
+      "lineStyle": "double", "gapWidth": 3, "centerColor": "#FFE3CE",
+      "strokeColor": "#D55E36", "strokeWidth": 1.5, "widthAtZoom18": 3, "lineJoin": "round"
     },
     {
-      "type": "line",
-      "name": "滨江电车",
-      "strokeColor": "#DD5D39",
-      "strokeWidth": 5
+      "type": "fill", "name": "公园绿地",
+      "fillColor": "#C9E9CD", "fillOpacity": 0.8,
+      "lineStyle": "dash-dot", "strokeColor": "#428366", "strokeWidth": 1.5, "strokeOpacity": 1
+    },
+    {
+      "type": "fill", "name": "河流",
+      "fillColor": "#ADD9EE", "fillOpacity": 1, "lineStyle": "solid",
+      "strokeColor": "#4488AA", "strokeWidth": 1, "strokeOpacity": 0.8
+    },
+    {
+      "type": "text", "name": "街区名称",
+      "textColor": "#44515C", "textSize": 17, "textOpacity": 1, "letterSpacing": 0.08,
+      "haloColor": "#FFFFFF", "haloWidth": 2, "haloBlur": 0.4
     }
   ]
 }

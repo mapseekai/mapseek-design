@@ -16,7 +16,8 @@ Release tarballs (`mapseekai-mapseek-design-<version>.tgz`) and `SHA256SUMS` are
 
 ## Unreleased
 
-- Added the workbench style library, separate area and line styles, type filtering, JSON import under Add style, and host slots for project selection, custom imports and saving.
+- Added reusable point, line, area and text styles with layer filtering, basic and advanced controls, and visual stroke choices for lines and polygon borders.
+- Project selection, custom import, saving and JSON files share one library format. Existing libraries and previously styled circles keep their appearance on load.
 
 ## [0.5.1] (2026-12-30)
 
