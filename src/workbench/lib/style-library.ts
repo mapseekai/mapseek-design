@@ -287,6 +287,37 @@ export function syncPresetLayers(style: StyleSpecificationWithId): StyleSpecific
   return { ...style, layers }
 }
 
+export function presetGroupEnd(layers: Layer[], index: number) {
+  let end = index + 1
+  while (end < layers.length && isPresetOutline(layers[end]) &&
+    record(layers[end].metadata)[outlineKey] === layers[index]?.id) end++
+  return end
+}
+
+// A local edit starts from the already synchronized document. An owner and
+// its adjacent details can be rebuilt in isolation only if they keep their
+// exact IDs and positions. Otherwise resolve names against the whole stack.
+export function syncEditedLayer(previous: StyleSpecificationWithId, style: StyleSpecificationWithId, index: number) {
+  const { layers } = style
+  const layer = layers[index]
+  if (!layer || layer.id !== previous.layers[index]?.id || layer.type !== previous.layers[index].type || isPresetOutline(layer) ||
+      previous.metadata !== style.metadata || layers.length !== previous.layers.length ||
+      layers.some((item, i) => i !== index && item !== previous.layers[i])) {
+    return syncPresetLayers(style)
+  }
+
+  const end = presetGroupEnd(layers, index)
+  const group = layers.slice(index, end)
+  const next = syncPresetLayers({ ...style, layers: group }).layers
+  if (next === group) return style
+  if (next.length !== group.length || next.some((item, i) => item.id !== group[i].id)) {
+    return syncPresetLayers(style)
+  }
+  const updated = layers.slice()
+  for (const [i, item] of next.entries()) updated[index + i] = item
+  return { ...style, layers: updated }
+}
+
 // The list and folders count editable layers, while selection and validation
 // refer to indices in the full, exportable paint stack.
 function projectLayers(all: Layer[]) {

@@ -3,6 +3,7 @@ import { beforeEach, expect, it, vi } from "vitest"
 import { validateStyleMin } from "@maplibre/maplibre-gl-style-spec"
 import { useEditorUiStore } from "../lib/store/editor-ui-store"
 import { validateLayerEdit } from "../lib/validate-layer-edit"
+import { setFillStroke } from "../lib/style-library"
 import { App } from "./App"
 
 vi.mock("./MapMaplibreGl", () => ({ default: () => null }))
@@ -155,4 +156,31 @@ it("rejects aborted and stale AI edits before validation or saving", async () =>
   await expect(stale).rejects.toThrow("AI_REVISION_CONFLICT")
   expect(validateStyleMin).not.toHaveBeenCalled()
   expect(app.saveStyle).not.toHaveBeenCalled()
+})
+
+it("validates an edited polygon and its outline together and falls back on structural changes", () => {
+  const app = editor()
+  const area = { id: "park", type: "fill" as const, source: "tiles", "source-layer": "land" }
+  const polygon = setFillStroke(area, { strokeWidth: 2, strokeColor: "red" })
+  app.onStyleChanged({
+    ...app.state.mapStyle,
+    sources: { tiles: { type: "vector", url: "https://example.org/tiles.json" } },
+    layers: [...app.state.mapStyle.layers, polygon],
+  }, { save: false })
+  vi.clearAllMocks()
+  app.onLayerVisibilityToggle(2)
+  expect(app.state.mapStyle.layers[3].layout?.visibility).toBe("none")
+  expect(validateStyleMin).not.toHaveBeenCalled()
+  expect(vi.mocked(validateStyleMin.layer).mock.calls.map(([options]) => options.key)).toEqual(["layers[2]", "layers[3]"])
+  app.onLayerChanged(2, area)
+  expect(validateStyleMin).toHaveBeenCalledOnce()
+  expect(app.state.mapStyle.layers).toHaveLength(3)
+  app.onLayerChanged(2, polygon)
+  expect(validateStyleMin).toHaveBeenCalledTimes(2)
+  vi.clearAllMocks()
+  app.onLayerChanged(2, { ...polygon, minzoom: 30 })
+  expect(validateStyleMin).not.toHaveBeenCalled()
+  const errors = useEditorUiStore.getState().errors
+  expect(errors.map(e => e.parsed?.data.index)).toEqual([2, 3])
+  expect(errors.map(e => e.message)).toEqual(validateStyleMin(app.state.mapStyle).map(e => e.message))
 })

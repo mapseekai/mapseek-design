@@ -145,10 +145,9 @@ const LayerListContainerInternal: React.FC<LayerListContainerInternalProps> = ({
     }
     setEditing(null)
   }
-  const groupNames = rows.flatMap(row => row.name ?? [])
-  const areAllGroupsExpanded = groupNames.every(name => collapsedGroups[name] !== true)
+  const areAllGroupsExpanded = names.every(name => collapsedGroups[name] !== true)
   const toggleLayers = () => {
-    setCollapsedGroups(Object.fromEntries(groupNames.map(name => [name, areAllGroupsExpanded])))
+    setCollapsedGroups(Object.fromEntries(names.map(name => [name, areAllGroupsExpanded])))
   }
 
   React.useEffect(() => {
@@ -290,13 +289,14 @@ const LayerListContainerInternal: React.FC<LayerListContainerInternalProps> = ({
           />,
       })
     }
+    if (!filtering && collapsed) continue
     const folderMatches = searching && name?.toLowerCase().includes(needle)
     for (const i of indices) {
       const layer = layers[i]
       if (filtering) {
         if (activeType && layer.type !== activeType) continue
         if (terms && !folderMatches && !terms[i].some(term => term.includes(needle))) continue
-      } else if (collapsed) continue
+      }
       listItems.push({
         id: layer.id,
         pinned: i === selectedLayerIndex,
@@ -330,7 +330,7 @@ const LayerListContainerInternal: React.FC<LayerListContainerInternalProps> = ({
         </Tag>
         <div className="grow" />
         <div className="flex items-center gap-1">
-          {!filtering && groupNames.length > 0 && (
+          {!filtering && names.length > 0 && (
             <Tooltip content={areAllGroupsExpanded ? t("Collapse") : t("Expand")}>
               <Button
                 type="button"

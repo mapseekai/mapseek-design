@@ -1,6 +1,14 @@
 import type { SourceSpecification } from "maplibre-gl"
 import type { StyleSpecificationWithId } from "./definitions"
 
+export function sourceLayerCounts(layers: StyleSpecificationWithId["layers"]) {
+  const counts = new Map<string, number>()
+  for (const layer of layers) {
+    if ("source" in layer) counts.set(layer.source, (counts.get(layer.source) ?? 0) + 1)
+  }
+  return counts
+}
+
 export function deleteSource(mapStyle: StyleSpecificationWithId, sourceId: string) {
   const references = sourceReferences(mapStyle, sourceId)
   if (references.length)

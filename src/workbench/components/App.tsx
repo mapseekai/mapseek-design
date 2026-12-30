@@ -1,7 +1,7 @@
 import { createStorageSession, type WorkbenchStorage } from "../lib/workbench-storage"
 import { WorkbenchEdits, type EditRevision, type WorkbenchEdit, type WorkbenchEditAssociation, type WorkbenchSaveContext } from "../lib/workbench-edits"
 import { WorkbenchHistory } from "./WorkbenchHistory"
-import { editableLayers, syncPresetLayers, type StyleLibraryImportContext, type StyleLibrarySaveContext } from "../lib/style-library"
+import { editableLayers, syncEditedLayer, syncPresetLayers, type StyleLibraryImportContext, type StyleLibrarySaveContext } from "../lib/style-library"
 import { validateLayerEdit } from "../lib/validate-layer-edit"
 import { toggleVisibility } from "../lib/layer-visibility"
 import React from "react"
@@ -1182,7 +1182,11 @@ export class App extends React.Component<AppProps, AppState> {
     }
     this.draftRevision++
     const submittedStyle = newStyle
-    newStyle = syncPresetLayers(style.ensureStyleValidity(opts.initialLoad ? cloneDeep(newStyle) : newStyle))
+    const normalized = style.ensureStyleValidity(opts.initialLoad ? cloneDeep(newStyle) : newStyle)
+    const editedIndex = normalized === submittedStyle ? opts.editedLayerIndex : undefined
+    newStyle = editedIndex !== undefined
+      ? syncEditedLayer(this.state.mapStyle, normalized, editedIndex)
+      : syncPresetLayers(normalized)
     opts = {
       save: true,
       addRevision: true,
@@ -1248,8 +1252,8 @@ export class App extends React.Component<AppProps, AppState> {
     const previousValid = this.validatedDraft === this.state.mapStyle
     const errors: ValidationError[] = newStyle === opts.validatedStyle
       ? []
-      : previousValid && opts.editedLayerIndex !== undefined && newStyle === submittedStyle
-        ? validateLayerEdit(this.state.mapStyle, newStyle, opts.editedLayerIndex)
+      : previousValid && editedIndex !== undefined
+        ? validateLayerEdit(this.state.mapStyle, newStyle, editedIndex)
         : validateStyleMin(newStyle)
     this.validatedDraft = errors.length ? undefined : newStyle
     const mappedErrors: MappedError[] = errors.map((error) => {
@@ -1660,7 +1664,7 @@ export class App extends React.Component<AppProps, AppState> {
     if (mapStyle.layers[index]?.id !== layer.id) return
     const layers = mapStyle.layers.slice()
     layers[index] = layer
-    this.setState({ layerPreview: syncPresetLayers({ ...mapStyle, layers }) })
+    this.setState({ layerPreview: syncEditedLayer(mapStyle, { ...mapStyle, layers }, index) })
   }
 
   onLayerChanged = (index: number, layer: LayerSpecification) => {

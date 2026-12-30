@@ -159,11 +159,12 @@ export default function MapDesignTools(props: Props) {
   const [storedNotes, setStoredNotes] = useState(() => loadNotes(storageKey, props))
   const [checked, setChecked] = useState<string[]>([])
   const notes = remote?.notes ?? storedNotes.items
-  const selectedNotes = notes.filter(note => checked.includes(note.id))
+  const checkedIds = useMemo(() => new Set(checked), [checked])
+  const selectedNotes = useMemo(() => checkedIds.size ? notes.filter(note => checkedIds.has(note.id)) : [], [notes, checkedIds])
   const [savingNote, setSavingNote] = useState(false)
-  const layer = hit ? layers.find((l) => l.id === hit.feature.layer.id) : undefined
+  const layer = useMemo(() => hit ? layers.find(l => l.id === hit.feature.layer.id) : undefined, [hit, layers])
   const target = useMemo(() => (hit ? buildCommentTarget(hit.feature, anchor) : null), [hit, anchor])
-  const editing = tab === "notes" ? active ?? notes.find((n) => n.id === editingNote) : undefined
+  const editing = tab === "notes" ? active ?? (editingNote ? notes.find(n => n.id === editingNote) : undefined) : undefined
   const noteTarget = target ?? (editing && !isTextNote(editing) && editing.scope !== "location" ? editing.target : null)
   const point = noteTarget?.anchor ?? (tab === "notes" ? location : null)
   const match = useMemo(() =>
@@ -272,7 +273,8 @@ export default function MapDesignTools(props: Props) {
     setSavingNote(true)
     try {
       if (client && isCurrent()) {
-        const original = notes.find(note => !items.includes(note))
+        const kept = new Set(items)
+        const original = notes.find(note => !kept.has(note))
         if (!original?.version) throw new Error("MAP_NOTES_SESSION_CHANGED")
         const changed = items.find(note => note.id === original.id)
         if (changed) await submitNote(storage, changed)
@@ -449,11 +451,27 @@ export default function MapDesignTools(props: Props) {
     setLocation(null)
     setHits([])
   }, [draft, setActive])
+  const attachedIds = useMemo(() => new Set(props.attachedNotes?.map(note => note.id)), [props.attachedNotes])
+  // Selecting a note or updating its editor must not rescan the map or GeoJSON.
+  const invalidTargets = useMemo(() => {
+    if (!client || inline || tab !== "notes") return null
+    const invalid = new Set<Note>()
+    let layerIds: Set<string> | undefined
+    for (const note of notes) {
+      if (isTextNote(note) || note.scope === "location") continue
+      layerIds ??= new Set(layers.map(layer => layer.id))
+      if (!layerIds.has(note.target.layerId) || (note.scope === "feature" && featureScopeStatus(
+        { id: note.target.featureId, source: note.target.sourceId }, generatedSources, { sources },
+      ) === "unavailable")) invalid.add(note)
+    }
+    return invalid
+  }, [client, inline, tab, layers, notes, generatedSources, sources])
   const noteRows = useMemo(() => inline || tab !== "notes" ? null :
     notes.map((note, index) => ({ note, index }))
       .sort((a, b) => (b.note.createdAt ?? 0) - (a.note.createdAt ?? 0))
       .map(({ note, index }, position) => {
-        const attached = props.attachedNotes?.some(item => item.id === note.id)
+        const attached = attachedIds.has(note.id)
+        const label = noteLabel(note)
         return (
           <TimelineItem
             key={note.id}
@@ -471,11 +489,11 @@ export default function MapDesignTools(props: Props) {
                   <button
                     type="button"
                     className="block w-full cursor-pointer truncate text-left hover:text-primary"
-                    title={noteLabel(note)}
+                    title={label}
                     disabled={savingNote}
                     onClick={() => openNote(note)}
                   >
-                    {index + 1}. {noteLabel(note)}
+                    {index + 1}. {label}
                   </button>
                 </TimelineTitle>
                 <div className="flex items-center gap-1.5">
@@ -485,7 +503,7 @@ export default function MapDesignTools(props: Props) {
                   {props.onPrompt && (
                     <Checkbox
                       aria-label={t("Select note {{index}}", { index: index + 1 })}
-                      checked={checked.includes(note.id)}
+                      checked={checkedIds.has(note.id)}
                       onCheckedChange={(selected) =>
                         setChecked(ids => selected ? [...ids, note.id] : ids.filter(id => id !== note.id))
                       }
@@ -495,13 +513,7 @@ export default function MapDesignTools(props: Props) {
               </div>
               <HistoryDate timestamp={note.createdAt} />
               {client && note.revisionId && <span className="truncate" title={note.revisionId}>{t("Revision · {{id}}", { id: note.revisionId })}</span>}
-              {client && !isTextNote(note) && note.scope !== "location" && (
-                !layers.some(item => item.id === note.target.layerId)
-                || (note.scope === "feature" && featureScopeStatus(
-                  { id: note.target.featureId, source: note.target.sourceId },
-                  generatedSources, { sources },
-                ) === "unavailable")
-              ) && <Tag color="gray">{t("Original layer or feature is no longer valid")}</Tag>}
+              {invalidTargets?.has(note) && <Tag color="gray">{t("Original layer or feature is no longer valid")}</Tag>}
             </TimelineHeader>
             <TimelineContent render={<p />}>
               <button
@@ -551,7 +563,7 @@ export default function MapDesignTools(props: Props) {
           </TimelineItem>
         )
       }),
-    [inline, tab, notes, client, layers, generatedSources, sources, props.onError, props.attachedNotes, props.onPrompt, checked, savingNote, openNote, disabled, editingNote, saveNotes, clearNote, setChecked, t],
+    [inline, tab, notes, client, invalidTargets, props.onError, attachedIds, props.onPrompt, checkedIds, savingNote, openNote, disabled, editingNote, saveNotes, clearNote, setChecked, t],
   )
   const canSaveNote = !disabled && available &&
     !!noteText.trim() && (!noteTarget || scope !== "similar" || !!match)

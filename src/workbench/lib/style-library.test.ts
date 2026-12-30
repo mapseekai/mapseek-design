@@ -1,10 +1,11 @@
 import { validateStyleMin } from "@maplibre/maplibre-gl-style-spec"
+import { sourceLayerCounts } from "./source"
 import { expect, it } from "vitest"
 import type { FillLayerSpecification } from "maplibre-gl"
 import type { StyleSpecificationWithId } from "./definitions"
 import {
   addStyleLibrary, applyPreset, detachPreset, editableLayers, fillStroke, parseStyleLibrary, presetId,
-  readPresets, removePreset, savePreset, setFillStroke, syncPresetLayers,
+  readPresets, removePreset, savePreset, setFillStroke, syncEditedLayer, syncPresetLayers,
 } from "./style-library"
 
 const preset = { id: "one", name: "Park", fillColor: "#abc", strokeColor: "rgba(0,0,150,0.5)", strokeWidth: 2.5 }
@@ -254,4 +255,28 @@ it("renders sprite fills with independent outlines and gradient line presets on 
   expect(doc.layers[1].paint).toMatchObject({ "line-dasharray": [2, 2] })
   expect(doc.layers[2].paint).toHaveProperty("line-gradient")
   expect(doc.layers.map(presetId)).toEqual([preset.id, undefined, gradient.id])
+})
+
+it("keeps local edits equivalent to full synchronization for arrows, borders and ID collisions", () => {
+  const route = { ...lineStyle, lineStyle: "double" as const, gapWidth: 6, centerColor: "white", arrowSpacing: 110 }
+  const owner = applyPreset(road, route)
+  const doc = syncPresetLayers({ ...savePreset(styled(), route), layers: [owner, ...styled().layers] })
+  const counts = sourceLayerCounts(editableLayers(doc.layers).layers)
+  expect([...counts]).toEqual([["land", 2]])
+  expect(doc.layers[4].id).toBe("mapseek-outline:area-2")
+  for (const [index, layer] of [
+    [0, { ...owner, minzoom: 7 }], [0, road], [0, { ...owner, id: "renamed" }],
+    [3, { ...doc.layers[3], minzoom: 3 }], [3, area],
+  ] as const) {
+    const layers = doc.layers.slice()
+    layers[index] = layer
+    const next = { ...doc, layers }
+    const result = syncEditedLayer(doc, next, index)
+    expect(result).toEqual(syncPresetLayers(next))
+    expect(validateStyleMin(result)).toEqual([])
+  }
+  const layers = doc.layers.slice()
+  layers[0] = { ...owner, minzoom: 8 }
+  layers[3] = { ...layers[3], maxzoom: 10 }
+  expect(syncEditedLayer(doc, { ...doc, layers }, 0)).toEqual(syncPresetLayers({ ...doc, layers }))
 })

@@ -1,6 +1,7 @@
-import { useLayoutEffect, useRef, useState, type ReactElement, type CSSProperties } from "react"
+import { useLayoutEffect, useMemo, useRef, useState, type ReactElement, type CSSProperties } from "react"
 import { flushSync } from "react-dom"
 import { useDragDropMonitor } from "@dnd-kit/react"
+import { indexLayerRows } from "../lib/layer-window"
 
 export type ListPosition = Pick<React.AriaAttributes, "aria-posinset" | "aria-setsize">
 
@@ -57,38 +58,16 @@ export function LayerWindow({ rows }: { rows: LayerRow[] }) {
     }
   }, [windowed])
 
+  const index = useMemo(() => windowed ? indexLayerRows(rows, viewport.rem) : null, [rows, viewport.rem, windowed])
   const items: ReactElement[] = []
-  if (!windowed) {
+  if (!index) {
     for (const row of rows) items.push(row.render({}))
   } else {
-    // Keep true list edges for hit testing in the padding and Tab entry from either side.
-    const mounted = new Set([0, rows.length - 1])
-    const { top, height, rem } = viewport
-    const offsets = [rem / 2] // pt-2
-    for (const [i, row] of rows.entries()) {
-      // h-8, gap-px, folder borders, and the empty-folder hint (18px line + pb-2).
-      const extra = row.folder ? 2 + (row.folder.empty ? 18 + rem / 2 : 0) : 0
-      offsets.push(offsets[i] + 2 * rem + extra + 1)
-      const visible = offsets[i + 1] >= top - block && offsets[i] <= top + height + 2 * block
-      if (visible || row.pinned || row.id === dragging) mounted.add(i)
-      if (row.id === focused) {
-        // Keep the adjacent Tab stops even when scrolling away from focus.
-        mounted.add(i - 1).add(i).add(i + 1)
-      }
-    }
-
-    // Drag hit testing needs both outer edges of each partially mounted group.
-    // Walk backward so a mounted child can retain its header and final sibling.
-    let next = rows.length
-    for (let i = rows.length - 1; i >= 0; i--) {
-      if (mounted.has(i)) next = i
-      const folder = rows[i].folder
-      if (folder && next <= folder.last) mounted.add(i).add(folder.last)
-    }
-
+    const { top, height } = viewport
+    const { offsets, visibleRows } = index
     let start = 0
-    for (const [i, row] of rows.entries()) {
-      if (!mounted.has(i)) continue
+    for (const i of visibleRows(top - block, top + height + 2 * block, focused, dragging)) {
+      const row = rows[i]
       if (i > start) {
         items.push(<li key={`space-${start}`} aria-hidden="true" role="presentation"
           className="pointer-events-none h-(--spacer-height) shrink-0"

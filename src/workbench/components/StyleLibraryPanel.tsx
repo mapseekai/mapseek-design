@@ -69,7 +69,8 @@ export default function StyleLibraryPanel({ mapStyle, project, libraryImport, st
   const [filter, setFilter] = useState<"all" | PresetType>("all")
   const [dialog, setDialog] = useState<PanelDialog>()
   const presets = useMemo(() => readPresets(mapStyle.metadata), [mapStyle.metadata])
-  const counts = useMemo(() => {
+  const { counts, incompatibleGradients } = useMemo(() => {
+    const incompatibleGradients = new Map<string, number>()
     const uses = new Map<string, Usage>()
     for (const layer of mapStyle.layers) {
       const id = presetId(layer)
@@ -77,10 +78,13 @@ export default function StyleLibraryPanel({ mapStyle, project, libraryImport, st
       if (!id || !type) continue
       const usage = uses.get(id) ?? { point: 0, fill: 0, line: 0, text: 0 }
       usage[type]++
+      if (layer.type === "line" && mapStyle.sources[layer.source]?.type !== "geojson") {
+        incompatibleGradients.set(id, (incompatibleGradients.get(id) ?? 0) + 1)
+      }
       uses.set(id, usage)
     }
-    return uses
-  }, [mapStyle.layers])
+    return { counts: uses, incompatibleGradients }
+  }, [mapStyle.layers, mapStyle.sources])
   const groups = new Map<string, SavedPreset[]>()
   const query = search.trim().toLowerCase()
   for (const preset of presets) {
@@ -92,7 +96,7 @@ export default function StyleLibraryPanel({ mapStyle, project, libraryImport, st
     groups.set(group, items)
   }
   const name = mapStyle.name?.trim() || t("Style library")
-  const library = parseStyleLibrary({ name, presets })
+  const library = useMemo(() => parseStyleLibrary({ name, presets }), [name, presets])
   const close = () => setDialog(current => current === dialog ? undefined : current)
   const onAdded = () => {
     setFilter("all")
@@ -207,8 +211,7 @@ export default function StyleLibraryPanel({ mapStyle, project, libraryImport, st
                 {active => (
                   <StylePresetForm defaultType={filter === "all" ? "fill" : filter} initial={editing} presets={presets}
                     usage={editing && counts.get(editing.id)}
-                    incompatibleGradients={editing ? mapStyle.layers.filter(l => l.type === "line" &&
-                      presetId(l) === editing.id && mapStyle.sources[l.source]?.type !== "geojson").length : 0}
+                    incompatibleGradients={editing && incompatibleGradients.get(editing.id)}
                     active={active} save={value => commit(savePreset(mapStyle, value))} />
                 )}
               </ResourceAddTabs>

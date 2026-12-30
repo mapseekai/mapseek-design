@@ -1,4 +1,4 @@
-import { isPresetOutline, type StyleLibraryImportContext, type StyleLibrarySaveContext } from "../lib/style-library"
+import { editableLayers, type StyleLibraryImportContext, type StyleLibrarySaveContext } from "../lib/style-library"
 import type { ProjectPicker } from "./ResourceAddTabs"
 import { BufferTarget } from "./WorkbenchBuffers"
 import React, { useState, useRef } from "react"
@@ -30,7 +30,7 @@ import ModalSourcesTypeEditor, { SourceAdvancedSettings } from "./modals/ModalSo
 
 import { getSourceEditorMode } from "../lib/source-editor-mode"
 
-import { sourceReferences, deleteSource, changeSource } from "../lib/source"
+import { sourceReferences, sourceLayerCounts, deleteSource, changeSource } from "../lib/source"
 import { type OnStyleChangedCallback, type StyleSpecificationWithId } from "../lib/definitions"
 import { useEditorUiApi, useEditorUiStore } from "../lib/store/editor-ui-store"
 
@@ -202,6 +202,7 @@ const SourcesPanel: React.FC<SourcesPanelProps> = ({
   }
 
   const sourceNames = useEditorUiStore((state) => state.sourceNames)
+  const layerCounts = React.useMemo(() => sourceLayerCounts(editableLayers(mapStyle.layers).layers), [mapStyle.layers])
   const activeSources = Object.entries(mapStyle.sources).filter(([key]) =>
     !Object.hasOwn(sourceNames, key) || (sourceLabels && Object.hasOwn(sourceLabels, key)),
   ).map(([sourceId, source]) => (
@@ -210,9 +211,7 @@ const SourcesPanel: React.FC<SourcesPanelProps> = ({
       sourceId={sourceId}
       label={sourceLabels && Object.hasOwn(sourceLabels, sourceId) ? sourceLabels[sourceId] : undefined}
       source={source}
-      layerCount={
-        mapStyle.layers.filter((layer) => !isPresetOutline(layer) && "source" in layer && layer.source === sourceId).length
-      }
+      layerCount={layerCounts.get(sourceId) ?? 0}
       onChange={(next) => onStyleChanged(changeSource(currentStyle.current, sourceId, next))}
       onDelete={handleDeleteSource}
     />
