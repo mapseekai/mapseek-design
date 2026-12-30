@@ -144,12 +144,12 @@ export default {
 
 ### 发布到 npm 公共源
 
-发版通过 [.github/workflows/release.yml](.github/workflows/release.yml) 自动将 `@mapseekai/mapseek-design` 发布到 npm 官方公共源（`https://registry.npmjs.org`）。
+发版通过 [.github/workflows/publish.yml](.github/workflows/publish.yml) 自动将 `@mapseekai/mapseek-design` 发布到 npm 官方公共源（`https://registry.npmjs.org`）。
 
 #### npm 侧一次性配置清单
 
 1. 若尚未创建，先在 npmjs.com 创建 `@mapseekai` 组织（Organization）。
-2. **优先方案（npm Trusted Publishing / OIDC）**：在 npmjs.com 包设置中为 `@mapseekai/mapseek-design` 配置 Trusted Publisher，填写 Owner `mapseekai`、Repository `mapseek-design`、Workflow `release.yml`，无需在 GitHub 保存长期 `NPM_TOKEN`。（首次发包前若包页面尚未存在，可先手动发布首个版本或临时使用 `NPM_TOKEN` 完成初始化。）
+2. **优先方案（npm Trusted Publishing / OIDC）**：在 npmjs.com 包设置中为 `@mapseekai/mapseek-design` 配置 Trusted Publisher，填写 Owner `mapseekai`、Repository `mapseek-design`、Workflow `publish.yml`、Environment `npm`，无需在 GitHub 保存长期 `NPM_TOKEN`。（首次发包前若包页面尚未存在，可先手动发布首个版本或临时使用 `NPM_TOKEN` 完成初始化。）
 3. **备选方案（`NPM_TOKEN` Secret）**：在 npmjs.com 生成具备 `@mapseekai/mapseek-design` 发布权限的 Granular Access Token，并配置到 GitHub 仓库的 **Settings → Secrets and variables → Actions**，命名为 `NPM_TOKEN`。
 
 #### 发版步骤

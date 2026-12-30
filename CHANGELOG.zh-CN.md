@@ -19,7 +19,7 @@ bun add @mapseekai/mapseek-design@<version>
 ### 发布与分发
 
 - 配置 `@mapseekai/mapseek-design` 发布到 npm 官方公共源（`https://registry.npmjs.org`），添加 `publishConfig`（`access: "public"`、`provenance: true`）、`prepublishOnly` 检查以及 `homepage`、`bugs` 等公开包元数据。
-- 新增 [.github/workflows/release.yml](.github/workflows/release.yml)，自动校验版本 tag、执行完整检查与构建、通过 npm Trusted Publishing（OIDC）或 `NPM_TOKEN` 自动区分 `latest` / `next` 发布，并同步生成 GitHub Release 归档与校验文件。
+- 新增 [.github/workflows/publish.yml](.github/workflows/publish.yml)，自动校验版本 tag、执行完整检查与构建、通过 npm Trusted Publishing（OIDC）或 `NPM_TOKEN` 自动区分 `latest` / `next` 发布，并同步生成 GitHub Release 归档与校验文件。
 - 更新 [README.md](README.md)、[README.zh-CN.md](README.zh-CN.md)、[docs/host-integration.md](docs/host-integration.md) 与 [docs/host-integration.zh-CN.md](docs/host-integration.zh-CN.md)，补充 npm 安装方式、发版流程及本地跨仓联调说明。
 
 ### 工作台界面

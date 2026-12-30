@@ -146,12 +146,12 @@ When using the built-in browser store, `maputnik:*_access_token` metadata keys f
 
 ### Publishing to npm
 
-Releases publish `@mapseekai/mapseek-design` as a public package on `https://registry.npmjs.org` via [.github/workflows/release.yml](.github/workflows/release.yml).
+Releases publish `@mapseekai/mapseek-design` as a public package on `https://registry.npmjs.org` via [.github/workflows/publish.yml](.github/workflows/publish.yml).
 
 #### One-time npm setup
 
 1. Create the `@mapseekai` organization on npmjs.com if it does not exist yet.
-2. **Preferred (npm Trusted Publishing / OIDC):** configure a Trusted Publisher for `@mapseekai/mapseek-design` on npmjs.com with owner `mapseekai`, repository `mapseek-design`, and workflow `release.yml`. No long-lived token is needed in GitHub Secrets. (For the very first publish before the package exists on npm, publish once manually or use a temporary `NPM_TOKEN`.)
+2. **Preferred (npm Trusted Publishing / OIDC):** configure a Trusted Publisher for `@mapseekai/mapseek-design` on npmjs.com with owner `mapseekai`, repository `mapseek-design`, workflow `publish.yml`, and environment `npm`. No long-lived token is needed in GitHub Secrets. (For the very first publish before the package exists on npm, publish once manually or use a temporary `NPM_TOKEN`.)
 3. **Fallback (`NPM_TOKEN`):** generate a Granular Access Token with publish permission for `@mapseekai/mapseek-design` and store it in GitHub repository **Settings → Secrets and variables → Actions** as `NPM_TOKEN`.
 
 #### Release steps

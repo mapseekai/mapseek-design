@@ -19,7 +19,7 @@ Release tarballs (`mapseekai-mapseek-design-<version>.tgz`) and `SHA256SUMS` are
 ### Publishing and distribution
 
 - Publish `@mapseekai/mapseek-design` as a public package on `https://registry.npmjs.org` with `publishConfig.access: "public"`, `provenance: true`, `prepublishOnly` checks, and complete package metadata (`homepage`, `bugs`, `repository`).
-- Add [.github/workflows/release.yml](.github/workflows/release.yml) to validate version tags, run `lint`, `typecheck`, `test`, and `build`, publish with npm Trusted Publishing (OIDC) or `NPM_TOKEN` (`latest` for stable releases, `next` for prereleases), and attach `.tgz` + `SHA256SUMS` to GitHub Releases.
+- Add [.github/workflows/publish.yml](.github/workflows/publish.yml) to validate version tags, run `lint`, `typecheck`, `test`, and `build`, publish with npm Trusted Publishing (OIDC) or `NPM_TOKEN` (`latest` for stable releases, `next` for prereleases), and attach `.tgz` + `SHA256SUMS` to GitHub Releases.
 - Update [README.md](README.md), [README.zh-CN.md](README.zh-CN.md), [docs/host-integration.md](docs/host-integration.md), and [docs/host-integration.zh-CN.md](docs/host-integration.zh-CN.md) with npm installation, release steps, and local cross-repo development (`bun link` and temporary tarballs).
 
 ### Workbench UI
