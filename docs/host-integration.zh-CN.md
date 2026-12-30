@@ -103,7 +103,7 @@ async function leave(unmount: () => void) {
 
 ## 项目资源
 
-按需提供 `resourceActions.sources`、`.fonts` 和 `.icons`。每个函数在滚动列表下方返回一个 React 元素或 `null`。宿主管理资源目录、权限和关联数据。用户仍可通过原生控件添加、预览、编辑和移除资源。
+「添加数据源」「添加字体」「添加图标」各自打开独立弹窗。宿主可分别提供 `resourceActions.sources`、`.fonts` 和 `.icons`。函数返回的 React 元素显示在默认选中的「从项目选择」页签内。可以直接渲染资源列表，也可以返回打开宿主选择器的按钮。宿主管理资源目录、权限和关联数据。「手动添加」沿用原生表单，切换页签时保留已填内容。未提供对应函数或返回 `null` 时，直接显示原生表单，不显示页签。编辑已有资源时仍打开原生编辑器。
 
 ```tsx
 import type { WorkbenchResourceContext } from "@mapseekai/mapseek-design/workbench"
@@ -121,7 +121,7 @@ function addSites({ style, canEdit, commit }: WorkbenchResourceContext) {
 }
 ```
 
-保留选择器打开时取得的上下文。它的 `style` 是独立快照。一次成功的 `commit` 对应一次撤销，适合批量添加数据源和图层。修订过期、面板已关闭、样式无效、内容未变或处于只读状态时返回 `false`，请让用户根据当前内容重新确认。使用外部字体目录时，通过 `setFontLabels` 传入相应的字形地址和名称映射。提交成功后，按需调用 `fitBounds([west, south, east, north], options)` 定位。保存或撤销时根据当前数据源重新匹配关联。
+保留选择器打开时取得的上下文。它的 `style` 是独立快照。`commit` 成功后关闭弹窗，批量添加的数据源和图层可一次撤销。离开「从项目选择」页签或关闭弹窗后，未完成的选择即失效。修订过期、面板已关闭、样式无效、内容未变或处于只读状态时返回 `false`，请让用户根据当前内容重新确认。使用外部字体目录时，通过 `setFontLabels` 传入相应的字形地址和名称映射。提交成功后，按需调用 `fitBounds([west, south, east, north], options)` 定位。保存或撤销时根据当前数据源重新匹配关联。
 
 `sourceLabels` 可传入源 ID 到名称的映射，也可以传入根据当前数据源生成映射的函数。原生列表同时显示名称和 ID。旧的 `sourceNames` 默认会隐藏由外部管理的源。为同一个 ID 显式提供 `sourceLabels` 后，列表会保留这条记录。对同一个面板，新操作入口优先于旧的 `resources` 包装器。
 
@@ -149,7 +149,7 @@ function changeOwner(nextKey: string | null) {
 
 ## 渲染和元数据
 
-编辑、撤销、保存和导出 JSON 共用原始样式。展开后的瓦片地址仅用于绘制。可在示例的数据源面板点击「从项目添加码头」，撤销一次会同时移除数据源及其图层。重做、保存并导出后，`piers` 的地址仍是 `https://catalog.example.invalid/places.json`。
+编辑、撤销、保存和导出 JSON 共用原始样式。展开后的瓦片地址仅用于绘制。可在宿主演示中打开「数据源 → 添加数据源 → 从项目选择」，点击「码头」旁的「添加」，撤销一次会同时移除数据源及其图层。重做、保存并导出后，`piers` 的地址仍是 `https://catalog.example.invalid/places.json`。
 
 | 使用方 | 调用顺序 |
 | --- | --- |

@@ -17,7 +17,7 @@ import type { SourcesPanelProps } from "./SourcesPanel"
 import SpriteEditor, { spriteEntries } from "./SpriteEditor"
 import { SpriteTileContent } from "./SpriteThumbnail"
 
-export default function IconsPanel({ mapStyle, onStyleChanged, footer }: SourcesPanelProps) {
+export default function IconsPanel({ mapStyle, onStyleChanged, project }: SourcesPanelProps) {
   const { t } = useTranslation()
   const [search, setSearch] = useState("")
   const sprites = spriteEntries(mapStyle.sprite)
@@ -51,6 +51,7 @@ export default function IconsPanel({ mapStyle, onStyleChanged, footer }: Sources
         actions={
           <ResourceDialog
             kind="sprite"
+            project={project}
             existingIds={sprites.map(({ id }) => id)}
             onSave={(url, id) => {
               const single = !mapStyle.sprite && id === "default"
@@ -100,7 +101,6 @@ export default function IconsPanel({ mapStyle, onStyleChanged, footer }: Sources
           </StyleEditorPanelSection>
         ) : null}
       </StyleEditorPanelContent>
-      {footer}
     </StyleEditorPanelRoot>
   )
 }

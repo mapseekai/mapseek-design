@@ -22,6 +22,7 @@ import { FilterModeSwitch } from "./FilterControls"
 import { FontDefinitionsEditor } from "./FontDefinitionsEditor"
 import InputJson from "./InputJson"
 import InputUrl from "./InputUrl"
+import ResourceAddTabs from "./ResourceAddTabs"
 import ResourceDialog from "./ResourceDialog"
 import type { SourcesPanelProps } from "./SourcesPanel"
 
@@ -66,7 +67,7 @@ function normalizeFontFaces(value: unknown): FontFaceSpec | undefined {
   return entries.length > 0 ? (value as FontFaceSpec) : undefined
 }
 
-export default function FontsPanel({ mapStyle, onStyleChanged, footer }: SourcesPanelProps) {
+export default function FontsPanel({ mapStyle, onStyleChanged, project }: SourcesPanelProps) {
   const { t } = useTranslation()
   const saveGlyphs = (glyphs?: string) => onStyleChanged({ ...mapStyle, glyphs })
   const saveFontFaces = (fontFaces?: FontFaceSpec) =>
@@ -133,6 +134,137 @@ export default function FontsPanel({ mapStyle, onStyleChanged, footer }: Sources
     setCustomJson(validateSpecValue(currentFaces, fontFacesSpec, "font-faces").length > 0)
     setDialogOpen(true)
   }
+
+  const manualFontForm = dialogTab === "service" ? (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (!glyphValid) return
+        saveGlyphs(trimmedGlyphs)
+        setDialogOpen(false)
+      }}
+    >
+      <DialogBody>
+        <div className="flex flex-col gap-3">
+          {!editingCustomOnly && (
+            <Tabs
+              value={dialogTab}
+              onValueChange={(next) => {
+                if (next === "service" || next === "custom") setDialogTab(next)
+              }}
+            >
+              <TabsList aria-label={t("Font type")} className="w-fit">
+                <TabsTrigger value="service">{t("Font service")}</TabsTrigger>
+                <TabsTrigger value="custom">{t("Custom fonts")}</TabsTrigger>
+              </TabsList>
+            </Tabs>
+          )}
+          {replacingGlyphs && (
+            <p>{t("This style supports one font service. Adding a new URL will replace the current one.")}</p>
+          )}
+          <div className="flex flex-col gap-1">
+            <span>{t("Glyphs URL")}</span>
+            <InputUrl
+              aria-label={t("Glyphs URL")}
+              value={glyphAddress}
+              onInput={setGlyphAddress}
+              onChange={(value) => setGlyphAddress(value ?? "")}
+            />
+            <p className="text-body-sm text-muted-foreground">
+              {t("Use a glyph URL template with {fontstack} and {range}.")}
+            </p>
+          </div>
+        </div>
+      </DialogBody>
+      <DialogFooter>
+        <DialogClose render={<Button type="button" variant="outline" />}>{t("Cancel")}</DialogClose>
+        <Button type="submit" disabled={!glyphValid}>
+          {replacingGlyphs ? t("Replace") : t("Add")}
+        </Button>
+      </DialogFooter>
+    </form>
+  ) : (
+    <div>
+      <DialogBody>
+        <div className="flex flex-col gap-3">
+          <div className="flex items-center justify-between gap-2">
+            {!editingCustomOnly ? (
+              <Tabs
+                value={dialogTab}
+                onValueChange={(next) => {
+                  if (next === "service" || next === "custom") setDialogTab(next)
+                }}
+              >
+                <TabsList aria-label={t("Font type")} className="w-fit">
+                  <TabsTrigger value="service">{t("Font service")}</TabsTrigger>
+                  <TabsTrigger value="custom">{t("Custom fonts")}</TabsTrigger>
+                </TabsList>
+              </Tabs>
+            ) : <span />}
+            <FilterModeSwitch
+              json={customJson}
+              onChange={setCustomJson}
+              visualDisabled={customInvalid}
+              jsonDisabled={!!customError}
+            />
+          </div>
+          {customJson ? (
+            <div className="h-json-field">
+              <InputJson
+                lintType="json"
+                spec={fontFacesSpec}
+                propertyKey="font-faces"
+                withScroll
+                hideTitle
+                value={customDraft}
+                onChange={setCustomDraft}
+                onInvalidChange={setCustomInvalid}
+              />
+            </div>
+          ) : (
+            <FontDefinitionsEditor
+              value={customDraft}
+              onChange={(next, message) => {
+                setCustomDraft(next)
+                setCustomError(message)
+              }}
+            />
+          )}
+          {customError && (
+            <p role="alert" className="text-body-sm text-destructive">{customError}</p>
+          )}
+        </div>
+      </DialogBody>
+      <DialogFooter>
+        {editingCustomOnly && mapStyle["font-faces"] !== undefined && (
+          <Button
+            type="button"
+            variant="destructive-ghost"
+            className="sm:me-auto"
+            onClick={() => {
+              saveFontFaces(undefined)
+              setDialogOpen(false)
+            }}
+          >
+            {t("Reset")}
+          </Button>
+        )}
+        <Button type="button" variant="outline" onClick={() => setDialogOpen(false)}>
+          {t("Cancel")}
+        </Button>
+        <Button
+          type="button"
+          disabled={customInvalid || !!customError || customDraft === undefined}
+          onClick={() => {
+            saveFontFaces(normalizeFontFaces(customDraft))
+            setDialogOpen(false)
+          }}
+        >
+          {t("Apply")}
+        </Button>
+      </DialogFooter>
+    </div>
+  )
 
   return (
     <StyleEditorPanelRoot>
@@ -209,148 +341,20 @@ export default function FontsPanel({ mapStyle, onStyleChanged, footer }: Sources
           </StyleEditorPanelSection>
         ) : null}
       </StyleEditorPanelContent>
-      {footer}
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         {dialogOpen && (
           <DialogContent
             width={dialogTab === "custom" ? "42rem" : 440}
-            title={
-              dialogTab === "custom" ? (
-                <div className="flex items-center justify-between gap-2 pe-8">
-                  <span className="truncate">{editingCustomOnly ? t("Custom fonts") : t("Add font")}</span>
-                  <FilterModeSwitch
-                    json={customJson}
-                    onChange={setCustomJson}
-                    visualDisabled={customInvalid}
-                    jsonDisabled={!!customError}
-                  />
-                </div>
-              ) : t("Add font")
-            }
+            title={editingCustomOnly ? t("Custom fonts") : t("Add font")}
           >
-            {dialogTab === "service" ? (
-              <form
-                onSubmit={(event) => {
-                  event.preventDefault()
-                  if (!glyphValid) return
-                  saveGlyphs(trimmedGlyphs)
-                  setDialogOpen(false)
-                }}
-              >
-                <DialogBody>
-                  <div className="flex flex-col gap-3">
-                    {!editingCustomOnly && (
-                      <Tabs
-                        value={dialogTab}
-                        onValueChange={(next) => {
-                          if (next === "service" || next === "custom") setDialogTab(next)
-                        }}
-                      >
-                        <TabsList aria-label={t("Font type")} className="w-fit">
-                          <TabsTrigger value="service">{t("Font service")}</TabsTrigger>
-                          <TabsTrigger value="custom">{t("Custom fonts")}</TabsTrigger>
-                        </TabsList>
-                      </Tabs>
-                    )}
-                    {replacingGlyphs && (
-                      <p>{t("This style supports one font service. Adding a new URL will replace the current one.")}</p>
-                    )}
-                    <div className="flex flex-col gap-1">
-                      <span>{t("Glyphs URL")}</span>
-                      <InputUrl
-                        aria-label={t("Glyphs URL")}
-                        value={glyphAddress}
-                        onInput={setGlyphAddress}
-                        onChange={(value) => setGlyphAddress(value ?? "")}
-                      />
-                      <p className="text-body-sm text-muted-foreground">
-                        {t("Use a glyph URL template with {fontstack} and {range}.")}
-                      </p>
-                    </div>
-                  </div>
-                </DialogBody>
-                <DialogFooter>
-                  <DialogClose render={<Button type="button" variant="outline" />}>{t("Cancel")}</DialogClose>
-                  <Button type="submit" disabled={!glyphValid}>
-                    {replacingGlyphs ? t("Replace") : t("Add")}
-                  </Button>
-                </DialogFooter>
-              </form>
-            ) : (
-              <>
-                <DialogBody>
-                  <div className="flex flex-col gap-3">
-                    {!editingCustomOnly && (
-                      <Tabs
-                        value={dialogTab}
-                        onValueChange={(next) => {
-                          if (next === "service" || next === "custom") setDialogTab(next)
-                        }}
-                      >
-                        <TabsList aria-label={t("Font type")} className="w-fit">
-                          <TabsTrigger value="service">{t("Font service")}</TabsTrigger>
-                          <TabsTrigger value="custom">{t("Custom fonts")}</TabsTrigger>
-                        </TabsList>
-                      </Tabs>
-                    )}
-                    {customJson ? (
-                      <div className="h-json-field">
-                        <InputJson
-                          lintType="json"
-                          spec={fontFacesSpec}
-                          propertyKey="font-faces"
-                          withScroll
-                          hideTitle
-                          value={customDraft}
-                          onChange={setCustomDraft}
-                          onInvalidChange={setCustomInvalid}
-                        />
-                      </div>
-                    ) : (
-                      <FontDefinitionsEditor
-                        value={customDraft}
-                        onChange={(next, message) => {
-                          setCustomDraft(next)
-                          setCustomError(message)
-                        }}
-                      />
-                    )}
-                    {customError && (
-                      <p role="alert" className="text-body-sm text-destructive">{customError}</p>
-                    )}
-                  </div>
-                </DialogBody>
-                <DialogFooter>
-                  {editingCustomOnly && mapStyle["font-faces"] !== undefined && (
-                    <Button
-                      type="button"
-                      variant="destructive-ghost"
-                      className="sm:me-auto"
-                      onClick={() => {
-                        saveFontFaces(undefined)
-                        setDialogOpen(false)
-                      }}
-                    >
-                      {t("Reset")}
-                    </Button>
-                  )}
-                  <Button type="button" variant="outline" onClick={() => setDialogOpen(false)}>
-                    {t("Cancel")}
-                  </Button>
-                  <Button
-                    type="button"
-                    disabled={customInvalid || !!customError || customDraft === undefined}
-                    onClick={() => {
-                      saveFontFaces(normalizeFontFaces(customDraft))
-                      setDialogOpen(false)
-                    }}
-                  >
-                    {t("Apply")}
-                  </Button>
-                </DialogFooter>
-              </>
-            )}
+            <ResourceAddTabs
+              project={!editingCustomOnly ? project : undefined}
+              onAdded={() => setDialogOpen(false)}
+              inset
+            >
+              {manualFontForm}
+            </ResourceAddTabs>
           </DialogContent>
         )}
       </Dialog>
