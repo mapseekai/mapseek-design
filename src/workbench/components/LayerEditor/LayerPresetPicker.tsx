@@ -71,8 +71,8 @@ export function LayerPresetPicker({ metadata, layer, sourceType, onChange }: Pro
   const presets = all.filter(p => acceptsPreset(layer, p) &&
     !(p.type === "line" && p.gradientColor && sourceType !== "geojson"))
   const empty = {
-    line: "Create or import a line style first.", fill: "Create or import an area style first.",
-    point: "Create or import a point style first.", text: "Create or import a text style first.",
+    line: "Add a line style first.", fill: "Add an area style first.",
+    point: "Add a point style first.", text: "Add a text style first.",
   }
   const matches = presets.filter(p => [p.name, p.library].some(v => v?.toLowerCase().includes(search.trim().toLowerCase())))
   const unlink = t("Unlink style")

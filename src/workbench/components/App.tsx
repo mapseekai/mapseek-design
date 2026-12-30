@@ -2093,7 +2093,7 @@ export class App extends React.Component<AppProps, AppState> {
             <ResourcePanel
               sourceLabels={typeof labels === "function" ? labels(this.resourceContext("sources").style.sources) : labels}
               project={project}
-              libraryImport={activeSideView === "styles" ? {
+              libraryImport={activeSideView === "styles" && host?.styleLibraryImport ? {
                 context: project?.context ?? this.resourceContext("styles"), render: host?.styleLibraryImport,
               } : undefined}
               styleLibrarySave={activeSideView === "styles" ? host?.styleLibrarySave : undefined}

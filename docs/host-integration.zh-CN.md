@@ -127,9 +127,9 @@ function addSites({ style, canEdit, commit }: WorkbenchResourceContext) {
 
 ### 可复用的图层样式
 
-打开「样式库 → 添加样式」。「从项目选择」沿用数据源、字体和图标的项目资源插槽。「手动添加」提供内置表单，未接入项目选择器时直接显示。选择类型、命名后，在「基础样式」中设置常用属性，点击线型图示即可预览。展开「高级样式」可继续调整。图层的「样式」页签只列出适用的样式。
+打开「样式库 → 添加样式」。「从项目选择」沿用数据源、字体和图标的项目资源插槽。「手动添加」提供内置表单，两个项目插槽均无内容时直接显示。在点、线、面、文字四个页签中选择类型并命名后，在「基础样式」中设置常用属性，点击线型图示即可预览。展开「高级样式」可继续调整。图层的「样式」页签只列出适用的样式。
 
-项目选择 `resourceActions.styles`、自定义导入 `styleLibraryImport`、保存 `styleLibrarySave` 和 JSON 文件共用同一份 `StyleLibrary` 格式，一个库可以同时包含四类样式。在手动表单中点击「导入样式库」即可选择文件或粘贴 JSON。可在内置示例地图中试用[滨江街区样式库](examples/riverfront.styles.json)。
+项目选择 `resourceActions.styles`、自定义导入 `styleLibraryImport`、保存 `styleLibrarySave` 和 JSON 文件共用同一份 `StyleLibrary` 格式，一个库可以同时包含四类样式。项目选择与自定义导入都显示在「从项目选择」页签中。可在内置示例地图中试用[滨江街区样式库](examples/riverfront.styles.json)。
 
 ```json
 {
@@ -152,7 +152,7 @@ function addSites({ style, canEdit, commit }: WorkbenchResourceContext) {
 
 JSON 中的不透明度取值为 0 到 1，宽度、半径、偏移、箭头间距和字号使用像素。目标地图需能加载样式指定的字体。方向箭头使用默认字体栈中的 ▶ 字符。使用渐变线时，编辑器自动为 GeoJSON 源开启 `lineMetrics`。
 
-线和面边框共用不透明度 `strokeOpacity`、偏移 `offset`、模糊 `blur`、端点 `lineCap`（`butt`、`round`、`square`）、转角 `lineJoin`（`miter`、`round`、`bevel`）和线型 `lineStyle`。六种预览按顺序对应实线 `solid`、短虚线 `short-dash`、长虚线 `long-dash`、圆点线 `dot`、点划线 `dash-dot`、双线 `double`。圆点线和点划线使用圆头。双线用 `gapWidth` 调整间距。自定义虚线 `custom` 需要提供 `dashArray`，如 `[4, 2, 1, 2]`，按线宽倍数交替指定线段和间隔。数值须成对、非负，且至少有一个大于 0。设置 `widthAtZoom18` 后，线宽从缩放级别 10 的 `strokeWidth` 线性变化到 18 级的指定宽度。
+线和面边框共用不透明度 `strokeOpacity`、偏移 `offset`、模糊 `blur`、端点 `lineCap`（`butt`、`round`、`square`）、转角 `lineJoin`（`miter`、`round`、`bevel`）和线型 `lineStyle`。六种预览按顺序对应实线 `solid`、短虚线 `short-dash`、长虚线 `long-dash`、圆点线 `dot`、点划线 `dash-dot`、双线 `double`。圆点线和点划线使用圆头。双线用 `gapWidth` 调整间距。自定义虚线 `custom` 需要提供 `dashArray`，如 `[4, 2, 1, 2]`，按线宽倍数交替指定线段和间隔。数值须成对、非负，且至少有一个大于 0。手动表单只提供固定线宽。已有样式和插件传入的 `widthAtZoom18` 仍会保留，表示从 10 级的 `strokeWidth` 线性变化到 18 级的指定宽度。
 
 旧版未指定类型的通用样式仍适用于面、圆点和线图层。已关联面样式的圆点在加载时保留外观和关联。套用新样式会替换冲突的图案、渐变和原生面描边。编辑库中的样式会同步更新关联图层，一次撤销即可还原。修改样式类型会解除不兼容图层的关联。直接在图层中修改样式控制的属性只解除当前图层的关联。删除样式或解除关联时保留当前外观。
 
@@ -182,7 +182,7 @@ const slots: Pick<WorkbenchHost, "resourceActions" | "styleLibraryImport" | "sty
 }
 ```
 
-`resourceActions.styles` 使用标准项目资源上下文，`commit` 接收更新后的地图。`styleLibraryImport` 可替换手动表单中的导入界面，`commit` 只接收 `StyleLibrary`。编辑器校验后一次性导入并返回 `true`，支持一次撤销。数据无效、内容重复或版本已过期时返回 `false`。返回样式编辑、切换页签或关闭弹窗后，原导入操作失效。未提供此插槽或返回 `null` 时沿用内置 JSON 导入。
+`resourceActions.styles` 使用标准项目资源上下文，`commit` 接收更新后的地图。宿主可单独提供 `styleLibraryImport`，也可让它与项目选择器一起显示。该插槽的 `commit` 接收 `StyleLibrary`，校验并导入成功后返回 `true`，整次导入可一次撤销。数据无效、重复或版本已过期时返回 `false`。离开项目页签或关闭弹窗后，原导入操作失效。
 
 面板上的「保存到项目」传递当前地图的全部样式，单个样式菜单中的同名操作只传递一套。保存插槽仅接收样式库和关闭回调。宿主负责选库、鉴权、处理同名冲突，写入成功后调用 `close()`，失败时在插槽内提示。[宿主演示](../demo/style-library.tsx)（`?host=1`）使用浏览器存储。跨设备或账号复用时，由宿主接入共享存储。
 

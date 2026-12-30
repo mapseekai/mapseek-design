@@ -2,7 +2,7 @@ import { IconCloudUpload, IconDots, IconDownload, IconPalette, IconPlus, IconTra
 import { useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
 import {
-  parseStyleLibrary, portablePreset, presetId, readPresets, removePreset, savePreset,
+  addStyleLibrary, parseStyleLibrary, portablePreset, presetId, readPresets, removePreset, savePreset,
   type SavedPreset, type StyleLibrary,
 } from "../lib/style-library"
 import {
@@ -22,7 +22,7 @@ import { Tooltip } from "../ui/components/tooltip"
 import StylePresetForm, { type Usage } from "./StylePresetForm"
 import { PresetSwatch, typeLabels, lineLabels, sizeLabel } from "./PresetSwatch"
 import { presetTypeForLayer, presetTypes, type PresetType } from "../lib/style-preset"
-import ResourceAddTabs from "./ResourceAddTabs"
+import ResourceAddTabs, { type ProjectPicker } from "./ResourceAddTabs"
 import type { SourcesPanelProps } from "./SourcesPanel"
 
 type PanelDialog =
@@ -37,6 +37,30 @@ function downloadLibrary(library: StyleLibrary) {
   link.download = library.name.replace(/[^\p{L}\p{N}_-]/gu, "_") + ".styles.json"
   link.click()
   setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+// Both host slots share the project tab and its visit-scoped commit.
+function styleProjectPicker(project: ProjectPicker | undefined, importer: SourcesPanelProps["libraryImport"]): ProjectPicker | undefined {
+  const renderImport = importer?.render
+  if (!renderImport) return project
+  return {
+    context: importer.context,
+    render(context) {
+      const picker = project?.render(context)
+      const custom = renderImport({
+        canEdit: context.canEdit,
+        commit(data) {
+          if (!context.canEdit || !parseStyleLibrary(data)) return false
+          const style = context.style
+          const next = addStyleLibrary(style, data)
+          return next !== style && context.commit(next)
+        },
+      })
+      if (!picker) return custom
+      if (!custom) return picker
+      return <div className="flex flex-col gap-3">{picker}{custom}</div>
+    },
+  }
 }
 
 export default function StyleLibraryPanel({ mapStyle, project, libraryImport, styleLibrarySave, onStyleChanged }: SourcesPanelProps) {
@@ -117,7 +141,7 @@ export default function StyleLibraryPanel({ mapStyle, project, libraryImport, st
             onChange={event => setSearch(event.target.value)} />
         ) : (
           <StyleEditorPanelEmpty icon={<IconPalette size={28} stroke={1.5} />}
-            hint={t("Create or import point, line, area and text styles to reuse on compatible layers.")}>
+            hint={t("Add point, line, area and text styles to reuse on compatible layers.")}>
             {t("No styles yet.")}
           </StyleEditorPanelEmpty>
         )}
@@ -179,13 +203,13 @@ export default function StyleLibraryPanel({ mapStyle, project, libraryImport, st
                 {styleLibrarySave?.({ library: dialog.library, close }) ?? <Alert variant="warning" layout="inline">{t("Project library unavailable.")}</Alert>}
               </DialogBody>
             ) : (
-              <ResourceAddTabs project={editing ? undefined : project} onAdded={onAdded} inset>
+              <ResourceAddTabs project={editing ? undefined : styleProjectPicker(project, libraryImport)} onAdded={onAdded} inset>
                 {active => (
                   <StylePresetForm defaultType={filter === "all" ? "fill" : filter} initial={editing} presets={presets}
                     usage={editing && counts.get(editing.id)}
                     incompatibleGradients={editing ? mapStyle.layers.filter(l => l.type === "line" &&
                       presetId(l) === editing.id && mapStyle.sources[l.source]?.type !== "geojson").length : 0}
-                    active={active} picker={libraryImport} onAdded={onAdded} save={value => commit(savePreset(mapStyle, value))} />
+                    active={active} save={value => commit(savePreset(mapStyle, value))} />
                 )}
               </ResourceAddTabs>
             )}

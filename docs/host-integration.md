@@ -127,9 +127,9 @@ Keep the context captured when the picker opens. Its `style` is a detached snaps
 
 ### Reusable layer styles
 
-Open **Styles → Add style**. **From project** uses the same optional picker mechanism as fonts, icons and data sources. **Add manually** opens the native form, which appears directly when no picker is installed. Select the type, name the style and edit **Basic style**. Click the stroke previews to compare patterns. Expand **Advanced style** for additional controls. Choose a compatible style from the layer’s **Style** tab.
+Open **Styles → Add style**. **From project** uses the same optional picker mechanism as fonts, icons and data sources. **Add manually** opens the native form, which appears directly when both project slots are empty. Choose a point, line, area or text tab, name the style and edit **Basic style**. Click the stroke previews to compare patterns. Expand **Advanced style** for additional controls. Choose a compatible style from the layer’s **Style** tab.
 
-The project picker (`resourceActions.styles`), custom import (`styleLibraryImport`), save slot (`styleLibrarySave`) and JSON files all use the same `StyleLibrary`. A single library can mix all four types. Choose **Import library** in the manual form to select a file or paste JSON. Try the [riverfront library](examples/riverfront.styles.json) with the demo map.
+The project picker (`resourceActions.styles`), custom import (`styleLibraryImport`), save slot (`styleLibrarySave`) and JSON files all use the same `StyleLibrary`. A single library can mix all four types. The picker and custom importer share the **From project** tab. Try the [riverfront library](examples/riverfront.styles.json) with the demo map.
 
 ```json
 {
@@ -152,7 +152,7 @@ The project picker (`resourceActions.styles`), custom import (`styleLibraryImpor
 
 Use opacity values from 0 to 1 in JSON. Widths, radii, offsets, spacing between arrows and font sizes use pixels. The editor enables `lineMetrics` for GeoJSON gradients. Direction arrows use the ▶ glyph in the map’s default font stack.
 
-Lines and polygon borders share `strokeOpacity`, `offset`, `blur`, `lineCap` (`butt`, `round`, `square`), `lineJoin` (`miter`, `round`, `bevel`) and `lineStyle`. The six previews map to `solid`, `short-dash`, `long-dash`, `dot`, `dash-dot` and `double`. Dots use round caps. Use `gapWidth` for double lines. For `custom`, supply a `dashArray` of alternating dash and gap lengths in multiples of the line width, such as `[4, 2, 1, 2]`. Use nonnegative pairs with at least one positive length. Set `widthAtZoom18` to interpolate linearly from `strokeWidth` at zoom 10 to this width at zoom 18.
+Lines and polygon borders share `strokeOpacity`, `offset`, `blur`, `lineCap` (`butt`, `round`, `square`), `lineJoin` (`miter`, `round`, `bevel`) and `lineStyle`. The six previews map to `solid`, `short-dash`, `long-dash`, `dot`, `dash-dot` and `double`. Dots use round caps. Use `gapWidth` for double lines. For `custom`, supply a `dashArray` of alternating dash and gap lengths in multiples of the line width, such as `[4, 2, 1, 2]`. Use nonnegative pairs with at least one positive length. The manual editor offers a fixed width. Existing styles and host imports retain `widthAtZoom18` for linear interpolation from `strokeWidth` at zoom 10 to this width at zoom 18.
 
 Older entries without a type work for fills, circles and lines. Circles linked to an older area style keep their appearance on load. Applying a style replaces conflicting patterns, gradients and native polygon outlines. Editing a local style updates its linked layers in one undo step. Changing its type unlinks incompatible layers. Editing a controlled property on the layer unlinks just that layer. Unlinking or removing a style preserves the current appearance.
 
@@ -182,7 +182,7 @@ const slots: Pick<WorkbenchHost, "resourceActions" | "styleLibraryImport" | "sty
 }
 ```
 
-`resourceActions.styles` receives the standard project resource context. Its `commit` accepts the updated map. To replace the manual import form, supply `styleLibraryImport`. Its `commit` accepts just a `StyleLibrary` and returns `true` after a successful import. The editor validates and merges the library as one undoable change. Invalid, duplicate or stale submissions return `false`. Returning to the form, leaving the tab or closing the dialog invalidates pending imports. Omit this slot or return `null` to keep the built-in JSON importer.
+`resourceActions.styles` receives the standard project resource context. Its `commit` accepts the updated map. Supply `styleLibraryImport` alone or alongside the project picker. Its `commit` accepts a `StyleLibrary` and returns `true` after a successful import. The editor validates and merges the library as one undoable change. Invalid, duplicate or stale submissions return `false`. Leaving the project tab or closing the dialog invalidates pending imports.
 
 **Save to project** passes all local styles from the panel or one from a style's menu. The save slot receives just the portable library and a close callback. Choose the destination in the host, check access, handle conflicts and call `close()` after persistence succeeds. Show any errors inside the slot. The [demo host](../demo/style-library.tsx) uses browser storage at `?host=1`. Connect your own shared storage for use across devices or accounts.
 

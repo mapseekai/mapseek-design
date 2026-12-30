@@ -187,10 +187,6 @@ function PathOptions({ value, update }: { value: Area | LinePreset; update: Chan
       {value.type === "fill" && value.fillPattern && (
         <Alert layout="inline">{t("The pattern replaces the fill color and needs a matching sprite on this map.")}</Alert>
       )}
-      <Option label={t("Scale width from zoom 10 to 18")} active={value.widthAtZoom18 !== undefined}
-        toggle={on => update({ widthAtZoom18: on ? value.strokeWidth * 2 : undefined })}>
-        <Measure label={t("Width at zoom 18")} value={value.widthAtZoom18 ?? 0} change={widthAtZoom18 => update({ widthAtZoom18 })} />
-      </Option>
       {value.type === "line" && <>
         {value.lineStyle === "double" && (
           <Option label={t("Fill the gap")} active={value.centerColor !== undefined}
