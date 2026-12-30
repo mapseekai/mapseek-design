@@ -35,7 +35,8 @@ bun run dev
 
 Open the local URL printed by Vite. The app loads a built-in street map so you can test editing right away, or open a local Style JSON file or public style URL.
 
-- Use the left rail to switch between **Layers**, **Data Sources**, **Fonts**, **Icons**, **Code**, and **Settings**.
+- Use the left rail to switch between **Layers**, **Data Sources**, **Fonts**, **Icons**, **Styles**, **Code**, and **Settings**.
+- In **Styles**, save a fill and border as one style and choose it on a fill, circle or line layer. Exchange libraries as JSON or use [project library slots](docs/host-integration.md#reusable-layer-styles).
 - Use the top bar to open AI cartography, feature picking, annotation history, or version history. Click the active tool again or press `Esc` to exit.
 - Click **Save** to store drafts in the browser, or **Export** to download Style JSON or a PNG image.
 

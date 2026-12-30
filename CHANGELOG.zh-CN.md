@@ -14,6 +14,10 @@ bun add @mapseekai/mapseek-design@<version>
 
 每个 GitHub Release 仍同步附带 `mapseekai-mapseek-design-<version>.tgz` 与 `SHA256SUMS` 供离线校验。
 
+## 未发布
+
+- 工作台新增样式库，支持面、圆点和线图层关联样式、导入导出 JSON，以及通过宿主插槽选用和保存项目样式库。
+
 ## [0.5.1] (2026-12-30)
 
 ### 发布与分发

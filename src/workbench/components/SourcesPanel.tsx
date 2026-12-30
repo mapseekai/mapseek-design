@@ -1,3 +1,4 @@
+import { isPresetOutline, type StyleLibrarySaveContext } from "../lib/style-library"
 import type { ProjectPicker } from "./ResourceAddTabs"
 import { BufferTarget } from "./WorkbenchBuffers"
 import React, { useState, useRef } from "react"
@@ -154,6 +155,7 @@ export type SourcesPanelProps = {
   onRetryMetadata?: () => void
   sourceLabels?: Readonly<Record<string, string>>
   project?: ProjectPicker
+  styleLibrarySave?(context: StyleLibrarySaveContext): React.ReactElement | null
 }
 
 const SourcesPanel: React.FC<SourcesPanelProps> = ({
@@ -205,7 +207,7 @@ const SourcesPanel: React.FC<SourcesPanelProps> = ({
       label={sourceLabels && Object.hasOwn(sourceLabels, sourceId) ? sourceLabels[sourceId] : undefined}
       source={source}
       layerCount={
-        mapStyle.layers.filter((layer) => "source" in layer && layer.source === sourceId).length
+        mapStyle.layers.filter((layer) => !isPresetOutline(layer) && "source" in layer && layer.source === sourceId).length
       }
       onChange={(next) => onStyleChanged(changeSource(currentStyle.current, sourceId, next))}
       onDelete={handleDeleteSource}

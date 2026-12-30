@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, expect, it, vi } from "vitest"
-import { mountDesignWorkbench, type WorkbenchHost, type WorkbenchResourceContext } from "./index"
+import { addStyleLibrary, mountDesignWorkbench, type StyleLibrary, type WorkbenchHost, type WorkbenchResourceContext } from "./index"
+import { presetId, readPresets } from "./lib/style-library"
+import { createDemoHost } from "../../demo/host"
 import i18n from "./i18n"
 
 vi.mock("./components/MapMaplibreGl", () => ({ default: () => null }))
@@ -343,3 +345,118 @@ it("refreshes the active font service without changing the document or another w
   a.switchTo("Icons")
   expect(initial.setFontLabels?.(glyphs, { b: "B" })).toBe(false)
 })
+
+it("creates a style locally, applies it in the layer editor and undoes the entire border together", async () => {
+  const { ui, editor, switchTo, openAdd } = await mount()
+  switchTo("Styles")
+  const dialog = await openAdd("Add style")
+  expect(dialog.queryByRole("tab")).toBeNull()
+  const save = dialog.getByRole("button", { name: "Save" })
+  expect(save).toHaveProperty("disabled", true)
+  fireEvent.change(dialog.getByRole("textbox", { name: "Style name" }), { target: { value: "Lagoon" } })
+  const color = dialog.getByRole("textbox", { name: "Fill color" })
+  fireEvent.change(color, { target: { value: "invalid" } })
+  expect(save).toHaveProperty("disabled", true)
+  fireEvent.change(color, { target: { value: "#123456" } })
+  fireEvent.change(dialog.getByRole("textbox", { name: "Border color" }), { target: { value: "red" } })
+  fireEvent.click(save)
+  const [style] = readPresets(editor.state.mapStyle.metadata)
+  expect(style).toMatchObject({ name: "Lagoon", fillColor: "#123456", strokeColor: "red" })
+  expect(ui.queryByText("Save to project")).toBeNull()
+  act(() => editor.onStyleChanged({
+    ...editor.state.mapStyle, sources: { areas: { type: "geojson", data: { type: "FeatureCollection", features: [] } } },
+    layers: [{ id: "water", type: "fill", source: "areas" }, { id: "bank", type: "line", source: "areas" }],
+  }))
+  act(() => editor.onLayerSelect(0))
+  fireEvent.click(await ui.findByRole("button", { name: "Choose a style" }))
+  fireEvent.click(await screen.findByRole("button", { name: /Lagoon/ }))
+  const snapshot = editor.state.mapStyle
+  expect(snapshot.layers.map(l => l.id)).toEqual(["water", "mapseek-outline:water", "bank"])
+  expect(snapshot.layers[1].paint).toMatchObject({ "line-color": "red", "line-width": style.strokeWidth })
+  expect(ui.queryByText("mapseek-outline:water")).toBeNull()
+  expect(presetId(snapshot.layers[0])).toBe(style.id)
+  act(() => editor.onUndo())
+  expect(editor.state.mapStyle.layers.map(l => l.id)).toEqual(["water", "bank"])
+  act(() => editor.onRedo())
+  expect(editor.state.mapStyle.layers).toEqual(snapshot.layers)
+  switchTo("Styles")
+  fireEvent.click(await ui.findByRole("button", { name: /^Lagoon/ }))
+  const edit = within(await screen.findByRole("dialog", { name: "Edit style" }))
+  const width = edit.getByLabelText("Border width")
+  fireEvent.change(width, { target: { value: "4.5" } })
+  fireEvent.blur(width)
+  fireEvent.click(edit.getByRole("button", { name: "Save" }))
+  expect(editor.state.mapStyle.layers[1].paint).toMatchObject({ "line-width": 4.5 })
+  expect(presetId(editor.state.mapStyle.layers[0])).toBe(style.id)
+  act(() => editor.onUndo())
+  expect(editor.state.mapStyle.layers).toEqual(snapshot.layers)
+  switchTo("Layers")
+  fireEvent.click(ui.getByRole("button", { name: "bank" }))
+  expect(editor.uiStore.getState().selectedLayerIndex).toBe(2)
+  fireEvent.click(ui.getByRole("button", { name: "water" }))
+  fireEvent.click(ui.getByRole("button", { name: "Unlink style" }))
+  expect(presetId(editor.state.mapStyle.layers[0])).toBeUndefined()
+  expect(editor.state.mapStyle.layers[1]).toEqual(snapshot.layers[1])
+  act(() => editor.onMoveLayer({ oldIndex: 1, newIndex: 0 }))
+  expect(editor.state.mapStyle.layers.map(l => l.id)).toEqual(["bank", "water", "mapseek-outline:water"])
+  expect(editor.uiStore.getState().selectedLayerIndex).toBe(1)
+  act(() => editor.onLayerVisibilityToggle(1))
+  expect(editor.state.mapStyle.layers[2].layout?.visibility).toBe("none")
+  act(() => editor.onLayerDestroy(1))
+  expect(editor.state.mapStyle.layers.map(l => l.id)).toEqual(["bank"])
+}, 20000)
+
+it("accepts project libraries through the current tab and gives the save slot only portable fields", async () => {
+  const library = { name: "Water", presets: [
+    { name: "Lake", fillColor: "blue", strokeColor: "navy", strokeWidth: 2 },
+    { name: "Ocean", fillColor: "aqua", strokeColor: "teal", strokeWidth: 3 },
+  ] }
+  const exported: StyleLibrary[] = []
+  const { editor, switchTo, openAdd, ui } = await mount({
+    resourceActions: { styles: ctx => (
+      <button onClick={() => ctx.commit(addStyleLibrary(ctx.style, library))}>Add water styles</button>
+    ) },
+    styleLibrarySave: ({ library, close }) => <button onClick={() => { exported.push(library); close() }}>Send</button>,
+  })
+  switchTo("Styles")
+  const dialog = await openAdd("Add style")
+  dialog.getByRole("tab", { name: "From project", selected: true })
+  fireEvent.click(dialog.getByRole("tab", { name: "Add manually" }))
+  dialog.getByRole("textbox", { name: "Style name" })
+  fireEvent.click(dialog.getByRole("tab", { name: "From project" }))
+  fireEvent.click(dialog.getByText("Add water styles"))
+  expect(readPresets(editor.state.mapStyle.metadata)).toHaveLength(2)
+  ui.getByText("Water")
+  const whole = await openAdd("Save to project")
+  fireEvent.click(whole.getByText("Send"))
+  expect(exported[0].presets).toEqual(library.presets)
+  fireEvent.click(ui.getByRole("button", { name: "Actions for Lake" }))
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Save to project" }))
+  fireEvent.click(await screen.findByText("Send"))
+  expect(exported[1].presets).toEqual(library.presets.slice(0, 1))
+  act(() => editor.onUndo())
+  expect(readPresets(editor.state.mapStyle.metadata)).toEqual([])
+}, 15000)
+
+it("reuses a library in a second workbench through the demo host", async () => {
+  const { styleLibrarySave, resourceActions } = createDemoHost()
+  const first = await mount({ styleLibrarySave })
+  first.switchTo("Styles")
+  const local = await first.openAdd("Import library")
+  const field = local.getByRole("textbox", { name: "Style library JSON" })
+  fireEvent.change(field, { target: { value: "{}" } })
+  const submit = local.getByRole("button", { name: "Import library" })
+  expect(submit).toHaveProperty("disabled", true)
+  const preset = { name: "Canal", fillColor: "blue", strokeColor: "black", strokeWidth: 1 }
+  fireEvent.change(field, { target: { value: JSON.stringify({ name: "Local", presets: [preset] }) } })
+  fireEvent.click(submit)
+  const share = await first.openAdd("Save to project")
+  fireEvent.change(share.getByRole("textbox", { name: "样式库名称" }), { target: { value: "Project water" } })
+  fireEvent.click(share.getByRole("button", { name: "保存到样式库" }))
+  const second = await mount({ resourceActions })
+  second.switchTo("Styles")
+  const project = await second.openAdd("Add style")
+  fireEvent.click(project.getByRole("button", { name: "添加Project water" }))
+  expect(readPresets(second.editor.state.mapStyle.metadata)).toMatchObject([{ ...preset, library: "Project water" }])
+  localStorage.removeItem("mapseek:demo:project-libraries:v1")
+}, 15000)

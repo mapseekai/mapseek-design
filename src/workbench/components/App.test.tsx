@@ -532,7 +532,7 @@ describe("layer editing and persistence", () => {
     app.onLayerSelect(2)
     app.onLayerPreview(1, layer(0.5))
     expect(app.mapRenderer().props.children[0].props.mapStyle).toBe(app.state.mapStyle)
-    for (const view of ["sources", "fonts", "icons", "settings", "codeEditor"] as const) {
+    for (const view of ["sources", "fonts", "icons", "styles", "settings", "codeEditor"] as const) {
       app.onLayerSelect(1)
       app.onLayerPreview(1, layer(0.3))
       app.setSideView(view)

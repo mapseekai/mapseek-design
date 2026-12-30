@@ -9,7 +9,7 @@ import latest from "../../../style-spec"
 import type { MappedError } from "../definitions"
 import type { MapState, ModalTypes } from "../../components/AppToolbar"
 
-export type AppSideView = "layers" | "sources" | "fonts" | "icons" | "codeEditor" | "settings"
+export type AppSideView = "layers" | "sources" | "fonts" | "icons" | "styles" | "codeEditor" | "settings"
 
 type MapView = {
   zoom: number

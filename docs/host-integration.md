@@ -103,7 +103,7 @@ With `edits`, explicit save calls `host.save(style, map, { revisionId, savedVers
 
 ## Project resources
 
-Each resource panel has its own Add dialog. Provide `resourceActions.sources`, `.fonts` or `.icons` independently. Return a React element to show it on the **From project** tab, selected by default. Render the picker directly in the tab or return a button that opens a host picker. The host manages the catalog, permissions and association records. **Add manually** keeps the native form and preserves input across tab switches. Omit an action or return `null` to show the native form without tabs. Editing an existing resource always opens the native editor.
+Each resource panel has its own Add dialog. Provide `resourceActions.sources`, `.fonts`, `.icons` or `.styles` independently. Return a React element to show it on the **From project** tab, selected by default. Render the picker directly in the tab or return a button that opens a host picker. The host manages the catalog, permissions and association records. **Add manually** keeps the native form and preserves input across tab switches. Omit an action or return `null` to show the native form without tabs. Editing an existing resource always opens the native editor.
 
 ```tsx
 import type { WorkbenchResourceContext } from "@mapseekai/mapseek-design/workbench"
@@ -124,6 +124,47 @@ function addSites({ style, canEdit, commit }: WorkbenchResourceContext) {
 Keep the context captured when the picker opens. Its `style` is a detached snapshot. A successful `commit` closes the dialog and adds one undo step, even for a whole batch. Leaving the project tab or closing the dialog invalidates pending selections. A stale revision, a closed picker or panel, an invalid or unchanged edit, or a read-only state returns `false`. Ask the user to review a fresh selection in that case. For an external font catalog, call `setFontLabels` with the matching glyph URL and labels. After success, optionally call `fitBounds([west, south, east, north], options)`. Recompute associations from current sources on save and undo.
 
 `sourceLabels` accepts an ID-to-label map or a function of the current sources. The native row shows both label and ID. Legacy `sourceNames` entries normally hide externally managed rows. An explicit `sourceLabels` entry keeps that row visible. Each configured action takes precedence over the legacy `resources` wrapper for its panel.
+
+### Reusable layer styles
+
+Use **Styles → Add style → Add manually** to create a named fill and border. Choose it in the **Style** tab of a fill, circle or line layer. Lines use the border color and width. Applying a solid style replaces conflicting patterns, line gradients and native fill outlines. Other settings, including circle radius and layer opacity, stay in place.
+
+Changes to a local style update all its linked layers in one undo step. Editing a linked property directly unlinks just that layer. Removing the style or unlinking it keeps the current appearance. To support variable polygon border widths, the workbench writes a standard MapLibre line immediately above its fill, except at zero width. The editor moves and hides both together. Preserve the map and layer metadata (keys starting with `mapseek:`) and generated lines when saving. Exported maps render without the plugin.
+
+**Import library**, **Export library** and both host slots use the same portable JSON format.
+
+```json
+{
+  "name": "Land use",
+  "presets": [
+    { "name": "Park", "fillColor": "#b8e2c5", "strokeColor": "#308367", "strokeWidth": 2 }
+  ]
+}
+```
+
+Use a nonempty library name, unique nonempty style names, MapLibre colors and finite nonnegative pixel widths. `parseStyleLibrary` returns a sanitized copy or `null`. `addStyleLibrary` returns a new map snapshot for valid additions and throws on invalid data. Imports skip identical styles and suffix conflicting names, leaving local changes intact. Updating a project library does not rewrite maps that already imported it.
+
+The host provides the two components in this example. Install either slot independently and merge `styles` with any existing resource actions.
+
+```tsx
+import { addStyleLibrary, parseStyleLibrary, type WorkbenchHost } from "@mapseekai/mapseek-design/workbench"
+
+const slots: Pick<WorkbenchHost, "resourceActions" | "styleLibrarySave"> = {
+  resourceActions: {
+    styles: ctx => <ProjectLibraries
+      disabled={!ctx.canEdit}
+      onSelect={(data: unknown) => {
+        const library = parseStyleLibrary(data)
+        return !!library && ctx.commit(addStyleLibrary(ctx.style, library))
+      }}
+    />,
+  },
+  styleLibrarySave: ({ library, close }) =>
+    <SaveLibrary library={library} onSuccess={close} />,
+}
+```
+
+**Save to project** passes all local styles from the panel or one from a style's menu. The save slot receives just the portable library and a close callback. Choose the destination in the host, check access, handle conflicts and call `close()` after persistence succeeds. Show any errors inside the slot. The [demo host](../demo/style-library.tsx) uses browser storage at `?host=1`. Connect your own shared storage for use across devices or accounts.
 
 ## Notes and changes of scope
 

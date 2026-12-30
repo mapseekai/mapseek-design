@@ -14,6 +14,10 @@ bun add @mapseekai/mapseek-design@<version>
 
 Release tarballs (`mapseekai-mapseek-design-<version>.tgz`) and `SHA256SUMS` are also attached to each GitHub release for offline verification.
 
+## Unreleased
+
+- Added the workbench style library, linked fill, circle and line styles, portable JSON import and export, and host slots for browsing and saving project libraries.
+
 ## [0.5.1] (2026-12-30)
 
 ### Publishing and distribution
