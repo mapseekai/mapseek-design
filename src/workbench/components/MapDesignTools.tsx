@@ -31,6 +31,7 @@ import {
 } from "../ui/components/timeline"
 import { IconCheck, IconClock, IconEye, IconHistory, IconMessage, IconMapPin, IconFocus2 } from "@tabler/icons-react"
 import type { LayerSpecification } from "@maplibre/maplibre-gl-style-spec"
+import { editableLayers, isPresetOutline } from "../lib/style-library"
 import type { StyleSpecificationWithId } from "../lib/definitions"
 import {
   isTextNote,
@@ -346,7 +347,7 @@ export default function MapDesignTools(props: Props) {
     canvas.style.cursor = "crosshair"
     const pick = (event: Pick<MapMouseEvent, "point" | "lngLat">) => {
       const candidates = deduplicateFeatureCandidates(
-        map.queryRenderedFeatures(queryBox(event.point)),
+        map.queryRenderedFeatures(queryBox(event.point)).filter(feature => !isPresetOutline(feature.layer)),
       ).slice(0, 30)
       const nextAnchor: [number, number] = [event.lngLat.lng, event.lngLat.lat]
       chooseFromMap({
@@ -1006,7 +1007,7 @@ export default function MapDesignTools(props: Props) {
                       <span className="truncate text-foreground">
                         {typeof style.name === "string" && style.name ? style.name : t("Untitled map")}
                       </span>
-                      <span className="shrink-0">{t("{{count}} layers", { count: style.layers.length })}</span>
+                      <span className="shrink-0">{t("{{count}} layers", { count: editableLayers(style.layers).layers.length })}</span>
                     </div>
                   </TimelineContent>
                 </TimelineItem>

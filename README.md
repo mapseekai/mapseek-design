@@ -35,7 +35,8 @@ bun run dev
 
 Open the local URL printed by Vite. The app loads a built-in street map so you can test editing right away, or open a local Style JSON file or public style URL.
 
-- Use the left rail to switch between **Layers**, **Data Sources**, **Fonts**, **Icons**, **Code**, and **Settings**.
+- Use the left rail to switch between **Layers**, **Data Sources**, **Fonts**, **Icons**, **Styles**, **Code**, and **Settings**.
+- Use **Styles → Add style** to create point, line, area and text styles. In **Basic style**, pick a stroke by its preview and adjust opacity with the slider or numeric field. For custom dashes, paste a sequence such as `4, 2, 1, 2` or edit each dash and gap pair. Expand **Advanced style** to adjust caps, joins and other details. Each layer lists compatible styles. Export JSON or share styles through [project library slots](docs/host-integration.md#reusable-layer-styles).
 - Use the top bar to open AI cartography, feature picking, annotation history, or version history. Click the active tool again or press `Esc` to exit.
 - Click **Save** to store drafts in the browser, or open **More actions** (`⋯`) to export Style JSON or a PNG map image.
 

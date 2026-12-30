@@ -139,7 +139,7 @@ const toolbarActions: WorkbenchToolbarActions = {
 
 ## Project resources
 
-Each resource panel has its own Add dialog. Provide `resourceActions.sources`, `.fonts` or `.icons` independently. Return a React element to show it on the **From project** tab, selected by default. Render the picker directly in the tab or return a button that opens a host picker. The host manages the catalog, permissions and association records. **Add manually** keeps the native form and preserves input across tab switches. Omit an action or return `null` to show the native form without tabs. Editing an existing resource always opens the native editor.
+Each resource panel has its own Add dialog. Provide `resourceActions.sources`, `.fonts`, `.icons` or `.styles` independently. Return a React element to show it on the **From project** tab, selected by default. Render the picker directly in the tab or return a button that opens a host picker. The host manages the catalog, permissions and association records. **Add manually** keeps the native form and preserves input across tab switches. Omit an action or return `null` to show the native form without tabs. Editing an existing resource always opens the native editor.
 
 ```tsx
 import type { WorkbenchResourceContext } from "@mapseekai/mapseek-design/workbench"
@@ -160,6 +160,67 @@ function addSites({ style, canEdit, commit }: WorkbenchResourceContext) {
 Keep the context captured when the picker opens. Its `style` is a detached snapshot. A successful `commit` closes the dialog and adds one undo step, even for a whole batch. Leaving the project tab or closing the dialog invalidates pending selections. A stale revision, a closed picker or panel, an invalid or unchanged edit, or a read-only state returns `false`. Ask the user to review a fresh selection in that case. For an external font catalog, call `setFontLabels` with the matching glyph URL and labels. After success, optionally call `fitBounds([west, south, east, north], options)`. Recompute associations from current sources on save and undo.
 
 `sourceLabels` accepts an ID-to-label map or a function of the current sources. The native row shows both label and ID. Legacy `sourceNames` entries normally hide externally managed rows. An explicit `sourceLabels` entry keeps that row visible. Each configured action takes precedence over the legacy `resources` wrapper for its panel.
+
+### Reusable layer styles
+
+Open **Styles → Add style**. **From project** uses the same optional picker mechanism as fonts, icons and data sources. **Add manually** opens the native form, which appears directly when both project slots are empty. Choose a point, line, area or text tab, name the style and edit **Basic style**. Click the stroke previews to compare patterns. Expand **Advanced style** for additional controls. Choose a compatible style from the layer’s **Style** tab.
+
+The project picker (`resourceActions.styles`), custom import (`styleLibraryImport`), save slot (`styleLibrarySave`) and JSON files all use the same `StyleLibrary`. A single library can mix all four types. The picker and custom importer share the **From project** tab. Try the [riverfront library](examples/riverfront.styles.json) with the demo map.
+
+```json
+{
+  "name": "Riverfront",
+  "presets": [
+    { "type": "point", "name": "Stop", "radius": 6, "fillColor": "#fff", "strokeColor": "#ad4a26", "strokeWidth": 2 },
+    { "type": "line", "name": "Trail", "strokeColor": "#89643b", "strokeWidth": 2, "lineStyle": "short-dash" },
+    { "type": "fill", "name": "Park", "fillColor": "#b8e2c5", "strokeColor": "#308367", "strokeWidth": 1 },
+    { "type": "text", "name": "District", "textColor": "#234a62", "textSize": 16, "haloColor": "#fff", "haloWidth": 1 }
+  ]
+}
+```
+
+| Type | Target layer | Additional fields |
+| --- | --- | --- |
+| `point` | `circle` | `fillOpacity`, `strokeOpacity`, `blur`, `offsetX`, `offsetY` |
+| `line` | `line` | Stroke options below, `centerColor` to fill the gap in a double line, `arrowSpacing` for direction arrows, `gradientColor` for the end of a solid GeoJSON line |
+| `fill` | `fill` | Stroke options below, `fillOpacity`, `fillPattern` for a sprite on the target map. The pattern replaces the fill color. |
+| `text` | `symbol` with a `text-field` | `textFont` (ordered font names available to the map), `textOpacity`, `haloColor`, `haloWidth`, `haloBlur`, `letterSpacing` and `lineHeight` in em, `textRotate` in degrees. Label content and icons stay in place. |
+
+Use opacity values from 0 to 1 in JSON. Widths, radii, offsets, spacing between arrows and font sizes use pixels. The editor enables `lineMetrics` for GeoJSON gradients. Direction arrows use the ▶ glyph in the map’s default font stack.
+
+Lines and polygon borders share `strokeOpacity`, `offset`, `blur`, `lineCap` (`butt`, `round`, `square`), `lineJoin` (`miter`, `round`, `bevel`) and `lineStyle`. The six previews map to `solid`, `short-dash`, `long-dash`, `dot`, `dash-dot` and `double`. Dots use round caps. Use `gapWidth` for double lines. For `custom`, supply a `dashArray` of alternating dash and gap lengths in multiples of the line width, such as `[4, 2, 1, 2]`. Use nonnegative pairs with at least one positive length. The manual editor offers a fixed width. Existing styles and host imports retain `widthAtZoom18` for linear interpolation from `strokeWidth` at zoom 10 to this width at zoom 18.
+
+Older entries without a type work for fills, circles and lines. Circles linked to an older area style keep their appearance on load. Applying a style replaces conflicting patterns, gradients and native polygon outlines. Editing a local style updates its linked layers in one undo step. Changing its type unlinks incompatible layers. Editing a controlled property on the layer unlinks just that layer. Unlinking or removing a style preserves the current appearance.
+
+Polygon borders, double-line centers and direction arrows use adjacent native MapLibre layers. The editor moves and hides them with their owner. Preserve generated layers and map and layer metadata beginning with `mapseek:` when saving. Exported maps render without the plugin.
+
+Use a nonempty library name, unique nonempty style names, MapLibre colors and finite nonnegative pixel widths. `parseStyleLibrary` returns a sanitized copy or `null`. `addStyleLibrary` returns a new map snapshot for valid additions and throws on invalid data. Imports skip identical styles and suffix conflicting names, leaving local changes intact. Updating a project library does not rewrite maps that already imported it.
+
+The host provides the components below. Install any of these slots independently and merge `styles` with existing resource actions.
+
+```tsx
+import { addStyleLibrary, parseStyleLibrary, type WorkbenchHost } from "@mapseekai/mapseek-design/workbench"
+
+const slots: Pick<WorkbenchHost, "resourceActions" | "styleLibraryImport" | "styleLibrarySave"> = {
+  resourceActions: {
+    styles: ctx => <ProjectLibraries
+      disabled={!ctx.canEdit}
+      onSelect={(data: unknown) => {
+        const library = parseStyleLibrary(data)
+        return !!library && ctx.commit(addStyleLibrary(ctx.style, library))
+      }}
+    />,
+  },
+  styleLibraryImport: ({ canEdit, commit }) =>
+    <ImportLibrary disabled={!canEdit} onImport={commit} />,
+  styleLibrarySave: ({ library, close }) =>
+    <SaveLibrary library={library} onSuccess={close} />,
+}
+```
+
+`resourceActions.styles` receives the standard project resource context. Its `commit` accepts the updated map. Supply `styleLibraryImport` alone or alongside the project picker. Its `commit` accepts a `StyleLibrary` and returns `true` after a successful import. The editor validates and merges the library as one undoable change. Invalid, duplicate or stale submissions return `false`. Leaving the project tab or closing the dialog invalidates pending imports.
+
+**Save to project** passes all local styles from the panel or one from a style's menu. The save slot receives just the portable library and a close callback. Choose the destination in the host, check access, handle conflicts and call `close()` after persistence succeeds. Show any errors inside the slot. The [demo host](../demo/style-library.tsx) uses browser storage at `?host=1`. Connect your own shared storage for use across devices or accounts.
 
 ## Notes and changes of scope
 

@@ -5,6 +5,7 @@ import {
   IconBraces,
   IconDatabase,
   IconIcons,
+  IconPalette,
   IconSettings,
   IconStack2,
   IconTypography,
@@ -30,6 +31,7 @@ const AppIconRail: FC<IconRailProps> = ({ onViewChange, onPreload }) => {
     ["sources", IconDatabase, t("Data Sources")],
     ["fonts", IconTypography, t("Fonts")],
     ["icons", IconIcons, t("Icons")],
+    ["styles", IconPalette, t("Styles")],
     ["codeEditor", IconBraces, t("Code")],
     ["settings", IconSettings, t("Settings")],
   ]

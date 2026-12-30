@@ -1,3 +1,5 @@
+import { LayerPresetPicker } from "./LayerEditor/LayerPresetPicker"
+import { fillStroke } from "../lib/style-library"
 import { LayerActionsMenu, type LayerMenuOptions } from "./LayerActionsMenu"
 import { BufferTarget } from "./WorkbenchBuffers"
 import React, { useCallback, useMemo } from "react"
@@ -25,6 +27,7 @@ export { getLayerPropertyGroups } from "./LayerEditor/property-groups"
 
 interface LayerEditorProps extends WithTranslation, LayerMenuOptions {
   layer: LayerSpecification
+  styleMetadata?: unknown
   sources: Record<string, SourceSpecification & { layers: string[] }>
   spec: StyleSpecRoot
   onLayerPreview?(index: number, layer?: LayerSpecification): void
@@ -41,6 +44,7 @@ interface LayerEditorProps extends WithTranslation, LayerMenuOptions {
 
 function LayerEditor({
   layer,
+  styleMetadata,
   sources,
   spec,
   onLayerPreview,
@@ -62,10 +66,13 @@ function LayerEditor({
   const hasText = layer.type === "symbol" && Boolean(layer.layout?.["text-field"])
   const hasIcon = layer.type === "symbol" && Boolean(layer.layout?.["icon-image"])
   const symbolContent = hasText === hasIcon ? "both" : hasText ? "text" : "icon"
-  const groups = useMemo(
-    () => getLayerPropertyGroups(layer.type, t, symbolContent),
-    [layer.type, t, symbolContent],
-  )
+  const managedStroke = !!fillStroke(layer)
+  const groups = useMemo(() => {
+    const fields = getLayerPropertyGroups(layer.type, t, symbolContent)
+    return managedStroke
+      ? fields.map(group => ({ ...group, fields: group.fields.filter(field => field !== "fill-outline-color") }))
+      : fields
+  }, [layer.type, t, symbolContent, managedStroke])
   const changeLayerProperty = useCallback(
     (group: keyof LayerSpecification | null, property: string, newValue: unknown) => {
       onLayerChanged(layerIndex, changeProperty(layer, group, property, newValue))
@@ -108,6 +115,8 @@ function LayerEditor({
             onLayerChanged={onLayerChanged}
             onChangeProperty={changeLayerProperty}
           />
+          <LayerPresetPicker layer={layer} metadata={styleMetadata}
+            sourceType={layerSource ? sources[layerSource]?.type : undefined} onChange={next => onLayerChanged(layerIndex, next)} />
           <LayerAppearanceEditor
             layer={layer}
             layerIndex={layerIndex}

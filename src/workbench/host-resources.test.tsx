@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, expect, it, vi } from "vitest"
-import { mountDesignWorkbench, type WorkbenchHost, type WorkbenchResourceContext } from "./index"
+import { addStyleLibrary, mountDesignWorkbench, type StyleLibrary, type StyleLibraryImportContext, type WorkbenchHost, type WorkbenchResourceContext } from "./index"
+import { parseStyleLibrary, presetId, readPresets } from "./lib/style-library"
+import { createDemoHost } from "../../demo/host"
 import i18n from "./i18n"
 
 vi.mock("./components/MapMaplibreGl", () => ({ default: () => null }))
@@ -348,3 +350,405 @@ it("refreshes the active font service without changing the document or another w
   a.switchTo("Icons")
   expect(initial.setFontLabels?.(glyphs, { b: "B" })).toBe(false)
 })
+
+it("creates a style locally, applies it in the layer editor and undoes the entire border together", async () => {
+  const { ui, editor, switchTo, openAdd } = await mount()
+  switchTo("Styles")
+  const dialog = await openAdd("Add style")
+  expect(dialog.queryByRole("tab", { name: "From project" })).toBeNull()
+  expect(dialog.queryByRole("tab", { name: "Add manually" })).toBeNull()
+  expect(dialog.getAllByRole("tab")).toHaveLength(4)
+  const save = dialog.getByRole("button", { name: "Save" })
+  expect(save).toHaveProperty("disabled", true)
+  fireEvent.change(dialog.getByRole("textbox", { name: "Style name" }), { target: { value: "Lagoon" } })
+  const color = dialog.getByRole("textbox", { name: "Fill color" })
+  fireEvent.change(color, { target: { value: "invalid" } })
+  expect(color.getAttribute("aria-invalid")).toBe("true")
+  expect(color.getAttribute("aria-describedby")).toBe(dialog.getByRole("alert").id)
+  expect(save).toHaveProperty("disabled", true)
+  fireEvent.change(color, { target: { value: "#123456" } })
+  fireEvent.change(dialog.getByRole("textbox", { name: "Border color" }), { target: { value: "red" } })
+  fireEvent.click(save)
+  const [style] = readPresets(editor.state.mapStyle.metadata)
+  expect(style).toMatchObject({ name: "Lagoon", fillColor: "#123456", strokeColor: "red" })
+  expect(ui.queryByText("Save to project")).toBeNull()
+  act(() => editor.onStyleChanged({
+    ...editor.state.mapStyle, sources: { areas: { type: "geojson", data: { type: "FeatureCollection", features: [] } } },
+    layers: [{ id: "water", type: "fill", source: "areas" }, { id: "bank", type: "line", source: "areas" }],
+  }))
+  act(() => editor.onLayerSelect(0))
+  fireEvent.click(await ui.findByRole("button", { name: "Choose a style" }))
+  fireEvent.click(await screen.findByRole("button", { name: /Lagoon/ }))
+  const snapshot = editor.state.mapStyle
+  expect(snapshot.layers.map(l => l.id)).toEqual(["water", "mapseek-outline:water", "bank"])
+  expect(snapshot.layers[1].paint).toMatchObject({ "line-color": "red", "line-width": 1.5 })
+  expect(ui.queryByText("mapseek-outline:water")).toBeNull()
+  expect(presetId(snapshot.layers[0])).toBe(style.id)
+  act(() => editor.onUndo())
+  expect(editor.state.mapStyle.layers.map(l => l.id)).toEqual(["water", "bank"])
+  act(() => editor.onRedo())
+  expect(editor.state.mapStyle.layers).toEqual(snapshot.layers)
+  switchTo("Styles")
+  fireEvent.click(await ui.findByRole("button", { name: /^Lagoon/ }))
+  const edit = within(await screen.findByRole("dialog", { name: "Edit style" }))
+  const width = edit.getByLabelText("Border width")
+  fireEvent.change(width, { target: { value: "4.5" } })
+  fireEvent.blur(width)
+  fireEvent.click(edit.getByRole("button", { name: "Save" }))
+  expect(editor.state.mapStyle.layers[1].paint).toMatchObject({ "line-width": 4.5 })
+  expect(presetId(editor.state.mapStyle.layers[0])).toBe(style.id)
+  act(() => editor.onUndo())
+  expect(editor.state.mapStyle.layers).toEqual(snapshot.layers)
+  switchTo("Layers")
+  fireEvent.click(ui.getByRole("button", { name: "bank" }))
+  expect(editor.uiStore.getState().selectedLayerIndex).toBe(2)
+  fireEvent.click(ui.getByRole("button", { name: "water" }))
+  fireEvent.click(ui.getByRole("button", { name: "Unlink style" }))
+  expect(presetId(editor.state.mapStyle.layers[0])).toBeUndefined()
+  expect(editor.state.mapStyle.layers[1]).toEqual(snapshot.layers[1])
+  act(() => editor.onMoveLayer({ oldIndex: 1, newIndex: 0 }))
+  expect(editor.state.mapStyle.layers.map(l => l.id)).toEqual(["bank", "water", "mapseek-outline:water"])
+  expect(editor.uiStore.getState().selectedLayerIndex).toBe(1)
+  act(() => editor.onLayerVisibilityToggle(1))
+  expect(editor.state.mapStyle.layers[2].layout?.visibility).toBe("none")
+  act(() => editor.onLayerDestroy(1))
+  expect(editor.state.mapStyle.layers.map(l => l.id)).toEqual(["bank"])
+}, 20000)
+
+it("accepts project libraries through the current tab and gives the save slot only portable fields", async () => {
+  const library = { name: "Water", presets: [
+    { name: "Lake", fillColor: "blue", strokeColor: "navy", strokeWidth: 2 },
+    { name: "Ocean", fillColor: "aqua", strokeColor: "teal", strokeWidth: 3 },
+  ] }
+  const exported: StyleLibrary[] = []
+  const { editor, switchTo, openAdd, ui } = await mount({
+    resourceActions: { styles: ctx => (
+      <button onClick={() => ctx.commit(addStyleLibrary(ctx.style, library))}>Add water styles</button>
+    ) },
+    styleLibrarySave: ({ library, close }) => <button onClick={() => { exported.push(library); close() }}>Send</button>,
+  })
+  switchTo("Styles")
+  const dialog = await openAdd("Add style")
+  dialog.getByRole("tab", { name: "From project", selected: true })
+  fireEvent.click(dialog.getByRole("tab", { name: "Add manually" }))
+  dialog.getByRole("textbox", { name: "Style name" })
+  fireEvent.click(dialog.getByRole("tab", { name: "From project" }))
+  fireEvent.click(dialog.getByText("Add water styles"))
+  expect(readPresets(editor.state.mapStyle.metadata)).toHaveLength(2)
+  ui.getByText("Water")
+  const whole = await openAdd("Save to project")
+  fireEvent.click(whole.getByText("Send"))
+  expect(exported[0].presets).toEqual(library.presets)
+  fireEvent.click(ui.getByRole("button", { name: "Actions for Lake" }))
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Save to project" }))
+  fireEvent.click(await screen.findByText("Send"))
+  expect(exported[1].presets).toEqual(library.presets.slice(0, 1))
+  act(() => editor.onUndo())
+  expect(readPresets(editor.state.mapStyle.metadata)).toEqual([])
+}, 15000)
+
+it("reuses a library in a second workbench through the demo host", async () => {
+  const { styleLibrarySave, resourceActions } = createDemoHost()
+  const first = await mount({ styleLibrarySave })
+  first.switchTo("Styles")
+  await first.ui.findByText("No styles yet.")
+  expect(first.ui.queryByRole("button", { name: "Import library" })).toBeNull()
+  const local = await first.openAdd("Add style")
+  expect(local.queryByRole("button", { name: "Import library" })).toBeNull()
+  expect(local.queryByLabelText("Style library JSON")).toBeNull()
+  fireEvent.click(local.getByRole("tab", { name: "Line style" }))
+  fireEvent.change(local.getByRole("textbox", { name: "Style name" }), { target: { value: "Canal" } })
+  fireEvent.click(local.getByRole("button", { name: "Save" }))
+  const preset = { name: "Canal", type: "line", strokeColor: "#3881AA", strokeWidth: 3 }
+  const share = await first.openAdd("Save to project")
+  fireEvent.change(share.getByRole("textbox", { name: "样式库名称" }), { target: { value: "Project water" } })
+  fireEvent.click(share.getByRole("button", { name: "保存到样式库" }))
+  const second = await mount({ resourceActions })
+  second.switchTo("Styles")
+  const project = await second.openAdd("Add style")
+  fireEvent.click(project.getByRole("button", { name: "添加Project water" }))
+  expect(readPresets(second.editor.state.mapStyle.metadata)).toMatchObject([{ ...preset, library: "Project water" }])
+  localStorage.removeItem("mapseek:demo:project-libraries:v1")
+}, 15000)
+
+it("edits only one geometry at a time and offers matching styles in the layer picker", async () => {
+  const { ui, switchTo, openAdd, editor } = await mount()
+  switchTo("Styles")
+  const add = await openAdd("Add style")
+  fireEvent.change(add.getByRole("textbox", { name: "Style name" }), { target: { value: "Boulevard" } })
+  fireEvent.change(add.getByRole("textbox", { name: "Fill color" }), { target: { value: "#345678" } })
+  fireEvent.click(add.getByRole("tab", { name: "Line style" }))
+  expect(add.queryByText("Fill color")).toBeNull()
+  expect(add.queryByText("Border color")).toBeNull()
+  fireEvent.change(add.getByRole("textbox", { name: "Line color" }), { target: { value: "#F09E12" } })
+  const width = add.getByLabelText("Line width")
+  fireEvent.change(width, { target: { value: "3" } })
+  fireEvent.blur(width)
+  fireEvent.click(add.getByRole("tab", { name: "Area style" }))
+  expect(add.getByRole("textbox", { name: "Fill color" })).toHaveProperty("value", "#345678")
+  fireEvent.click(add.getByRole("tab", { name: "Line style" }))
+  fireEvent.click(add.getByRole("button", { name: "Save" }))
+  const [line] = readPresets(editor.state.mapStyle.metadata)
+  expect(line).toMatchObject({ type: "line", strokeColor: "#F09E12", strokeWidth: 3 })
+  expect(line).not.toHaveProperty("fillColor")
+  fireEvent.click(ui.getByRole("button", { name: /^Boulevard/ }))
+  const edit = within(await screen.findByRole("dialog", { name: "Edit style" }))
+  edit.getByRole("tab", { name: "Line style", selected: true })
+  expect(edit.queryByText("Import library")).toBeNull()
+  fireEvent.click(edit.getByRole("button", { name: "Cancel" }))
+  const area = await openAdd("Add style")
+  fireEvent.change(area.getByRole("textbox", { name: "Style name" }), { target: { value: "Meadow" } })
+  fireEvent.click(area.getByRole("button", { name: "Save" }))
+  fireEvent.click(ui.getByRole("combobox", { name: "Style type" }))
+  fireEvent.keyDown(await screen.findByRole("option", { name: "Line style" }), { key: "Enter" })
+  expect(ui.queryByText("Meadow")).toBeNull()
+  ui.getByText("Boulevard")
+  const another = await openAdd("Add style")
+  another.getByRole("tab", { name: "Line style", selected: true })
+  fireEvent.click(another.getByRole("button", { name: "Cancel" }))
+  act(() => editor.onStyleChanged({
+    ...editor.state.mapStyle, sources: { geo: { type: "geojson", data: { type: "FeatureCollection", features: [] } } },
+    layers: [{ id: "road", type: "line", source: "geo" }, { id: "field", type: "fill", source: "geo" }],
+  }))
+  act(() => editor.onLayerSelect(0))
+  fireEvent.click(ui.getByRole("button", { name: "Choose a style" }))
+  expect(screen.queryByText("Meadow")).toBeNull()
+  fireEvent.click(await screen.findByRole("button", { name: /Boulevard/ }))
+  expect(editor.state.mapStyle.layers[0].paint).toMatchObject({ "line-color": "#F09E12", "line-width": 3 })
+  act(() => editor.onLayerSelect(1))
+  fireEvent.click(ui.getByRole("button", { name: "Choose a style" }))
+  expect(screen.queryByText("Boulevard")).toBeNull()
+  fireEvent.click(await screen.findByRole("button", { name: /Meadow/ }))
+  expect(editor.state.mapStyle.layers[1].paint).toHaveProperty("fill-color")
+}, 20000)
+
+it("scopes the library import slot to Add style and keeps the manual form while navigating", async () => {
+  let current!: StyleLibraryImportContext
+  const library: StyleLibrary = { name: "City", presets: [{ name: "Street", type: "line", strokeColor: "orange", strokeWidth: 3 }] }
+  const { switchTo, editor, openAdd } = await mount({
+    resourceActions: { styles: () => <span>Project styles</span> },
+    styleLibraryImport: context => {
+      current = context
+      return <button onClick={() => context.commit(library)}>Custom import</button>
+    },
+  })
+  switchTo("Styles")
+  const dialog = await openAdd("Add style")
+  dialog.getByText("Project styles")
+  dialog.getByText("Custom import")
+  const first = current
+  expect(first.commit({ name: "Invalid", presets: [] })).toBe(false)
+  fireEvent.click(dialog.getByRole("tab", { name: "Add manually" }))
+  expect(dialog.queryByRole("button", { name: "Import library" })).toBeNull()
+  expect(dialog.queryByText("Custom import")).toBeNull()
+  fireEvent.change(dialog.getByRole("textbox", { name: "Style name" }), { target: { value: "In progress" } })
+  expect(first.commit(library)).toBe(false)
+  fireEvent.click(dialog.getByRole("tab", { name: "From project" }))
+  const second = current
+  fireEvent.click(dialog.getByRole("tab", { name: "Add manually" }))
+  dialog.getByDisplayValue("In progress")
+  fireEvent.click(dialog.getByRole("tab", { name: "From project" }))
+  expect(second.commit(library)).toBe(false)
+  fireEvent.click(dialog.getByText("Custom import"))
+  expect(readPresets(editor.state.mapStyle.metadata)).toMatchObject(library.presets)
+  expect(current.commit(library)).toBe(false)
+  act(() => editor.onUndo())
+  expect(readPresets(editor.state.mapStyle.metadata)).toEqual([])
+}, 15000)
+
+it("offers the standalone import plugin on From project without an import button in the editor", async () => {
+  const { switchTo, openAdd, editor } = await mount({
+    styleLibraryImport: ({ commit }) => (
+      <button onClick={() => commit({ name: "City", presets: [
+        { name: "Trail", type: "line", strokeColor: "red", strokeWidth: 3 },
+      ] })}>Load trail</button>
+    ),
+  })
+  switchTo("Styles")
+  const dialog = await openAdd("Add style")
+  dialog.getByRole("tab", { name: "From project", selected: true })
+  fireEvent.click(dialog.getByRole("tab", { name: "Add manually" }))
+  expect(dialog.queryByRole("button", { name: "Import library" })).toBeNull()
+  fireEvent.click(dialog.getByRole("tab", { name: "From project" }))
+  fireEvent.click(dialog.getByText("Load trail"))
+  expect(readPresets(editor.state.mapStyle.metadata)).toMatchObject([{ name: "Trail", type: "line" }])
+}, 15000)
+
+it("shows all four editors with collapsed advanced fields and saves the selected visual line and border", async () => {
+  const { switchTo, openAdd, editor, ui } = await mount()
+  switchTo("Styles")
+  const add = await openAdd("Add style")
+  const types = within(add.getByRole("tablist", { name: "Style type" }))
+  expect(types.getAllByRole("tab")).toHaveLength(4)
+  types.getByRole("tab", { name: "Area style", selected: true })
+  add.getByText("Basic style")
+  expect(add.queryByLabelText("Line offset")).toBeNull()
+  for (const name of ["Solid", "Short dash", "Long dash", "Dotted", "Dash-dot", "Double line"]) {
+    expect(add.getByRole("button", { name }).querySelector("svg path")).toBeTruthy()
+  }
+  fireEvent.click(add.getByRole("button", { name: "Dash-dot" }))
+  fireEvent.click(add.getByRole("tab", { name: "Point style" }))
+  expect(types.getAllByRole("tab", { selected: true })).toHaveLength(1)
+  types.getByRole("tab", { name: "Point style", selected: true })
+  add.getByLabelText("Circle radius")
+  fireEvent.click(add.getByRole("button", { name: "Advanced style" }))
+  add.getByLabelText("Horizontal offset")
+  add.getByLabelText("Vertical offset")
+  expect(add.queryByText("Dash-dot")).toBeNull()
+  fireEvent.click(add.getByRole("tab", { name: "Text style" }))
+  add.getByLabelText("Text size")
+  expect(add.queryByText("Border width")).toBeNull()
+  fireEvent.click(add.getByRole("button", { name: "Advanced style" }))
+  add.getByLabelText("Text letter spacing")
+  fireEvent.click(add.getByRole("tab", { name: "Area style" }))
+  add.getByRole("button", { name: "Dash-dot", pressed: true })
+  fireEvent.click(add.getByRole("button", { name: "Advanced style" }))
+  add.getByLabelText("Line offset")
+  expect(add.queryByText("Scale width from zoom 10 to 18")).toBeNull()
+  fireEvent.change(add.getByRole("textbox", { name: "Style name" }), { target: { value: "Reserve" } })
+  fireEvent.click(add.getByRole("button", { name: "Save" }))
+  expect(readPresets(editor.state.mapStyle.metadata)[0]).toMatchObject({ type: "fill", lineStyle: "dash-dot" })
+  const line = await openAdd("Add style")
+  fireEvent.click(line.getByRole("tab", { name: "Line style" }))
+  fireEvent.change(line.getByRole("textbox", { name: "Style name" }), { target: { value: "Cycle path" } })
+  fireEvent.click(line.getByRole("button", { name: "Custom dash" }))
+  const dash = line.getByRole("textbox", { name: "Custom dash" })
+  fireEvent.change(dash, { target: { value: "3, 1, 2" } })
+  const save = line.getByRole("button", { name: "Save" })
+  expect(save).toHaveProperty("disabled", true)
+  fireEvent.change(dash, { target: { value: "4, 1, 2, 1" } })
+  fireEvent.click(line.getByRole("button", { name: "Advanced style" }))
+  expect(line.queryByText("Scale width from zoom 10 to 18")).toBeNull()
+  const offset = line.getByLabelText("Line offset")
+  fireEvent.change(offset, { target: { value: "3" } })
+  fireEvent.blur(offset)
+  fireEvent.click(save)
+  expect(readPresets(editor.state.mapStyle.metadata)[1]).toMatchObject({ type: "line", lineStyle: "custom", dashArray: [4, 1, 2, 1], offset: 3 })
+  ui.getByText("Cycle path")
+}, 25000)
+
+it("imports all four kinds from the host, filters label and point layers, and exports the same portable styles", async () => {
+  const { resourceActions } = createDemoHost()
+  const exports: StyleLibrary[] = []
+  const { switchTo, openAdd, editor, ui } = await mount({
+    resourceActions,
+    styleLibrarySave: ({ library, close }) => <button onClick={() => { exports.push(library); close() }}>Save all</button>,
+  })
+  switchTo("Styles")
+  const project = await openAdd("Add style")
+  fireEvent.click(project.getByRole("button", { name: "添加滨江街区配色" }))
+  const entries = readPresets(editor.state.mapStyle.metadata)
+  expect(new Set(entries.map(s => s.type))).toEqual(new Set(["point", "line", "fill", "text"]))
+  const share = await openAdd("Save to project")
+  fireEvent.click(share.getByText("Save all"))
+  expect(exports[0].presets).toEqual(entries.map(({ id: _id, library: _library, ...item }) => item))
+  act(() => editor.onStyleChanged({
+    ...editor.state.mapStyle,
+    sources: { places: { type: "geojson", data: { type: "FeatureCollection", features: [] } } },
+    layers: [
+      { id: "tram-stop", type: "circle", source: "places" },
+      { id: "city", type: "symbol", source: "places", layout: { "text-field": "{name}", "icon-image": "station" } },
+      { id: "marker", type: "symbol", source: "places", layout: { "icon-image": "station" } },
+    ],
+  }))
+  act(() => editor.onLayerSelect(0))
+  fireEvent.click(ui.getByRole("button", { name: "Choose a style" }))
+  expect(screen.queryByText("公园绿地")).toBeNull()
+  fireEvent.click(await screen.findByRole("button", { name: /电车站点/ }))
+  expect(editor.state.mapStyle.layers[0].paint).toMatchObject({ "circle-radius": 6, "circle-stroke-width": 2.5 })
+  act(() => editor.onLayerSelect(1))
+  fireEvent.click(ui.getByRole("button", { name: "Choose a style" }))
+  expect(screen.queryByText("河流")).toBeNull()
+  fireEvent.click(await screen.findByRole("button", { name: /街区名称/ }))
+  expect(editor.state.mapStyle.layers[1].layout).toMatchObject({ "text-size": 17, "text-field": "{name}", "icon-image": "station" })
+  act(() => editor.onLayerSelect(2))
+  expect(ui.queryByRole("button", { name: "Choose a style" })).toBeNull()
+}, 25000)
+
+it("preserves a partial project style on rename and keeps line effects together across selection and undo", async () => {
+  const { ui, switchTo, editor } = await mount()
+  const library: StyleLibrary = { name: "Routes", presets: [
+    { name: "Express", type: "line", strokeColor: "red", strokeWidth: 2, widthAtZoom18: 4, lineStyle: "double", centerColor: "white", arrowSpacing: 90 },
+    { name: "Slope", type: "line", strokeColor: "blue", strokeWidth: 4, gradientColor: "green" },
+  ] }
+  act(() => editor.onStyleChanged(addStyleLibrary({
+    ...editor.state.mapStyle,
+    sources: {
+      geo: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
+      tiles: { type: "vector", url: "https://example.org/tiles.json" },
+    },
+    layers: [
+      { id: "tracks", type: "line", source: "tiles", "source-layer": "trains", paint: { "line-opacity": 0.6 } },
+      { id: "climb", type: "line", source: "geo" },
+    ],
+  }, library)))
+  switchTo("Styles")
+  fireEvent.click(ui.getByRole("button", { name: /^Express/ }))
+  const edit = within(await screen.findByRole("dialog", { name: "Edit style" }))
+  fireEvent.change(edit.getByRole("textbox", { name: "Style name" }), { target: { value: "Train" } })
+  fireEvent.click(edit.getByRole("button", { name: "Save" }))
+  expect(parseStyleLibrary({ name: "Routes", presets: readPresets(editor.state.mapStyle.metadata) })?.presets[0])
+    .toEqual({ ...library.presets[0], name: "Train" })
+  act(() => editor.onLayerSelect(0))
+  fireEvent.click(ui.getByRole("button", { name: "Choose a style" }))
+  expect(screen.queryByText("Slope")).toBeNull()
+  fireEvent.click(await screen.findByRole("button", { name: /Train/ }))
+  const snapshot = editor.state.mapStyle
+  expect(snapshot.layers.map(layer => layer.type)).toEqual(["line", "line", "symbol", "line"])
+  expect(snapshot.layers[0].paint).toHaveProperty("line-opacity", 0.6)
+  act(() => editor.onLayerSelect(2))
+  expect(editor.uiStore.getState().selectedLayerIndex).toBe(0)
+  act(() => editor.onUndo())
+  expect(editor.state.mapStyle.layers.map(layer => layer.id)).toEqual(["tracks", "climb"])
+  act(() => editor.onRedo())
+  expect(editor.state.mapStyle.layers).toEqual(snapshot.layers)
+  act(() => editor.onLayerSelect(3))
+  fireEvent.click(ui.getByRole("button", { name: "Choose a style" }))
+  fireEvent.click(await screen.findByRole("button", { name: /Slope/ }))
+  expect(editor.state.mapStyle.sources.geo).toHaveProperty("lineMetrics", true)
+  expect(editor.state.mapStyle.layers[3].paint).toHaveProperty("line-gradient")
+}, 20000)
+
+it("uses the layer controls for opacity, caps, joins and paired dash editing", async () => {
+  const { openAdd, switchTo, editor } = await mount()
+  switchTo("Styles")
+  const dialog = await openAdd("Add style")
+  fireEvent.click(dialog.getByRole("tab", { name: "Line style" }))
+  const name = dialog.getByRole("textbox", { name: "Style name" })
+  fireEvent.change(name, { target: { value: "Route" } })
+  const slider = dialog.getByRole("slider", { hidden: true })
+  fireEvent.keyDown(slider, { key: "ArrowLeft" })
+  fireEvent.keyUp(slider, { key: "ArrowLeft" })
+  expect(dialog.getByRole<HTMLInputElement>("textbox", { name: "Line opacity" }).value).toBe("99")
+  const basic = dialog.getByRole("button", { name: "Basic style" })
+  expect(basic.getAttribute("aria-expanded")).toBe("true")
+  fireEvent.click(basic)
+  expect(basic.getAttribute("aria-expanded")).toBe("false")
+  fireEvent.click(basic)
+  expect(dialog.getByRole<HTMLInputElement>("textbox", { name: "Line opacity" }).value).toBe("99")
+  const advanced = dialog.getByRole("button", { name: "Advanced style" })
+  expect(advanced.getAttribute("aria-expanded")).toBe("false")
+  fireEvent.click(advanced)
+  fireEvent.click(dialog.getByRole("radio", { name: "Square cap" }))
+  fireEvent.click(dialog.getByRole("radio", { name: "Bevel join" }))
+  fireEvent.click(dialog.getByRole("button", { name: "Dotted" }))
+  expect(dialog.getByRole("radio", { name: "Round cap", checked: true }).matches(":disabled")).toBe(true)
+  fireEvent.click(dialog.getByRole("button", { name: "Custom dash" }))
+  dialog.getByRole("radio", { name: "Square cap", checked: true })
+  fireEvent.click(dialog.getByRole("button", { name: "Add dash pair" }))
+  const input = dialog.getByRole<HTMLInputElement>("textbox", { name: "Dash length 3" })
+  fireEvent.change(input, { target: { value: "3" } })
+  fireEvent.blur(input)
+  fireEvent.click(dialog.getByRole("button", { name: "Remove dash pair 2" }))
+  const raw = dialog.getByRole<HTMLInputElement>("textbox", { name: "Custom dash" })
+  expect(raw.value).toBe("4, 2, 3, 2")
+  fireEvent.change(raw, { target: { value: "0,0" } })
+  expect(raw.getAttribute("aria-invalid")).toBe("true")
+  expect(raw.getAttribute("aria-describedby")).toBe(dialog.getByRole("alert").id)
+  fireEvent.change(raw, { target: { value: "4，2，3，1" } })
+  expect(dialog.getByRole<HTMLInputElement>("textbox", { name: "Gap length 2" }).value).toBe("1")
+  fireEvent.click(dialog.getByRole("button", { name: "Save" }))
+  expect(readPresets(editor.state.mapStyle.metadata)[0]).toMatchObject({
+    type: "line", strokeOpacity: 0.99, lineStyle: "custom", lineCap: "square", lineJoin: "bevel", dashArray: [4, 2, 3, 1],
+  })
+}, 20000)

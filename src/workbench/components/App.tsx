@@ -1,6 +1,7 @@
 import { createStorageSession, type WorkbenchStorage } from "../lib/workbench-storage"
 import { WorkbenchEdits, type EditRevision, type WorkbenchEdit, type WorkbenchEditAssociation, type WorkbenchSaveContext } from "../lib/workbench-edits"
 import { WorkbenchHistory } from "./WorkbenchHistory"
+import { editableLayers, syncPresetLayers, type StyleLibraryImportContext, type StyleLibrarySaveContext } from "../lib/style-library"
 import { validateLayerEdit } from "../lib/validate-layer-edit"
 import { toggleVisibility } from "../lib/layer-visibility"
 import React from "react"
@@ -68,6 +69,7 @@ const MapDesignTools = lazyPanel(
 )
 const SettingsPanel = lazyPanel(() => import("./SettingsPanel"), "Loading panel…", "Could not open panel.")
 const resourcePanels = {
+  styles: lazyPanel(() => import("./StyleLibraryPanel"), "Loading panel…", "Could not open panel."),
   sources: lazyPanel(() => import("./SourcesPanel"), "Loading panel…", "Could not open panel."),
   fonts: lazyPanel(() => import("./FontsPanel"), "Loading panel…", "Could not open panel."),
   icons: lazyPanel(() => import("./IconsPanel"), "Loading panel…", "Could not open panel."),
@@ -274,6 +276,8 @@ export type WorkbenchHost = {
   fonts?(url: string): Promise<Record<string, string> | undefined>
   MapView?: React.ComponentType<React.ComponentProps<typeof MapMaplibreGl>>
   toolbarActions?: WorkbenchToolbarActions
+  styleLibraryImport?(context: StyleLibraryImportContext): React.ReactElement | null
+  styleLibrarySave?(context: StyleLibrarySaveContext): React.ReactElement | null
   resourceActions?: Partial<Record<keyof typeof resourcePanels, (context: WorkbenchResourceContext) => React.ReactElement | null>>
   sourceLabels?: Readonly<Record<string, string>> |
     ((sources: StyleSpecification["sources"]) => Readonly<Record<string, string>>)
@@ -1178,7 +1182,7 @@ export class App extends React.Component<AppProps, AppState> {
     }
     this.draftRevision++
     const submittedStyle = newStyle
-    newStyle = style.ensureStyleValidity(opts.initialLoad ? cloneDeep(newStyle) : newStyle)
+    newStyle = syncPresetLayers(style.ensureStyleValidity(opts.initialLoad ? cloneDeep(newStyle) : newStyle))
     opts = {
       save: true,
       addRevision: true,
@@ -1524,14 +1528,36 @@ export class App extends React.Component<AppProps, AppState> {
     else if (match !== index) ui.setSelectedLayer(match, current.id)
   }
 
+  // Row and folder actions address the editable list. Map selections, layer
+  // edits and validation use indices in the complete MapLibre layer array.
+  private listIndex(index: number) {
+    return editableLayers(this.state.mapStyle.layers).row(index)
+  }
+
+  private styleIndex(row: number) {
+    return editableLayers(this.state.mapStyle.layers).paint(row)
+  }
+
+  private selectRow = (row: number) => this.onLayerSelect(this.styleIndex(row))
+  private deleteRow = (row: number) => this.onLayerDestroy(this.styleIndex(row))
+  private copyRow = (row: number) => this.onLayerCopy(this.styleIndex(row))
+  private toggleRow = (row: number) => this.onLayerVisibilityToggle(this.styleIndex(row))
+  private fileFromEditor = (index: number, name?: string) => this.onLayerFile(this.listIndex(index), name)
+  private moveFromEditor = ({ oldIndex, newIndex }: { oldIndex: number; newIndex: number }) => {
+    const row = this.listIndex(oldIndex)
+    this.onMoveLayer({ oldIndex: row, newIndex: row + newIndex - oldIndex })
+  }
+
   onLayerFile = (index: number, name?: string) => {
-    const { layers, metadata } = this.state.mapStyle
+    const { metadata } = this.state.mapStyle
+    const { layers } = editableLayers(this.state.mapStyle.layers)
     const next = fileIntoFolder(layers, readFolders(metadata, layers), index, name)
     this.onLayersChange(next.layers, next.folders)
   }
 
   onMoveLayer = (move: { oldIndex: number; newIndex: number }) => {
-    const { layers, metadata } = this.state.mapStyle
+    const { metadata } = this.state.mapStyle
+    const { layers } = editableLayers(this.state.mapStyle.layers)
     const oldIndex = Math.max(0, Math.min(move.oldIndex, layers.length - 1))
     const newIndex = Math.max(0, Math.min(move.newIndex, layers.length - 1))
     if (oldIndex === newIndex || !Number.isInteger(oldIndex) || !Number.isInteger(newIndex)) return
@@ -1563,7 +1589,7 @@ export class App extends React.Component<AppProps, AppState> {
   }
 
   private updateFolderMember(id: string, replacements: string[]) {
-    const folders = readFolders(this.state.mapStyle.metadata, this.state.mapStyle.layers)
+    const folders = readFolders(this.state.mapStyle.metadata, editableLayers(this.state.mapStyle.layers).layers)
     if (!folders.some(folder => folder.ids.includes(id))) return
     const replace = (old: string) => old === id ? replacements : [old]
     return folders.map(folder => ({
@@ -1634,7 +1660,7 @@ export class App extends React.Component<AppProps, AppState> {
     if (mapStyle.layers[index]?.id !== layer.id) return
     const layers = mapStyle.layers.slice()
     layers[index] = layer
-    this.setState({ layerPreview: { ...mapStyle, layers } })
+    this.setState({ layerPreview: syncPresetLayers({ ...mapStyle, layers }) })
   }
 
   onLayerChanged = (index: number, layer: LayerSpecification) => {
@@ -1985,13 +2011,18 @@ export class App extends React.Component<AppProps, AppState> {
     const match = /^(-|-?\d+)~(\d+)$/.exec(url.searchParams.get("layer") ?? "")
     if (!match || (match[1] !== "-" && match[1] !== String(getCachedStyleHash(mapStyle)))) return
     const index = Number(match[2])
-    const layer = mapStyle.layers[index]
-    if (layer) uiState.setSelectedLayer(index, layer.id)
+    const list = editableLayers(mapStyle.layers)
+    const selected = list.paint(list.row(index))
+    const layer = mapStyle.layers[selected]
+    if (layer) uiState.setSelectedLayer(selected, layer.id)
   }
 
   onLayerSelect = (index: number) => {
     const ui = this.uiStore.getState()
-    const layer = this.state.mapStyle.layers[index]
+    const layers = this.state.mapStyle.layers
+    const list = editableLayers(layers)
+    index = list.paint(list.row(index))
+    const layer = layers[index]
     if (!layer) return
     if (this.state.layerPreview) this.setState({ layerPreview: undefined })
     ui.setActiveSideView("layers")
@@ -2047,8 +2078,9 @@ export class App extends React.Component<AppProps, AppState> {
     // after the user closed the LayerEditor with the X button, which was
     // misleading — the editor is gone but the list says something is open.
     const currentTool = mapTools.find(([key]) => key === this.state.mapTool)
-    const editorFolders = selectedLayerIndex === null ? undefined : this.editorFolders(mapStyle.metadata, mapStyle.layers)
-    const resolvedSelectedLayerIndex = selectedLayerIndex ?? -1
+    const list = editableLayers(mapStyle.layers)
+    const editorFolders = selectedLayerIndex === null ? undefined : this.editorFolders(mapStyle.metadata, list.layers)
+    const selectedRow = list.row(selectedLayerIndex ?? -1)
     const maplibreDebugFlags = {
       showTileBoundaries: maplibreGlDebugOptions.showTileBoundaries,
       showCollisionBoxes: maplibreGlDebugOptions.showCollisionBoxes,
@@ -2075,15 +2107,17 @@ export class App extends React.Component<AppProps, AppState> {
               onLayerFile={this.onLayerFile}
               metadata={mapStyle.metadata}
               onMoveLayer={this.onMoveLayer}
-              onLayerDestroy={this.onLayerDestroy}
-              onLayerCopy={this.onLayerCopy}
-              onLayerVisibilityToggle={this.onLayerVisibilityToggle}
+              onLayerDestroy={this.deleteRow}
+              onLayerCopy={this.copyRow}
+              onLayerVisibilityToggle={this.toggleRow}
               onLayersChange={this.onLayersChange}
-              onLayerSelect={this.onLayerSelect}
-              selectedLayerIndex={resolvedSelectedLayerIndex}
-              layers={mapStyle.layers}
+              onLayerSelect={this.selectRow}
+              selectedLayerIndex={selectedRow}
+              layers={list.layers}
               sources={sources}
-              errors={errors}
+              errors={!errors.length || list.layers === mapStyle.layers ? errors : errors.map(error => error.parsed ? {
+                ...error, parsed: { ...error.parsed, data: { ...error.parsed.data, index: list.row(error.parsed.data.index) } },
+              } : error)}
             />
           )
         case "codeEditor":
@@ -2096,6 +2130,10 @@ export class App extends React.Component<AppProps, AppState> {
             <ResourcePanel
               sourceLabels={typeof labels === "function" ? labels(this.resourceContext("sources").style.sources) : labels}
               project={project}
+              libraryImport={activeSideView === "styles" && host?.styleLibraryImport ? {
+                context: project?.context ?? this.resourceContext("styles"), render: host?.styleLibraryImport,
+              } : undefined}
+              styleLibrarySave={activeSideView === "styles" ? host?.styleLibrarySave : undefined}
               mapStyle={mapStyle}
               onStyleChanged={this.onStyleChanged}
               onRetryMetadata={this.retrySourceMetadata}
@@ -2369,16 +2407,17 @@ export class App extends React.Component<AppProps, AppState> {
               layerIndex={selectedLayerIndex}
               folders={editorFolders.names}
               folder={editorFolders.byId.get(mapStyle.layers[selectedLayerIndex].id)}
-              onFile={this.onLayerFile}
+              styleMetadata={mapStyle.metadata}
+              onFile={this.fileFromEditor}
               onLayerPreview={this.onLayerPreview}
               onLayerChanged={this.onLayerChanged}
               sources={sources}
               spec={spec}
               onLayerIdChange={this.onLayerIdChange}
               onLayerDestroy={this.onLayerDestroy}
-              isFirstLayer={selectedLayerIndex === 0}
-              isLastLayer={selectedLayerIndex === mapStyle.layers.length - 1}
-              onMoveLayer={this.onMoveLayer}
+              isFirstLayer={selectedRow === 0}
+              isLastLayer={selectedRow === list.layers.length - 1}
+              onMoveLayer={this.moveFromEditor}
               onLayerCopy={this.onLayerCopy}
               onLayerVisibilityToggle={this.onLayerVisibilityToggle}
               onClose={this.onLayerClose}

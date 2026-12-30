@@ -139,7 +139,7 @@ const toolbarActions: WorkbenchToolbarActions = {
 
 ## 项目资源
 
-「添加数据源」「添加字体」「添加图标」各自打开独立弹窗。宿主可分别提供 `resourceActions.sources`、`.fonts` 和 `.icons`。函数返回的 React 元素显示在默认选中的「从项目选择」页签内。可以直接渲染资源列表，也可以返回打开宿主选择器的按钮。宿主管理资源目录、权限和关联数据。「手动添加」沿用原生表单，切换页签时保留已填内容。未提供对应函数或返回 `null` 时，直接显示原生表单，不显示页签。编辑已有资源时仍打开原生编辑器。
+「添加数据源」「添加字体」「添加图标」「添加样式」各自打开独立弹窗。宿主可分别提供 `resourceActions.sources`、`.fonts`、`.icons` 和 `.styles`。函数返回的 React 元素显示在默认选中的「从项目选择」页签内。可以直接渲染资源列表，也可以返回打开宿主选择器的按钮。宿主管理资源目录、权限和关联数据。「手动添加」沿用原生表单，切换页签时保留已填内容。未提供对应函数或返回 `null` 时，直接显示原生表单，不显示页签。编辑已有资源时仍打开原生编辑器。
 
 ```tsx
 import type { WorkbenchResourceContext } from "@mapseekai/mapseek-design/workbench"
@@ -160,6 +160,67 @@ function addSites({ style, canEdit, commit }: WorkbenchResourceContext) {
 保留选择器打开时取得的上下文。它的 `style` 是独立快照。`commit` 成功后关闭弹窗，批量添加的数据源和图层可一次撤销。离开「从项目选择」页签或关闭弹窗后，未完成的选择即失效。修订过期、面板已关闭、样式无效、内容未变或处于只读状态时返回 `false`，请让用户根据当前内容重新确认。使用外部字体目录时，通过 `setFontLabels` 传入相应的字形地址和名称映射。提交成功后，按需调用 `fitBounds([west, south, east, north], options)` 定位。保存或撤销时根据当前数据源重新匹配关联。
 
 `sourceLabels` 可传入源 ID 到名称的映射，也可以传入根据当前数据源生成映射的函数。原生列表同时显示名称和 ID。旧的 `sourceNames` 默认会隐藏由外部管理的源。为同一个 ID 显式提供 `sourceLabels` 后，列表会保留这条记录。对同一个面板，新操作入口优先于旧的 `resources` 包装器。
+
+### 可复用的图层样式
+
+打开「样式库 → 添加样式」。「从项目选择」沿用数据源、字体和图标的项目资源插槽。「手动添加」提供内置表单，两个项目插槽均无内容时直接显示。在点、线、面、文字四个页签中选择类型并命名后，在「基础样式」中设置常用属性，点击线型图示即可预览。展开「高级样式」可继续调整。图层的「样式」页签只列出适用的样式。
+
+项目选择 `resourceActions.styles`、自定义导入 `styleLibraryImport`、保存 `styleLibrarySave` 和 JSON 文件共用同一份 `StyleLibrary` 格式，一个库可以同时包含四类样式。项目选择与自定义导入都显示在「从项目选择」页签中。可在内置示例地图中试用[滨江街区样式库](examples/riverfront.styles.json)。
+
+```json
+{
+  "name": "滨江街区",
+  "presets": [
+    { "type": "point", "name": "站点", "radius": 6, "fillColor": "#fff", "strokeColor": "#ad4a26", "strokeWidth": 2 },
+    { "type": "line", "name": "步道", "strokeColor": "#89643b", "strokeWidth": 2, "lineStyle": "short-dash" },
+    { "type": "fill", "name": "绿地", "fillColor": "#b8e2c5", "strokeColor": "#308367", "strokeWidth": 1 },
+    { "type": "text", "name": "街区名称", "textColor": "#234a62", "textSize": 16, "haloColor": "#fff", "haloWidth": 1 }
+  ]
+}
+```
+
+| 样式类型 | 适用图层 | 可选字段 |
+| --- | --- | --- |
+| 点 `point` | 圆点 `circle` | 填充和边框不透明度 `fillOpacity`、`strokeOpacity`，模糊 `blur`，水平和垂直偏移 `offsetX`、`offsetY` |
+| 线 `line` | 线 `line` | 下方线型设置、双线中间填充色 `centerColor`、方向箭头间距 `arrowSpacing`、GeoJSON 实线的渐变终点颜色 `gradientColor` |
+| 面 `fill` | 面 `fill` | 下方线型设置、填充不透明度 `fillOpacity`、填充图案 `fillPattern`。图案使用目标地图已有的图标名称，启用后替代填充色。 |
+| 文字 `text` | 已设置 `text-field` 的标注图层 `symbol` | 字体优先级列表 `textFont`、不透明度 `textOpacity`、光晕颜色 `haloColor`、宽度 `haloWidth`、模糊 `haloBlur`、字间距 `letterSpacing` 和行高 `lineHeight`（em）、旋转角度 `textRotate`（度）。保留原标注内容和图标。 |
+
+JSON 中的不透明度取值为 0 到 1，宽度、半径、偏移、箭头间距和字号使用像素。目标地图需能加载样式指定的字体。方向箭头使用默认字体栈中的 ▶ 字符。使用渐变线时，编辑器自动为 GeoJSON 源开启 `lineMetrics`。
+
+线和面边框共用不透明度 `strokeOpacity`、偏移 `offset`、模糊 `blur`、端点 `lineCap`（`butt`、`round`、`square`）、转角 `lineJoin`（`miter`、`round`、`bevel`）和线型 `lineStyle`。六种预览按顺序对应实线 `solid`、短虚线 `short-dash`、长虚线 `long-dash`、圆点线 `dot`、点划线 `dash-dot`、双线 `double`。圆点线和点划线使用圆头。双线用 `gapWidth` 调整间距。自定义虚线 `custom` 需要提供 `dashArray`，如 `[4, 2, 1, 2]`，按线宽倍数交替指定线段和间隔。数值须成对、非负，且至少有一个大于 0。手动表单只提供固定线宽。已有样式和插件传入的 `widthAtZoom18` 仍会保留，表示从 10 级的 `strokeWidth` 线性变化到 18 级的指定宽度。
+
+旧版未指定类型的通用样式仍适用于面、圆点和线图层。已关联面样式的圆点在加载时保留外观和关联。套用新样式会替换冲突的图案、渐变和原生面描边。编辑库中的样式会同步更新关联图层，一次撤销即可还原。修改样式类型会解除不兼容图层的关联。直接在图层中修改样式控制的属性只解除当前图层的关联。删除样式或解除关联时保留当前外观。
+
+面边框、双线中间填色和方向箭头使用相邻的原生 MapLibre 图层，跟随主图层移动和隐藏。保存地图时请保留这些生成的图层，以及地图和图层中所有以 `mapseek:` 开头的元数据。导出的地图无需插件即可渲染。
+
+样式库和样式名称不能为空，同一库内的样式名称应唯一。颜色须符合 MapLibre 规范，粗细使用非负有限数值，单位为像素。`parseStyleLibrary` 返回只含标准字段的副本，格式无效时返回 `null`。`addStyleLibrary` 将新增样式写入新的地图快照，输入无效时抛出错误。重复导入会跳过相同样式，同名但内容不同的样式自动加序号。项目样式库更新后，之前导入的地图保留各自的副本。
+
+示例中的组件由宿主提供，三个插槽可独立接入。已有其他资源选择器时，把 `styles` 合并到 `resourceActions` 即可。
+
+```tsx
+import { addStyleLibrary, parseStyleLibrary, type WorkbenchHost } from "@mapseekai/mapseek-design/workbench"
+
+const slots: Pick<WorkbenchHost, "resourceActions" | "styleLibraryImport" | "styleLibrarySave"> = {
+  resourceActions: {
+    styles: ctx => <ProjectLibraries
+      disabled={!ctx.canEdit}
+      onSelect={(data: unknown) => {
+        const library = parseStyleLibrary(data)
+        return !!library && ctx.commit(addStyleLibrary(ctx.style, library))
+      }}
+    />,
+  },
+  styleLibraryImport: ({ canEdit, commit }) =>
+    <ImportLibrary disabled={!canEdit} onImport={commit} />,
+  styleLibrarySave: ({ library, close }) =>
+    <SaveLibrary library={library} onSuccess={close} />,
+}
+```
+
+`resourceActions.styles` 使用标准项目资源上下文，`commit` 接收更新后的地图。宿主可单独提供 `styleLibraryImport`，也可让它与项目选择器一起显示。该插槽的 `commit` 接收 `StyleLibrary`，校验并导入成功后返回 `true`，整次导入可一次撤销。数据无效、重复或版本已过期时返回 `false`。离开项目页签或关闭弹窗后，原导入操作失效。
+
+面板上的「保存到项目」传递当前地图的全部样式，单个样式菜单中的同名操作只传递一套。保存插槽仅接收样式库和关闭回调。宿主负责选库、鉴权、处理同名冲突，写入成功后调用 `close()`，失败时在插槽内提示。[宿主演示](../demo/style-library.tsx)（`?host=1`）使用浏览器存储。跨设备或账号复用时，由宿主接入共享存储。
 
 ## 批注和范围切换
 

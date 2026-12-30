@@ -17,27 +17,33 @@ export type LineDasharrayRowsProps = {
   value: number[]
   onChange(next: number[]): void
   aligned?: boolean
+  /** Library presets require complete dash/gap pairs. Other line editors allow individual entries. */
+  paired?: boolean
 }
 
 export const LineDasharrayRows: React.FC<LineDasharrayRowsProps> = ({
   value,
   onChange,
   aligned = true,
+  paired = false,
 }) => {
   const { t } = useTranslation()
 
   return (
-    <div className="min-w-0">
+    <div className={cn("min-w-0", paired && "grid gap-x-3 sm:grid-cols-2")}>
       {value.map((num, idx) => {
         const pairIndex = Math.floor(idx / 2) + 1
         const baseLabel = idx % 2 === 0 ? t("Dash length") : t("Gap length")
         const rowLabel = pairIndex > 1 ? `${baseLabel} ${pairIndex}` : baseLabel
+        const removeLabel = paired ? t("Remove dash pair {{index}}", { index: pairIndex }) : t("Remove array item")
 
         return (
-          <div key={idx} className="flex items-center gap-2 py-1">
+          <div key={idx} className="flex min-w-0 items-center gap-2 py-1">
             <span
+              title={rowLabel}
               className={cn(
                 "shrink-0 truncate text-body-sm",
+                paired && "sm:w-27",
                 aligned ? "w-27 font-medium text-muted-foreground" : "w-17 text-muted-foreground",
               )}
             >
@@ -57,14 +63,14 @@ export const LineDasharrayRows: React.FC<LineDasharrayRowsProps> = ({
               />
             </div>
             <div className="flex w-7 shrink-0 items-center justify-end">
-              {idx >= 2 && (
+              {idx >= 2 && (!paired || idx % 2 === 1) && (
                 <Button
                   type="button"
                   size="icon-xs"
                   variant="destructive-ghost"
-                  aria-label={t("Remove array item")}
-                  title={t("Remove array item")}
-                  onClick={() => onChange(value.filter((_, i) => i !== idx))}
+                  aria-label={removeLabel}
+                  title={removeLabel}
+                  onClick={() => onChange(value.filter((_, i) => i !== idx && (!paired || i !== idx - 1)))}
                 >
                   <IconTrash size={14} stroke={1.75} />
                 </Button>
@@ -73,7 +79,7 @@ export const LineDasharrayRows: React.FC<LineDasharrayRowsProps> = ({
           </div>
         )
       })}
-      <div className="flex items-center gap-2 py-1">
+      <div className={cn("flex items-center gap-2 py-1", paired && "sm:col-span-2")}>
         {aligned && <span className="w-27 shrink-0" aria-hidden="true" />}
         <div className="min-w-0 flex-1">
           <Button
@@ -81,10 +87,10 @@ export const LineDasharrayRows: React.FC<LineDasharrayRowsProps> = ({
             size="sm"
             variant="dashed"
             className="w-full"
-            onClick={() => onChange([...value, 2])}
+            onClick={() => onChange(paired ? [...value, 2, 2] : [...value, 2])}
           >
             <IconPlus data-icon="inline-start" stroke={1.75} />
-            {t("Add")}
+            {paired ? t("Add dash pair") : t("Add")}
           </Button>
         </div>
         {aligned && <span className="w-7 shrink-0" aria-hidden="true" />}

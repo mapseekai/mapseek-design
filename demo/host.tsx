@@ -1,3 +1,4 @@
+import { ProjectStylePicker, ProjectStyleSave } from "./style-library"
 import { createMemoryRecords, type StyleSpecificationWithId, type WorkbenchHost, type WorkbenchResourceContext } from "../src/workbench"
 import { IconCopy, IconDatabase, IconIcons, IconSend, IconTypography } from "@tabler/icons-react"
 import { Item, ItemContent, ItemDescription, ItemMedia, ItemTitle } from "../src/workbench/ui/components/item"
@@ -145,7 +146,9 @@ export function createDemoHost(withDraft = false): WorkbenchHost {
       },
     },
     sourceLabels: { piers: "码头" },
+    styleLibrarySave: context => <ProjectStyleSave {...context} />,
     resourceActions: {
+      styles: context => <ProjectStylePicker context={context} />,
       sources: context => (
         <ProjectResource
           icon={IconDatabase} name="码头" detail="矢量数据源 · 包含 1 个点图层"

@@ -26,6 +26,8 @@ export type {
   WorkbenchToolbarContext,
 } from "./components/App"
 export type { WorkbenchToolbarMenuItem } from "./components/AppToolbar"
+export type { AreaPreset, LinePreset, PointPreset, TextPreset, PresetType, LineStyle } from "./lib/style-preset"
+export { addStyleLibrary, parseStyleLibrary, type StyleLibrary, type StylePreset, type StyleLibraryImportContext, type StyleLibrarySaveContext } from "./lib/style-library"
 export type { WorkbenchChat } from "./lib/workbench-chat"
 export type { WorkbenchBuffer } from "./lib/workbench-buffers"
 export type { WorkbenchAnnotation } from "./lib/workbench-annotations"

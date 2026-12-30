@@ -17,7 +17,7 @@ describe("AppIconRail navigation", () => {
   test("opens each panel directly and marks only the current panel as active", () => {
     const onViewChange = vi.fn(useEditorUiStore.getState().setActiveSideView)
     render(createElement(AppIconRail, { onViewChange }))
-    const panels = ["Layers", "Data Sources", "Fonts", "Icons", "Code", "Settings"]
+    const panels = ["Layers", "Data Sources", "Fonts", "Icons", "Styles", "Code", "Settings"]
     const buttons = screen.getAllByRole("button")
     expect(buttons.map((button) => button.textContent)).toEqual(panels)
     expect(screen.getByRole("button", { pressed: true })).toBe(buttons[0])
@@ -28,7 +28,7 @@ describe("AppIconRail navigation", () => {
       expect(button.className).toContain("aria-pressed:text-primary")
     }
     expect(onViewChange.mock.calls.map(([view]) => view)).toEqual([
-      "layers", "sources", "fonts", "icons", "codeEditor", "settings",
+      "layers", "sources", "fonts", "icons", "styles", "codeEditor", "settings",
     ])
   })
 })
