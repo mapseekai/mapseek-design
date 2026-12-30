@@ -110,6 +110,14 @@ function loadNotes(storageKey: string | null, props: Props) {
   }
 }
 
+function useMapSnapshot(getSnapshot: Props["getSnapshot"]) {
+  // Read every render, but index only when the source definitions change.
+  const { style, revision } = getSnapshot()
+  const { sources } = style
+  const generatedSources = useMemo(() => generatedSourceIds({ sources }), [sources])
+  return { style, revision, generatedSources }
+}
+
 export default function MapDesignTools(props: Props) {
   const { t } = useTranslation()
   const { map, busy, tab, ready } = props
@@ -138,8 +146,9 @@ export default function MapDesignTools(props: Props) {
   useEffect(() => {
     latest.current = props
   })
-  const snapshot = props.getSnapshot()
-  const mapUid = snapshot.style.id
+  const { getSnapshot, noteKey, readNotes, ensureNoteOwner, onError } = props
+  const { style, revision, generatedSources } = useMapSnapshot(getSnapshot)
+  const { id: mapUid, sources, layers } = style
   const storage = useWorkbenchStorage()
   const client = storage?.notes
   const remote = useAnnotations(tab === "notes" && !inline, props.onError)
@@ -152,7 +161,7 @@ export default function MapDesignTools(props: Props) {
   const notes = remote?.notes ?? storedNotes.items
   const selectedNotes = notes.filter(note => checked.includes(note.id))
   const [savingNote, setSavingNote] = useState(false)
-  const layer = hit ? snapshot.style.layers.find((l) => l.id === hit.feature.layer.id) : undefined
+  const layer = hit ? layers.find((l) => l.id === hit.feature.layer.id) : undefined
   const target = useMemo(() => (hit ? buildCommentTarget(hit.feature, anchor) : null), [hit, anchor])
   const editing = tab === "notes" ? active ?? notes.find((n) => n.id === editingNote) : undefined
   const noteTarget = target ?? (editing && !isTextNote(editing) && editing.scope !== "location" ? editing.target : null)
@@ -162,17 +171,16 @@ export default function MapDesignTools(props: Props) {
       ? { property, value: noteTarget.properties[property] }
       : undefined, [scope, noteTarget, property])
   useEffect(() => {
-    latest.current.onSelection?.(tab === "pick" && target ? { target, scope, match, revision: snapshot.revision } : null)
-  }, [tab, target, scope, match, snapshot.revision])
+    latest.current.onSelection?.(tab === "pick" && target ? { target, scope, match, revision } : null)
+  }, [tab, target, scope, match, revision])
   const scopeStatus = useMemo(
-    () => hit ? featureScopeStatus(hit.feature, generatedSourceIds(snapshot.style), snapshot.style) : "unavailable",
-    [hit, snapshot],
+    () => hit ? featureScopeStatus(hit.feature, generatedSources, { sources }) : "unavailable",
+    [hit, generatedSources, sources],
   )
   const stable = scopeStatus !== "unavailable"
   const available = client ? storage.isCurrent() && (inline || !!remote) : !!storageKey && storedNotes.key === storageKey
   const disabled = !ready || busy || savingNote || (tab === "notes" && !available)
   const pending = tab === "pick" && Object.keys(changes).length > 0
-  const revision = snapshot.revision
   const patch = useMemo(() => {
     if (!pending || !layer || !target) return null
     try {
@@ -212,9 +220,9 @@ export default function MapDesignTools(props: Props) {
       : current)
   }
   if (tab !== "pick" && Object.keys(changes).length) setChanges({})
-  const [previous, setPrevious] = useState({ storageKey, revision: snapshot.revision })
-  if (previous.storageKey !== storageKey || previous.revision !== snapshot.revision) {
-    setPrevious({ storageKey, revision: snapshot.revision })
+  const [previous, setPrevious] = useState({ storageKey, revision })
+  if (previous.storageKey !== storageKey || previous.revision !== revision) {
+    setPrevious({ storageKey, revision })
     setChooser(null)
     setDestination(null)
     if (previous.storageKey !== storageKey) {
@@ -258,8 +266,9 @@ export default function MapDesignTools(props: Props) {
     return () => window.removeEventListener("storage", refresh)
   }, [tab, storageKey])
   const saveNotes = useCallback(async (items: Note[]) => {
-    const isCurrent = () => props.getSnapshot().style.id === mapUid &&
-      (client ? storage.isCurrent() : mapNotesStorageKeys(mapUid, props)?.current === storageKey)
+    const host = { noteKey, readNotes }
+    const isCurrent = () => getSnapshot().style.id === mapUid &&
+      (client ? storage.isCurrent() : mapNotesStorageKeys(mapUid, host)?.current === storageKey)
     setSavingNote(true)
     try {
       if (client && isCurrent()) {
@@ -277,8 +286,8 @@ export default function MapDesignTools(props: Props) {
         throw new Error("MAP_NOTES_SESSION_CHANGED")
       const valid = await writeMapNotes(storageKey, notes, items, () => {
         if (!isCurrent()) throw new Error("MAP_NOTES_SESSION_CHANGED")
-        props.ensureNoteOwner?.(snapshot.style)
-      }, props)
+        ensureNoteOwner?.(style)
+      }, host)
       if (!isCurrent()) return false
       setStoredNotes({ key: storageKey, items: valid })
       setChecked(ids => ids.filter(id => valid.some(note => note.id === id)))
@@ -286,23 +295,23 @@ export default function MapDesignTools(props: Props) {
     } catch (error) {
       if (!isCurrent()) return false
       if (client) {
-        props.onError(t("Failed to save note. Please check sync status or reload the latest notes."))
+        onError(t("Failed to save note. Please check sync status or reload the latest notes."))
         return false
       }
-      props.onError(error instanceof MapNoteConflict
+      onError(error instanceof MapNoteConflict
         ? t("This note was modified or deleted in another tab. Please copy your current input, then close and reopen the notes panel.")
         : t("MAP_NOTES_SAVE_FAILED: Failed to save notes. Please check browser storage space."))
       return false
     } finally {
       setSavingNote(false)
     }
-  }, [storage, client, storageKey, storedNotes.key, notes, props, mapUid, snapshot, setStoredNotes, setSavingNote, setChecked, t])
+  }, [storage, client, storageKey, storedNotes.key, notes, mapUid, style, getSnapshot, noteKey, readNotes, ensureNoteOwner, onError, t])
   const choose = (candidate: FeatureCandidate, currentAnchor: [number, number]) => {
     setHit(candidate)
     setChanges({})
     setEditingNote(null)
     setScope(
-      featureScopeAvailable(candidate.feature, generatedSourceIds(snapshot.style), snapshot.style)
+      featureScopeAvailable(candidate.feature, generatedSources, { sources })
         ? "feature"
         : "layer",
     )
@@ -414,7 +423,7 @@ export default function MapDesignTools(props: Props) {
     setApplying(true)
     try {
       await props.apply({
-        expectedRevision: snapshot.revision,
+        expectedRevision: revision,
         intentSummary: t("Pick feature to style"),
         transaction: { operations: [{ op: "setLayerProperties", layerId: layer.id, ...patch }] },
       })
@@ -487,10 +496,10 @@ export default function MapDesignTools(props: Props) {
               <HistoryDate timestamp={note.createdAt} />
               {client && note.revisionId && <span className="truncate" title={note.revisionId}>{t("Revision · {{id}}", { id: note.revisionId })}</span>}
               {client && !isTextNote(note) && note.scope !== "location" && (
-                !snapshot.style.layers.some(item => item.id === note.target.layerId)
+                !layers.some(item => item.id === note.target.layerId)
                 || (note.scope === "feature" && featureScopeStatus(
                   { id: note.target.featureId, source: note.target.sourceId },
-                  generatedSourceIds(snapshot.style), snapshot.style,
+                  generatedSources, { sources },
                 ) === "unavailable")
               ) && <Tag color="gray">{t("Original layer or feature is no longer valid")}</Tag>}
             </TimelineHeader>
@@ -542,7 +551,7 @@ export default function MapDesignTools(props: Props) {
           </TimelineItem>
         )
       }),
-    [inline, tab, notes, client, snapshot, props.onError, props.attachedNotes, props.onPrompt, checked, savingNote, openNote, disabled, editingNote, saveNotes, clearNote, setChecked, t],
+    [inline, tab, notes, client, layers, generatedSources, sources, props.onError, props.attachedNotes, props.onPrompt, checked, savingNote, openNote, disabled, editingNote, saveNotes, clearNote, setChecked, t],
   )
   const canSaveNote = !disabled && available &&
     !!noteText.trim() && (!noteTarget || scope !== "similar" || !!match)

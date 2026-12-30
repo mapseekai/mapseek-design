@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react"
 import { afterEach, expect, it, vi } from "vitest"
+import { setWorkbenchLocale } from "../i18n"
+import * as mapNotes from "../lib/map-design-notes"
 import MapDesignTools, { type MapDesignHost } from "./MapDesignTools"
 import { PickedStyleFields } from "./PickedStyleFields"
 
@@ -221,7 +223,7 @@ it("keeps 50 note rows cached while typing and saves only the next selected targ
     target: { anchor: [i, 0] as [number, number] },
   }))
   localStorage.setItem(key, JSON.stringify(notes))
-  const rows = vi.spyOn(notes, "map")
+  const rows = vi.spyOn(mapNotes, "noteLabel")
   try {
     const view = render(<MapDesignTools tab="notes" map={map} busy={false} ready
       noteKey={() => key} readNotes={() => notes}
@@ -230,9 +232,13 @@ it("keeps 50 note rows cached while typing and saves only the next selected targ
       onPreview={vi.fn()} replace={vi.fn()} />)
     fireEvent.click(view.getByText(/^1\. Location note/))
     const field = () => within(container).getByLabelText<HTMLTextAreaElement>("Note content")
+    expect(rows.mock.calls.length).toBeGreaterThanOrEqual(50)
     rows.mockClear()
     for (const value of ["d", "dr", "draft"]) fireEvent.change(field(), { target: { value } })
     expect(rows).not.toHaveBeenCalled()
+    await act(() => setWorkbenchLocale("zh"))
+    expect(view.getAllByText("标为已处理")).toHaveLength(50)
+    await act(() => setWorkbenchLocale("en"))
     fireEvent.click(view.getByText(/^50\. Location note/))
     expect(field().value).toBe("note 49")
     fireEvent.change(field(), { target: { value: "edited" } })
@@ -240,6 +246,7 @@ it("keeps 50 note rows cached while typing and saves only the next selected targ
     expect(JSON.parse(localStorage.getItem(key) ?? "null")).toEqual([...notes.slice(0, 49), { ...notes[49], text: "edited" }])
   } finally {
     rows.mockRestore()
+    await setWorkbenchLocale("en")
     localStorage.removeItem(key)
   }
 })
