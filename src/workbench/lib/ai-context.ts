@@ -1,3 +1,4 @@
+import i18n from "../i18n"
 import { defaultTokenLimits, summarize, type AIConfig, type AIMessage } from "./ai-client"
 import { instructions, mapTools } from "./ai-compatible"
 import { estimateTokens, type Run } from "./ai-run"
@@ -62,7 +63,7 @@ export async function compactHistory(
   config: AIConfig, history: AIMessage[], active: AIMessage[], signal: AbortSignal, rounds: ModelMessage[] = [], run?: Run,
 ) {
   const start = checkpoint(history)
-  if (start === history.length) throw Error("暂无可压缩的历史消息")
+  if (start === history.length) throw Error(i18n.t("No conversation history available to compact."))
   const turns: number[] = []
   for (let i = start; i < history.length; i++) if (history[i].role === "user") turns.push(i)
   // Keep two complete recent turns if they fit. Never split a live tool exchange.
@@ -78,7 +79,7 @@ export async function compactHistory(
   const total = config.contextWindow ?? defaultTokenLimits.contextWindow
   const limit = Math.min(config.maxOutputTokens ?? defaultTokenLimits.maxOutputTokens, 1536, Math.floor(total / 6))
   const budget = total - 2 * limit - 512
-  if (budget < 256) throw Error("上下文窗口过小，无法生成摘要")
+  if (budget < 256) throw Error(i18n.t("Context window is too small to generate a summary."))
   // Split very long imported chats into bounded requests, rolling the summary forward.
   const encoder = new TextEncoder()
   let remaining = text
@@ -93,7 +94,7 @@ export async function compactHistory(
   }
   signal.throwIfAborted()
   if (!summary || encoder.encode(summary).length >= encoder.encode(text).length)
-    throw Error("摘要未能缩短上下文，已保留原对话")
+    throw Error(i18n.t("Summary did not shorten the context. Original conversation kept."))
   return history.map((m, i) => {
     if (i === end - 1) return { ...m, summary }
     return m.summary ? { ...m, summary: undefined } : m

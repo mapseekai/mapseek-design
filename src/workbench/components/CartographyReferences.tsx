@@ -1,5 +1,6 @@
 import { IconFileText, IconX } from "@tabler/icons-react"
 import { useLayoutEffect, useRef, useState } from "react"
+import { useTranslation } from "react-i18next"
 import { PromptInputButton } from "../ui/ai-elements/prompt-input"
 import { Button } from "../ui/components/button"
 
@@ -23,6 +24,7 @@ async function readReference(file: File): Promise<Reference> {
 }
 
 export default function CartographyReferences({ files, onChange, disabled, onError, onReadingChange }: Props) {
+  const { t } = useTranslation()
   const input = useRef<HTMLInputElement>(null)
   const [reading, setReading] = useState(false)
   const pending = useRef<(() => void) | null>(null)
@@ -42,7 +44,7 @@ export default function CartographyReferences({ files, onChange, disabled, onErr
         /^(image\/|audio\/|video\/|application\/(octet-stream|pdf|zip)$)/i.test(file.type),
       )
     ) {
-      onError("AI_FILE_LIMIT：支持最多 3 个文本附件，每个不超过 32 KB")
+      onError(t("AI_FILE_LIMIT: Up to 3 text attachments allowed, max 32 KB each"))
       return
     }
 
@@ -59,7 +61,7 @@ export default function CartographyReferences({ files, onChange, disabled, onErr
       const added = await Promise.all(selected.map(readReference))
       if (pending.current === finish) onChange([...files, ...added])
     } catch {
-      if (pending.current === finish) onError("无法读取文本附件")
+      if (pending.current === finish) onError(t("Unable to read text attachment"))
     } finally {
       if (pending.current === finish) finish()
     }
@@ -81,8 +83,8 @@ export default function CartographyReferences({ files, onChange, disabled, onErr
         }}
       />
       <PromptInputButton
-        title="添加文本参考（TXT、MD、JSON、CSV）"
-        aria-label="添加文本参考"
+        title={t("Add text reference (TXT, MD, JSON, CSV)")}
+        aria-label={t("Add text reference")}
         disabled={locked}
         onClick={() => input.current?.click()}
       >
@@ -95,7 +97,7 @@ export default function CartographyReferences({ files, onChange, disabled, onErr
           variant="ghost"
           size="sm"
           className="min-w-0 max-w-full"
-          aria-label={"移除附件 " + file.name}
+          aria-label={t("Remove attachment {{name}}", { name: file.name })}
           disabled={locked}
           onClick={() => onChange(files.filter((_, i) => i !== index))}
         >

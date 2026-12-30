@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react"
+import { useTranslation } from "react-i18next"
 import { validateStyleMin } from "@maplibre/maplibre-gl-style-spec"
 import type { StyleSpecificationWithId } from "../lib/definitions"
 import { readEditStyle, type EditRevision, type WorkbenchEdit } from "../lib/workbench-edits"
@@ -18,12 +19,13 @@ type Props = {
 }
 
 const labels = {
-  open: "已打开", manual: "手动修改", ai: "AI 配图", undo: "撤销", redo: "重做", restore: "恢复",
-}
+  open: "Opened", manual: "Manual edit", ai: "AI Cartography", undo: "Undo", redo: "Redo", restore: "Restore",
+} as const
 
 export function WorkbenchHistory({
   client, documentId, currentId, preview, busy, canRestore, onPreview, onRestore, onError,
 }: Props) {
+  const { t } = useTranslation()
   const refresh = useStorageRefresh()
   const [items, setItems] = useState<EditRevision[]>([])
   const [next, setNext] = useState<string>()
@@ -54,7 +56,7 @@ export function WorkbenchHistory({
   function select(revision: EditRevision) {
     try {
       const style = readEditStyle(revision, documentId)
-      if (validateStyleMin(style).length) throw new Error("样式未通过校验")
+      if (validateStyleMin(style).length) throw new Error(t("Style failed validation"))
       setSelected(revision)
       onPreview(style)
     } catch (error) {
@@ -64,27 +66,27 @@ export function WorkbenchHistory({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-3" aria-busy={loading}>
-      <span className="text-body-md-medium">版本历史</span>
+      <span className="text-body-md-medium">{t("Version history")}</span>
       {items.map(item => (
         <Button key={item.revisionId} variant={item === selected && preview ? "secondary" : "ghost"}
           className="h-auto justify-start" disabled={busy || item.validation === "invalid"}
           onClick={() => item.revisionId === currentId ? onPreview() : select(item)}>
           <span className="flex min-w-0 flex-col items-start gap-1">
             <span className="max-w-full truncate">
-              {item.style.name || "未命名地图"} · {labels[item.source]}
-              {item.revisionId === currentId && " · 当前版本"}
-              {item.validation === "invalid" && " · 校验未通过"}
+              {item.style.name || t("Untitled map")} · {t(labels[item.source])}
+              {item.revisionId === currentId && ` · ${t("Current version")}`}
+              {item.validation === "invalid" && ` · ${t("Validation failed")}`}
             </span>
             <span className="text-muted-foreground">{new Date(item.createdAt).toLocaleString()}</span>
           </span>
         </Button>
       ))}
-      {next && <Button variant="outline" disabled={loading} onClick={() => { setLoading(true); setPage({ anchor: currentId, cursor: next }) }}>加载更多版本</Button>}
+      {next && <Button variant="outline" disabled={loading} onClick={() => { setLoading(true); setPage({ anchor: currentId, cursor: next }) }}>{t("Load more versions")}</Button>}
       {preview && selected && (
         <div className="sticky bottom-0 mt-auto flex gap-2 bg-card py-2">
-          <Button variant="outline" onClick={() => onPreview()}>回到当前草稿</Button>
+          <Button variant="outline" onClick={() => onPreview()}>{t("Back to current draft")}</Button>
           <Button disabled={busy || !canRestore}
-            onClick={() => void onRestore(preview, selected).catch(onError)}>恢复为新草稿</Button>
+            onClick={() => void onRestore(preview, selected).catch(onError)}>{t("Restore as new draft")}</Button>
         </div>
       )}
     </div>

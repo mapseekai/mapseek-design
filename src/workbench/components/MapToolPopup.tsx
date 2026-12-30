@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, type ReactNode } from "react"
 import { createPortal } from "react-dom"
+import { useTranslation } from "react-i18next"
 import type { Map as MapLibreMap } from "maplibre-gl"
 import { IconLayersIntersect, IconMessage, IconX } from "@tabler/icons-react"
 import { Button } from "../ui/components/button"
@@ -15,6 +16,7 @@ type Props = {
 }
 
 export function MapToolPopup({ map, anchor, editing, saving, candidateCount, onClose, children }: Props) {
+  const { t } = useTranslation()
   const picking = candidateCount !== undefined
   const popup = useRef<HTMLDivElement>(null)
   const container = map.getContainer()
@@ -53,7 +55,7 @@ export function MapToolPopup({ map, anchor, editing, saving, candidateCount, onC
     onClose()
     map.getCanvas().focus({ preventScroll: true })
   }
-  const title = picking ? "选择叠加对象" : editing ? "编辑批注" : "添加批注"
+  const title = picking ? t("Select overlapping feature") : editing ? t("Edit note") : t("Add note")
   return createPortal(
     <div
       ref={popup}
@@ -83,7 +85,7 @@ export function MapToolPopup({ map, anchor, editing, saving, candidateCount, onC
           className="ms-auto"
           size="icon-xs"
           variant="ghost"
-          aria-label={picking ? "关闭叠加对象选择" : "关闭批注"}
+          aria-label={picking ? t("Close overlapping feature selection") : t("Close note")}
           disabled={saving}
           onClick={close}
         >

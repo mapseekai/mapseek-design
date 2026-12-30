@@ -1,5 +1,6 @@
 import { applyStyleTransaction, type StyleDocument } from "maplibre-style-tools/core"
 import { validateStyleMin } from "@maplibre/maplibre-gl-style-spec"
+import i18n from "../i18n"
 import type { StyleSpecificationWithId } from "./definitions"
 
 // Same transaction engine as map-design-next's application/draft-service.ts.
@@ -19,7 +20,7 @@ export const AI_STYLE_OPERATIONS = [
 export function applyAIStyle(style: StyleSpecificationWithId, transaction: unknown) {
   const value = record(transaction)
   if (!Array.isArray(value.operations) || !value.operations.length || value.operations.length > 100)
-    throw new Error("AI_INVALID_TRANSACTION：每次修改需要 1–100 个操作")
+    throw new Error(i18n.t("AI_INVALID_TRANSACTION: Each change requires 1–100 operations"))
   let appearanceOnly = true
   for (const raw of value.operations) {
     const op = record(raw)
@@ -27,14 +28,14 @@ export function applyAIStyle(style: StyleSpecificationWithId, transaction: unkno
         Object.keys(op).some(key => !["op", "layerId", "paint", "layout"].includes(key)))
       appearanceOnly = false
     if (!AI_STYLE_OPERATIONS.includes(op.op as never))
-      throw new Error("AI_UNSUPPORTED_OPERATION：请在数据源面板中管理数据源")
+      throw new Error(i18n.t("AI_UNSUPPORTED_OPERATION: Manage data sources in the Sources panel"))
     if (
       op.op === "setStyleRootProperties" &&
       Object.keys(record(op.properties)).some(
         (key) => !["light", "sky", "terrain", "projection", "transition"].includes(key),
       )
     )
-      throw new Error("AI_PROTECTED_PROPERTY：不能修改数据地址、元数据或地图标识")
+      throw new Error(i18n.t("AI_PROTECTED_PROPERTY: Cannot modify data URLs, metadata, or map ID"))
   }
   // Validation is mandatory even if a model supplies validate:false.
   const result = applyStyleTransaction(
@@ -46,22 +47,22 @@ export function applyAIStyle(style: StyleSpecificationWithId, transaction: unkno
       maxDiffBytes: 256 * 1024,
     },
   )
-  if (!result.ok) throw new Error(`${result.error.code}：${result.error.message}`)
+  if (!result.ok) throw new Error(`${result.error.code}: ${result.error.message}`)
   const next = result.style as unknown as StyleSpecificationWithId
   const errors = validateStyleMin(next)
   if (errors.length)
     throw new Error(
-      `AI_STYLE_INVALID：${errors
+      `AI_STYLE_INVALID: ${errors
         .slice(0, 3)
         .map((e) => e.message)
-        .join("；")}`,
+        .join("; ")}`,
     )
   return { style: next, appearanceOnly, changedLayers: result.changedLayers, changed: result.diff.length > 0 }
 }
 
 export function record(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value))
-    throw new Error("AI_INVALID_INPUT：需要 JSON 对象")
+    throw new Error(i18n.t("AI_INVALID_INPUT: Expected a JSON object"))
   return value as Record<string, unknown>
 }
 
@@ -82,7 +83,7 @@ export function searchAILayers(style: StyleSpecificationWithId, input: Record<st
         layerIds.length > 50 ||
         layerIds.some((id) => typeof id !== "string")))
   )
-    throw new Error("AI_INVALID_INPUT：图层查询参数不正确")
+    throw new Error(i18n.t("AI_INVALID_INPUT: Invalid layer search parameters"))
   const matched = style.layers.filter(
     (layer) =>
       (!layerIds || (layerIds as string[]).includes(layer.id)) &&
@@ -113,6 +114,6 @@ export function searchAILayers(style: StyleSpecificationWithId, input: Record<st
 export function boundedAIResult(value: unknown): string {
   const json = JSON.stringify(value)
   if (new TextEncoder().encode(json).length > 24 * 1024)
-    throw new Error("AI_RESULT_TOO_LARGE：请缩小查询范围，减少 limit 或按 layerIds 查询")
+    throw new Error(i18n.t("AI_RESULT_TOO_LARGE: Narrow the query, reduce limit, or filter by layerIds"))
   return json
 }

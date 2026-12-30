@@ -3,6 +3,8 @@ import { useWorkbenchStorage, type StoredRecord } from "../lib/workbench-storage
 import { useNoteMarkers } from "./useNoteMarkers"
 import type { MapContext } from "../lib/store/cartography-session"
 import { useCallback, useDeferredValue, useEffectEvent, useEffect, useMemo, useRef, useState } from "react"
+import { useTranslation } from "react-i18next"
+import i18n from "../i18n"
 import { DisclosureSection } from "./DisclosureSection"
 import { MapToolLoading } from "./MapToolLoading"
 import { MapToolPopup } from "./MapToolPopup"
@@ -108,6 +110,7 @@ function loadNotes(storageKey: string | null, props: Props) {
 }
 
 export default function MapDesignTools(props: Props) {
+  const { t } = useTranslation()
   const { map, busy, tab, ready } = props
   const inline = "onAdd" in props
   const previewIndex = inline ? null : props.previewIndex
@@ -162,7 +165,7 @@ export default function MapDesignTools(props: Props) {
   }, [tab, target, scope, match, snapshot.revision])
   const scopeStatus = useMemo(
     () => hit ? featureScopeStatus(hit.feature, generatedSourceIds(snapshot.style), snapshot.style) : "unavailable",
-    [hit, snapshot.style],
+    [hit, snapshot],
   )
   const stable = scopeStatus !== "unavailable"
   const available = client ? storage.isCurrent() && (inline || !!remote) : !!storageKey && storedNotes.key === storageKey
@@ -231,7 +234,7 @@ export default function MapDesignTools(props: Props) {
   useEffect(() => {
     if (storageKey && storedNotes.key !== storageKey) {
       latest.current.onError(
-        "MAP_NOTES_LOAD_FAILED：批注读取失败，原数据已保留，请检查浏览器存储后重新打开地图",
+        i18n.t("MAP_NOTES_LOAD_FAILED: Failed to load notes. Original data is preserved; please check browser storage and reopen the map."),
       )
     }
   }, [storageKey, storedNotes.key])
@@ -282,17 +285,17 @@ export default function MapDesignTools(props: Props) {
     } catch (error) {
       if (!isCurrent()) return false
       if (client) {
-        props.onError("批注保存失败，请检查同步状态或重新读取最新批注。")
+        props.onError(t("Failed to save note. Please check sync status or reload the latest notes."))
         return false
       }
       props.onError(error instanceof MapNoteConflict
-        ? "此批注已在其他标签页修改或删除。请复制当前输入，再关闭并重新打开批注面板。"
-        : "MAP_NOTES_SAVE_FAILED：批注保存失败，请检查浏览器存储空间")
+        ? t("This note was modified or deleted in another tab. Please copy your current input, then close and reopen the notes panel.")
+        : t("MAP_NOTES_SAVE_FAILED: Failed to save notes. Please check browser storage space."))
       return false
     } finally {
       setSavingNote(false)
     }
-  }, [storage, client, storageKey, storedNotes.key, notes, props, mapUid, snapshot.style, setStoredNotes, setSavingNote, setChecked])
+  }, [storage, client, storageKey, storedNotes.key, notes, props, mapUid, snapshot, setStoredNotes, setSavingNote, setChecked, t])
   const choose = (candidate: FeatureCandidate, currentAnchor: [number, number]) => {
     setHit(candidate)
     setChanges({})
@@ -411,7 +414,7 @@ export default function MapDesignTools(props: Props) {
     try {
       await props.apply({
         expectedRevision: snapshot.revision,
-        intentSummary: "点选要素改样式",
+        intentSummary: t("Pick feature to style"),
         transaction: { operations: [{ op: "setLayerProperties", layerId: layer.id, ...patch }] },
       })
       setChanges({})
@@ -466,12 +469,12 @@ export default function MapDesignTools(props: Props) {
                   </button>
                 </TimelineTitle>
                 <div className="flex items-center gap-1.5">
-                  {attached && <Tag color="blue">已添加</Tag>}
-                  {note.resolved && <Tag color="green">已处理</Tag>}
-                  {!attached && !note.resolved && <Tag color="gray">未处理</Tag>}
+                  {attached && <Tag color="blue">{t("Attached")}</Tag>}
+                  {note.resolved && <Tag color="green">{t("Resolved")}</Tag>}
+                  {!attached && !note.resolved && <Tag color="gray">{t("Unresolved")}</Tag>}
                   {props.onPrompt && (
                     <Checkbox
-                      aria-label={`选择批注 ${index + 1}`}
+                      aria-label={t("Select note {{index}}", { index: index + 1 })}
                       checked={checked.includes(note.id)}
                       onCheckedChange={(selected) =>
                         setChecked(ids => selected ? [...ids, note.id] : ids.filter(id => id !== note.id))
@@ -481,14 +484,14 @@ export default function MapDesignTools(props: Props) {
                 </div>
               </div>
               <HistoryDate timestamp={note.createdAt} />
-              {client && note.revisionId && <span className="truncate" title={note.revisionId}>修订 · {note.revisionId}</span>}
+              {client && note.revisionId && <span className="truncate" title={note.revisionId}>{t("Revision · {{id}}", { id: note.revisionId })}</span>}
               {client && !isTextNote(note) && note.scope !== "location" && (
                 !snapshot.style.layers.some(item => item.id === note.target.layerId)
                 || (note.scope === "feature" && featureScopeStatus(
                   { id: note.target.featureId, source: note.target.sourceId },
                   generatedSourceIds(snapshot.style), snapshot.style,
                 ) === "unavailable")
-              ) && <Tag color="gray">原图层或要素已失效</Tag>}
+              ) && <Tag color="gray">{t("Original layer or feature is no longer valid")}</Tag>}
             </TimelineHeader>
             <TimelineContent render={<p />}>
               <button
@@ -507,7 +510,7 @@ export default function MapDesignTools(props: Props) {
                 disabled={disabled || (!!editingNote && editingNote !== note.id)}
                 onClick={() => openNote(note)}
               >
-                编辑
+                {t("Edit")}
               </Button>
               <Button
                 size="sm"
@@ -517,7 +520,7 @@ export default function MapDesignTools(props: Props) {
                   await saveNotes(notes.map((n) => (n.id === note.id ? { ...n, resolved: !n.resolved } : n)))
                 }}
               >
-                {note.resolved ? "重新打开" : "标为已处理"}
+                {note.resolved ? t("Reopen") : t("Mark as resolved")}
               </Button>
               <Button
                 size="sm"
@@ -531,14 +534,14 @@ export default function MapDesignTools(props: Props) {
                     clearNote()
                 }}
               >
-                删除
+                {t("Delete")}
               </Button>
               {client && <AnnotationHistory key={note.version} id={note.id} onError={props.onError} />}
             </div>
           </TimelineItem>
         )
       }),
-    [inline, tab, notes, client, snapshot.style, props.onError, props.attachedNotes, props.onPrompt, checked, savingNote, openNote, disabled, editingNote, saveNotes, clearNote, setChecked],
+    [inline, tab, notes, client, snapshot, props.onError, props.attachedNotes, props.onPrompt, checked, savingNote, openNote, disabled, editingNote, saveNotes, clearNote, setChecked, t],
   )
   const canSaveNote = !disabled && available &&
     !!noteText.trim() && (!noteTarget || scope !== "similar" || !!match)
@@ -583,7 +586,7 @@ export default function MapDesignTools(props: Props) {
         if (!storage.isCurrent()) return
         storage.refresh()
       } catch {
-        if (storage.isCurrent()) props.onError("批注保存失败，输入已保留。请检查同步状态或查看最新版本。")
+        if (storage.isCurrent()) props.onError(t("Failed to save note; your input has been kept. Please check sync status or view the latest version."))
         return
       } finally {
         setSavingNote(false)
@@ -607,13 +610,13 @@ export default function MapDesignTools(props: Props) {
           <IconMapPin size={15} />
           <span className="flex-1 font-mono">{point.map((n) => n.toFixed(5)).join(", ")}</span>
           <Button size="xs" variant="outline" onClick={() => map?.easeTo({ center: point })}>
-            定位
+            {t("Locate")}
           </Button>
         </div>
       )}
       {hits.length > 1 && (
         <Select
-          aria-label="拾取对象"
+          aria-label={t("Picked feature")}
           className="min-w-0"
           popupClassName="w-(--anchor-width) overflow-x-hidden"
           title={hit?.feature.layer.id}
@@ -623,7 +626,7 @@ export default function MapDesignTools(props: Props) {
             if (next) requestSelection({ candidates: hits, anchor, selected: next })
           }}
         >
-          <Select.Item value="">选择叠加对象（{hits.length}）</Select.Item>
+          <Select.Item value="">{t("Select overlapping feature ({{count}})", { count: hits.length })}</Select.Item>
           {hits.map((h) => (
             <Select.Item key={h.key} value={h.key} className="*:min-w-0">
               <span className="block truncate" title={h.feature.layer.id}>{h.label}</span>
@@ -639,7 +642,7 @@ export default function MapDesignTools(props: Props) {
             </p>
           )}
           <Select
-            aria-label="配置作用范围"
+            aria-label={t("Edit scope")}
             value={scope}
             disabled={disabled}
             onValueChange={(value) => {
@@ -649,25 +652,25 @@ export default function MapDesignTools(props: Props) {
             }}
           >
             <Select.Item value="feature" disabled={!stable && !editingNote}>
-              单个要素
+              {t("Single feature")}
             </Select.Item>
             <Select.Item value="similar" disabled={!Object.keys(noteTarget.properties).length}>
-              同类要素
+              {t("Similar features")}
             </Select.Item>
-            <Select.Item value="layer">整个图层</Select.Item>
+            <Select.Item value="layer">{t("Entire layer")}</Select.Item>
           </Select>
           {!stable && !editingNote && (
             <p className="text-muted-foreground">
-              此数据缺少稳定且唯一的要素 ID，可按属性匹配同类要素或配置整个图层。
+              {t("This data lacks a stable unique feature ID. You can match similar features by property or configure the entire layer.")}
             </p>
           )}
           {scopeStatus === "unverified" && scope === "feature" && (
             <p className="text-muted-foreground">
-              无法验证要素 ID 是否唯一，当前图层中所有同 ID 要素都会匹配。
+              {t("Cannot verify whether feature IDs are unique; all features with the same ID in this layer will match.")}
             </p>
           )}
           {scope === "similar" && (
-            <Select aria-label="匹配属性" value={property} onValueChange={(value) => {
+            <Select aria-label={t("Match property")} value={property} onValueChange={(value) => {
               if (tab === "notes" && client && editing) updateText(noteText, scope, value)
               setProperty(value)
             }}>
@@ -680,7 +683,7 @@ export default function MapDesignTools(props: Props) {
           )}
           <Collapsible>
             <CollapsibleTrigger render={<Button variant="ghost" size="sm" />}>
-              对象属性 · EPSG:4326
+              {t("Feature properties · EPSG:4326")}
             </CollapsibleTrigger>
             <CollapsibleContent>
               <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-all">
@@ -706,16 +709,16 @@ export default function MapDesignTools(props: Props) {
       {point && (
         <>
           <Textarea
-            aria-label="批注内容"
+            aria-label={t("Note content")}
             value={noteText}
             readOnly={savingNote}
             maxLength={4000}
             onChange={(e) => updateText(e.target.value)}
-            placeholder="描述这个位置需要怎样调整…"
+            placeholder={t("Describe how this location should be adjusted…")}
           />
           <div className="sticky bottom-0 flex flex-wrap justify-end gap-2 bg-popover">
             <Button size="sm" variant="outline" disabled={savingNote} onClick={cancelNote}>
-              取消
+              {t("Cancel")}
             </Button>
             {props.onPrompt && (
               <Button
@@ -724,11 +727,11 @@ export default function MapDesignTools(props: Props) {
                 disabled={!canSaveNote}
                 onClick={() => saveCurrentNote(true)}
               >
-                提交到对话
+                {t("Submit to chat")}
               </Button>
             )}
             <Button size="sm" disabled={!canSaveNote} onClick={() => saveCurrentNote()}>
-              {inline ? "提交到对话" : "保存批注"}
+              {inline ? t("Submit to chat") : t("Save note")}
             </Button>
           </div>
         </>
@@ -789,16 +792,16 @@ export default function MapDesignTools(props: Props) {
         >
           <DialogContent
             width={420}
-            title="切换要素前应用当前修改？"
+            title={t("Apply current changes before switching features?")}
             description={
               patch
-                ? "放弃后将丢失当前要素的未应用修改。取消可继续编辑当前要素。"
-                : "当前修改无法应用。请取消并检查输入值或作用范围，或放弃修改后切换。"
+                ? t("Discarding will lose unapplied changes for the current feature. Cancel to keep editing.")
+                : t("Current changes cannot be applied. Cancel to check the input values or scope, or discard changes and switch.")
             }
           >
             <DialogFooter>
               <Button size="sm" variant="ghost" disabled={applying} onClick={() => setDestination(null)}>
-                取消
+                {t("Cancel")}
               </Button>
               <Button
                 size="sm"
@@ -806,10 +809,10 @@ export default function MapDesignTools(props: Props) {
                 disabled={applying}
                 onClick={() => selectDestination(destination)}
               >
-                放弃并切换
+                {t("Discard and switch")}
               </Button>
               <Button size="sm" disabled={disabled || !patch || applying} onClick={apply}>
-                {applying ? "正在应用…" : "应用并切换"}
+                {applying ? t("Applying…") : t("Apply and switch")}
               </Button>
             </DialogFooter>
           </DialogContent>
@@ -823,12 +826,12 @@ export default function MapDesignTools(props: Props) {
                 <IconFocus2 size={16} className="shrink-0" />
                 <div>
                   {disabled
-                    ? "地图暂不可用，请等待加载或检查样式。"
+                    ? t("Map is currently unavailable. Please wait for loading or check the style.")
                     : location
-                      ? "此处没有可拾取的要素，请点击其他位置。"
-                      : "点击地图要素，选择作用范围后调整样式。"}
+                      ? t("No pickable features here. Please click another location.")
+                      : t("Click a map feature, choose a scope, and adjust its style.")}
                   <span className="mt-1 block text-body-xs text-muted-foreground">
-                    聚焦地图后按 Enter 选取中心 · Esc 退出
+                    {t("Focus the map and press Enter to pick the center · Esc to exit")}
                   </span>
                 </div>
               </Alert>
@@ -850,15 +853,15 @@ export default function MapDesignTools(props: Props) {
                 {pending && (
                   <output className="mb-2 block text-body-sm text-muted-foreground">
                     {!patch
-                      ? "无法预览，请检查输入值或作用范围"
+                      ? t("Cannot preview. Please check input values or scope.")
                       : disabled
-                        ? "预览已暂停"
-                        : "实时预览中 · 尚未应用"}
+                        ? t("Preview paused")
+                        : t("Live preview · Not yet applied")}
                   </output>
                 )}
                 <div className="flex gap-2">
                   <Button variant="outline" size="sm" disabled={!pending} onClick={() => setChanges({})}>
-                    取消
+                    {t("Cancel")}
                   </Button>
                   <Button
                     className="flex-1"
@@ -866,7 +869,7 @@ export default function MapDesignTools(props: Props) {
                     disabled={disabled || !patch || applying}
                     onClick={apply}
                   >
-                    应用配置
+                    {t("Apply changes")}
                   </Button>
                 </div>
               </div>
@@ -875,8 +878,8 @@ export default function MapDesignTools(props: Props) {
           {tab === "notes" && (
             <>
               <div className="flex flex-wrap items-center justify-between gap-1">
-                <span className="text-body-md-medium">批注 · {notes.length} 条</span>
-                <span className="text-muted-foreground">{client ? storage.label : "仅保存在当前浏览器"}</span>
+                <span className="text-body-md-medium">{t("Notes · {{count}}", { count: notes.length })}</span>
+                <span className="text-muted-foreground">{client ? storage.label : t("Saved in this browser only")}</span>
               </div>
               {client && (
                 <>
@@ -888,42 +891,42 @@ export default function MapDesignTools(props: Props) {
                           id: crypto.randomUUID(), text: "", target: {}, scope: kind, resolved: false,
                           revisionId: storage.currentRevisionId, createdAt: Date.now(),
                         })}>
-                        {kind === "document" ? "添加文档备注" : "添加修订备注"}
+                        {kind === "document" ? t("Add document note") : t("Add revision note")}
                       </Button>
                     ))}
                   </div>
                   {editing && isTextNote(editing) && (
                     <>
                       <span>{noteLabel(editing)} · {editing.revisionId}</span>
-                      <Textarea aria-label="备注内容" maxLength={4000} value={noteText} readOnly={savingNote}
+                      <Textarea aria-label={t("Remark content")} maxLength={4000} value={noteText} readOnly={savingNote}
                         onChange={event => updateText(event.target.value)} />
                       <div className="flex justify-end gap-2">
-                        <Button size="sm" variant="outline" disabled={savingNote} onClick={clearNote}>关闭</Button>
-                        <Button size="sm" disabled={!canSaveNote} onClick={() => saveCurrentNote()}>保存备注</Button>
+                        <Button size="sm" variant="outline" disabled={savingNote} onClick={clearNote}>{t("Close")}</Button>
+                        <Button size="sm" disabled={!canSaveNote} onClick={() => saveCurrentNote()}>{t("Save remark")}</Button>
                       </div>
                     </>
                   )}
                   {remote?.drafts.map(item => (
                     <div className="flex items-center gap-2" key={item.id}>
                       <span className="min-w-0 flex-1 truncate">
-                        草稿 · {noteLabel(item.value.note)} · {item.value.note.text}
+                        {t("Draft")} · {noteLabel(item.value.note)} · {item.value.note.text}
                       </span>
                       <Button size="xs" variant="outline" disabled={disabled || draft.id === item.id}
-                        onClick={() => openNote(item.value.note, item)}>恢复草稿</Button>
+                        onClick={() => openNote(item.value.note, item)}>{t("Restore draft")}</Button>
                       <Button size="xs" variant="ghost" disabled={savingNote || draft.id === item.id}
                         onClick={() => run(async () => {
                           await client.write([{ id: item.id, group: "draft", value: null, expectedVersion: item.version }])
                           if (!storage.isCurrent()) return
                           if (draft.id === item.id) clearNote()
                           storage.refresh()
-                        })}>放弃草稿</Button>
+                        })}>{t("Discard draft")}</Button>
                     </div>
                   ))}
                 </>
               )}
               {!notes.length && !client && (
                 <StyleEditorPanelEmpty icon={<IconMapPin aria-hidden stroke={1.5} />}>
-                  {disabled ? "地图暂不可用，请等待加载或检查样式。" : "点击地图添加第一条批注"}
+                  {disabled ? t("Map is currently unavailable. Please wait for loading or check the style.") : t("Click the map to add your first note")}
                 </StyleEditorPanelEmpty>
               )}
               {!client && !props.noteKey && (
@@ -936,7 +939,7 @@ export default function MapDesignTools(props: Props) {
                 />
               )}
               {notes.length > 0 && (
-                <Timeline render={<ol />} value={0} aria-label="批注时间线">
+                <Timeline render={<ol />} value={0} aria-label={t("Notes timeline")}>
                   {noteRows}
                 </Timeline>
               )}
@@ -947,7 +950,9 @@ export default function MapDesignTools(props: Props) {
                     disabled={disabled || needsRefresh || !selectedNotes.length}
                     onClick={() => props.onPrompt?.({ notes: selectedNotes })}
                   >
-                    将所选批注加入对话{selectedNotes.length > 0 && `（${selectedNotes.length}）`}
+                    {selectedNotes.length > 0
+                      ? t("Add selected notes to chat ({{count}})", { count: selectedNotes.length })
+                      : t("Add selected notes to chat")}
                   </Button>
                 </div>
               )}
@@ -958,10 +963,10 @@ export default function MapDesignTools(props: Props) {
       {tab === "history" && (
         <>
           <div className="flex flex-wrap items-center justify-between gap-1">
-            <span className="text-body-md-medium">版本 · {props.history.length} 个</span>
-            <span className="text-muted-foreground">仅限本次会话</span>
+            <span className="text-body-md-medium">{t("Versions · {{count}}", { count: props.history.length })}</span>
+            <span className="text-muted-foreground">{t("This session only")}</span>
           </div>
-          <Timeline render={<ol />} value={0} aria-label="版本时间线">
+          <Timeline render={<ol />} value={0} aria-label={t("Versions timeline")}>
             {props.history.map((style, index) => {
               const invalid = props.invalidRevisions?.has(style)
               const current = index === props.historyIndex
@@ -988,20 +993,20 @@ export default function MapDesignTools(props: Props) {
                           disabled={busy || (invalid && !current)}
                           onClick={() => props.onPreview(current ? null : index)}
                         >
-                          草稿 {index + 1}{invalid && " · 校验未通过"}
+                          {t("Draft {{number}}", { number: index + 1 })}{invalid && ` · ${t("Validation failed")}`}
                         </button>
                       </TimelineTitle>
-                      {current && <Tag color="green">当前版本</Tag>}
-                      {preview && <Tag color="blue">预览中</Tag>}
+                      {current && <Tag color="green">{t("Current version")}</Tag>}
+                      {preview && <Tag color="blue">{t("Previewing")}</Tag>}
                     </div>
                     <HistoryDate timestamp={props.historyTimes?.[index]} />
                   </TimelineHeader>
                   <TimelineContent>
                     <div className="flex min-w-0 items-center gap-2 py-1">
                       <span className="truncate text-foreground">
-                        {typeof style.name === "string" && style.name ? style.name : "未命名地图"}
+                        {typeof style.name === "string" && style.name ? style.name : t("Untitled map")}
                       </span>
-                      <span className="shrink-0">{style.layers.length} 个图层</span>
+                      <span className="shrink-0">{t("{{count}} layers", { count: style.layers.length })}</span>
                     </div>
                   </TimelineContent>
                 </TimelineItem>
@@ -1011,7 +1016,7 @@ export default function MapDesignTools(props: Props) {
           {previewIndex !== null && (
             <div className="sticky bottom-0 z-10 mt-auto flex flex-wrap gap-2 border-t border-border bg-card pt-3">
               <Button size="sm" variant="outline" onClick={() => props.onPreview(null)}>
-                回到当前草稿
+                {t("Back to current draft")}
               </Button>
               <Button
                 size="sm"
@@ -1020,7 +1025,7 @@ export default function MapDesignTools(props: Props) {
                   run(() => props.replace(props.history[previewIndex], props.getSnapshot().revision, true))
                 }
               >
-                恢复为新草稿
+                {t("Restore as new draft")}
               </Button>
             </div>
           )}
@@ -1031,6 +1036,7 @@ export default function MapDesignTools(props: Props) {
 }
 
 function AnnotationHistory({ id, onError }: { id: string; onError(message: string): void }) {
+  const { t } = useTranslation()
   const storage = useWorkbenchStorage()
   const [versions, setVersions] = useState<StoredRecord<WorkbenchAnnotation>[]>([])
   const [next, setNext] = useState<string>()
@@ -1044,7 +1050,7 @@ function AnnotationHistory({ id, onError }: { id: string; onError(message: strin
       setVersions(previous => [...previous, ...page.items])
       setNext(page.next)
     } catch {
-      if (storage.isCurrent()) onError("批注历史读取失败，请重试。")
+      if (storage.isCurrent()) onError(t("Failed to load note history. Please retry."))
     } finally {
       setLoading(false)
     }
@@ -1053,12 +1059,12 @@ function AnnotationHistory({ id, onError }: { id: string; onError(message: strin
     <>
       {(!versions.length || next) && (
         <Button size="sm" variant="ghost" disabled={loading} onClick={load}>
-          {next ? "更早版本" : "修改历史"}
+          {next ? t("Older versions") : t("Edit history")}
         </Button>
       )}
       {versions.map(({ version, updatedAt, value }) => (
         <p className="w-full wrap-anywhere" key={version}>
-          {new Date(updatedAt).toLocaleString()} · {value.note.resolved ? "已处理" : "未处理"} · {value.note.text}
+          {new Date(updatedAt).toLocaleString()} · {value.note.resolved ? t("Resolved") : t("Unresolved")} · {value.note.text}
         </p>
       ))}
     </>
@@ -1066,11 +1072,13 @@ function AnnotationHistory({ id, onError }: { id: string; onError(message: strin
 }
 
 function HistoryDate({ timestamp }: { timestamp?: number }) {
-  if (timestamp === undefined) return <TimelineDate render={<span />}>时间未知</TimelineDate>
+  const { t, i18n: activeI18n } = useTranslation()
+  if (timestamp === undefined) return <TimelineDate render={<span />}>{t("Unknown time")}</TimelineDate>
   const date = new Date(timestamp)
+  const locale = activeI18n?.resolvedLanguage === "zh" ? "zh-CN" : activeI18n?.resolvedLanguage
   return (
     <TimelineDate dateTime={date.toISOString()}>
-      {date.toLocaleString("zh-CN", { hour12: false })}
+      {date.toLocaleString(locale, { hour12: false })}
     </TimelineDate>
   )
 }
@@ -1081,18 +1089,19 @@ function OrphanNotes({ mapUid, notes, disabled, saveNotes }: {
   disabled: boolean
   saveNotes(items: Note[]): Promise<Note[] | false>
 }) {
+  const { t } = useTranslation()
   const [orphanGroups] = useState(() => orphanNoteGroups(mapUid))
   return orphanGroups.map(group => {
     const missing = group.notes.filter(item => !notes.some(note => note.id === item.id))
     if (!missing.length) return null
     return (
-      <DisclosureSection key={group.id} title={`找不到原地图的批注 · ${missing.length} 条`}>
+      <DisclosureSection key={group.id} title={t("Notes from missing map · {{count}}", { count: missing.length })}>
         {missing.map(note => (
           <p className="m-0 break-words" key={note.id}>{isTextNote(note) ? noteLabel(note) : note.target.anchor.join(", ")} · {note.text}</p>
         ))}
         <Button size="sm" variant="outline" disabled={disabled}
           onClick={() => saveNotes([...notes, ...missing])}>
-          复制到当前地图
+          {t("Copy to current map")}
         </Button>
       </DisclosureSection>
     )

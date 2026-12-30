@@ -1,5 +1,6 @@
 import { Button } from "../ui/components/button"
 import React from "react"
+import i18n from "../i18n"
 import MapPopupHeading from "./MapPopupHeading"
 import IconLayer from "./IconLayer"
 import type { InspectFeature } from "./MapMaplibreGlFeaturePropertyPopup"
@@ -93,7 +94,7 @@ class FeatureLayerPopup extends React.Component<FeatureLayerPopupProps> {
       })
       return (
         <div key={vectorLayerId}>
-          <MapPopupHeading title={vectorLayerId || sources[vectorLayerId][0].feature.layer.source || "图层"} />
+          <MapPopupHeading title={vectorLayerId || sources[vectorLayerId][0].feature.layer.source || i18n.t("Layer")} />
           {layers}
         </div>
       )

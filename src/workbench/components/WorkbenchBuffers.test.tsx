@@ -86,8 +86,8 @@ it("keeps invalid text across panel close and device changes, then clears on cor
 it("restores an invalid property form for its own layer and discards without applying", async () => {
   const { tree, session, commit, ui } = fixture()
   const view = render(tree("expression"))
-  const threshold = () => view.getByRole("textbox", { name: "阈值 2" }) as HTMLInputElement
-  await view.findByRole("textbox", { name: "阈值 2" })
+  const threshold = () => view.getByRole("textbox", { name: "Threshold 2" }) as HTMLInputElement
+  await view.findByRole("textbox", { name: "Threshold 2" })
   fireEvent.change(threshold(), { target: { value: "10" } })
   await act(() => session.flush())
   view.rerender(tree("expression", "b"))
@@ -95,7 +95,7 @@ it("restores an invalid property form for its own layer and discards without app
   view.rerender(tree("expression"))
   expect(threshold().value).toBe("10")
   expect(commit).not.toHaveBeenCalled()
-  fireEvent.click(view.getByText("放弃未完成的编辑"))
+  fireEvent.click(view.getByText("Discard unfinished edit"))
   await act(() => session.flush())
   expect(threshold().value).toBe("17")
   expect(ui.getState().draftErrors).toEqual({})
@@ -117,7 +117,7 @@ it("keeps local and competing text on conflict until the user explicitly reloads
   await waitFor(() => expect(session.getSnapshot().phase).toBe("conflict"))
   expect((await waitForJsonEditor()).state.doc.toString()).toBe("{local")
   expect((await peer.session.buffers?.read('["style"]'))?.value.text).toBe("{remote")
-  fireEvent.click(first.getByText("放弃本地输入并读取最新版本"))
+  fireEvent.click(first.getByText("Discard local input and load latest version"))
   await first.findByDisplayValue("{remote")
   expect((await waitForJsonEditor()).state.doc.toString()).toBe("{remote")
   expect(Object.keys(ui.getState().draftErrors)).not.toHaveLength(0)

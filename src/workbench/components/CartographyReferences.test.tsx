@@ -1,7 +1,12 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
-import { afterEach, expect, it, vi } from "vitest"
+import { afterEach, beforeAll, expect, it, vi } from "vitest"
+import i18n from "../i18n"
 import CartographyReferences from "./CartographyReferences"
+
+beforeAll(async () => {
+  await i18n.changeLanguage("en")
+})
 
 afterEach(cleanup)
 
@@ -30,7 +35,7 @@ it("adds UTF-8 text up to 32 KiB in order and only shows the removable names", a
   view.update({ files })
   expect(screen.getByText(existing.name)).toBeTruthy()
   expect(screen.queryByText(existing.text)).toBeNull()
-  fireEvent.click(screen.getByRole("button", { name: "移除附件 rivers.MD" }))
+  fireEvent.click(screen.getByRole("button", { name: "Remove attachment rivers.MD" }))
   expect(view.onChange).toHaveBeenLastCalledWith([existing, files[2]])
   view.select(new File(["next"], "extra.csv"))
   expect(view.onError).toHaveBeenLastCalledWith(expect.stringContaining("AI_FILE_LIMIT"))
@@ -45,7 +50,7 @@ it.each([
 ])("rejects the entire selection when it includes $name", async invalid => {
   const view = setup()
   view.select(new File(["name,value"], "valid.csv"), invalid)
-  await waitFor(() => expect(view.onError).toHaveBeenLastCalledWith(expect.stringMatching(/AI_FILE_LIMIT|无法读取文本附件/)))
+  await waitFor(() => expect(view.onError).toHaveBeenLastCalledWith(expect.stringMatching(/AI_FILE_LIMIT|Unable to read text attachment/)))
   expect(view.onChange).not.toHaveBeenCalled()
 })
 
@@ -56,7 +61,7 @@ it.each(["disabled", "files", "unmount"])("discards outstanding reads after %s",
   const deferred = new Promise<string>(done => { resolve = done })
   vi.spyOn(file, "text").mockReturnValue(deferred)
   view.select(file)
-  expect(screen.getByRole("button", { name: "添加文本参考" }).hasAttribute("disabled")).toBe(true)
+  expect(screen.getByRole("button", { name: "Add text reference" }).hasAttribute("disabled")).toBe(true)
   if (scenario === "unmount") view.unmount()
   else if (scenario === "disabled") view.update({ disabled: true })
   else view.update({ files: [] })

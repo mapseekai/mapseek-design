@@ -9,7 +9,6 @@ import {
   IconCloud,
   IconCompass,
   IconCurrentLocation,
-  IconKey,
   IconMountain,
   IconSun,
   IconX,
@@ -34,7 +33,6 @@ import {
   StyleEditorPanelHeader,
   StyleEditorPanelRoot,
 } from "../ui/blocks/style-editor-panel/index"
-import fieldSpecAdditional from "../lib/field-spec-additional"
 import type { OnStyleChangedCallback, StyleSpecificationWithId } from "../lib/definitions"
 import type { StyleFieldSpec, StyleSpecRoot } from "../../style-spec-types"
 
@@ -42,7 +40,6 @@ export type SettingsPanelProps = {
   mapStyle: StyleSpecificationWithId
   onStyleChanged: OnStyleChangedCallback
   onUseCurrentView?(): void
-  onChangeMetadataProperty(property: string, value: unknown): void
 }
 
 type EffectSettingKey = "light" | "sky" | "terrain" | "transition"
@@ -131,10 +128,8 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
   mapStyle,
   onStyleChanged,
   onUseCurrentView,
-  onChangeMetadataProperty,
 }) => {
   const { t } = useTranslation()
-  const fsa = useMemo(() => fieldSpecAdditional(t), [t])
   const styleRecord = mapStyle as StyleSpecificationWithId & Record<string, unknown>
   const specRoot = latest.$root as Record<string, StyleFieldSpec>
   const specRecord = latest as StyleSpecRoot
@@ -151,10 +146,6 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
     },
     [mapStyle, onStyleChanged],
   )
-
-  const metadata = (mapStyle.metadata ?? {}) as Record<string, unknown>
-  const getMetaString = (key: string): string | undefined =>
-    typeof metadata[key] === "string" ? metadata[key] : undefined
 
   const demSourceIds = useMemo(
     () => Object.keys(mapStyle.sources).filter((id) => mapStyle.sources[id].type === "raster-dem"),
@@ -321,37 +312,6 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
                           </BufferTarget>
                         </div>
                       </EffectSettingPopover>
-                    )
-                  })}
-                </div>
-              ),
-            },
-            {
-              id: "services",
-              title: t("Map service keys"),
-              icon: IconKey,
-              children: (
-                <div className="flex flex-col gap-2 px-3 py-2">
-                  <FieldString
-                    wideMode
-                    label={fsa.maputnik.maptiler_access_token.label}
-                    fieldSpec={fsa.maputnik.maptiler_access_token}
-                    data-wd-key="modal:settings.maputnik:openmaptiles_access_token"
-                    value={getMetaString("maputnik:openmaptiles_access_token")}
-                    onChange={(value) => onChangeMetadataProperty("maputnik:openmaptiles_access_token", value)}
-                  />
-                  {(["thunderforest", "stadia", "locationiq"] as const).map((provider) => {
-                    const key = `${provider}_access_token` as const
-                    const metadataKey = `maputnik:${key}`
-                    return (
-                      <FieldString
-                        key={key}
-                        wideMode
-                        label={fsa.maputnik[key].label}
-                        fieldSpec={fsa.maputnik[key]}
-                        value={getMetaString(metadataKey)}
-                        onChange={(value) => onChangeMetadataProperty(metadataKey, value)}
-                      />
                     )
                   })}
                 </div>

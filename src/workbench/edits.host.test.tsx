@@ -10,7 +10,7 @@ vi.mock("./components/MapMaplibreGl", () => ({ default: () => null }))
 const initial = { version: 8 as const, id: "doc", name: "A", sources: {}, layers: [] }
 
 async function open(edits: ReturnType<typeof createMemoryRecords<WorkbenchEdit>>, options: Partial<WorkbenchHost> = {}) {
-  let app!: Parameters<NonNullable<WorkbenchHost["actions"]>>[0]
+  let app!: import("./components/App").App
   const root = document.createElement("div")
   document.body.append(root)
   const local = vi.fn()
@@ -21,7 +21,9 @@ async function open(edits: ReturnType<typeof createMemoryRecords<WorkbenchEdit>>
       return { save: local, getLatestStyle: async () => initial }
     },
     save: vi.fn(async () => {}),
-    actions: editor => { app = editor; return <span /> },
+    toolbarActions: {
+      primary: ({ editor }) => { app = editor; return null },
+    },
     MapView: () => null,
     ...options,
   }
@@ -66,14 +68,14 @@ it("records each action atomically, reopens the dirty branch and restores a prev
     expect(write).toHaveBeenCalledTimes(6)
     act(() => second.app.setMapTool("history"))
     const ui = within(second.root)
-    const branch = await ui.findByRole("button", { name: /^C · 手动修改/ })
+    const branch = await ui.findByRole("button", { name: /^C · Manual edit/ })
     fireEvent.click(branch)
     expect(second.app.state.historyPreview?.name).toBe("C")
     expect(second.app.getDesignSnapshot().style.name).toBe("C2")
     expect(write).toHaveBeenCalledTimes(6)
-    fireEvent.click(ui.getByText("恢复为新草稿"))
+    fireEvent.click(ui.getByText("Restore as new draft"))
     const dialog = await within(document.body).findByRole("alertdialog")
-    fireEvent.click(within(dialog).getByText("恢复"))
+    fireEvent.click(within(dialog).getByText("Restore"))
     await waitFor(() => expect(second.app.state.mapStyle.name).toBe("C"))
     await second.flush()
     expect(write.mock.calls.at(-1)?.[0].changes[0].value).toMatchObject({ kind: "revision", source: "restore" })
@@ -190,10 +192,10 @@ it("pages through remote history and can load an immutable revision by ID", asyn
     await first.flush()
     act(() => first.app.setMapTool("history"))
     const ui = within(first.root)
-    const more = await ui.findByText("加载更多版本")
-    expect(ui.queryByText("map-1 · 手动修改")).toBeNull()
+    const more = await ui.findByText("Load more versions")
+    expect(ui.queryByText("map-1 · Manual edit")).toBeNull()
     fireEvent.click(more)
-    expect(await ui.findByText("map-1 · 手动修改")).toBeTruthy()
+    expect(await ui.findByText("map-1 · Manual edit")).toBeTruthy()
     const anchor = first.app.storage?.currentRevisionId
     expect(anchor).toBeDefined()
     const current = await first.app.storage?.edits?.read(String(anchor))

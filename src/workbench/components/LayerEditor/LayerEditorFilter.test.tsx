@@ -11,14 +11,19 @@ import FilterBuilder from "../FilterBuilder"
 import { FilterPopover } from "./FilterPopover"
 import LayerEditorFilter from "./LayerEditorFilter"
 
+const { t } = vi.hoisted(() => ({
+  t: (key: string, params?: Record<string, unknown>) =>
+    params ? key.replace(/\{\{(\w+)\}\}/g, (_, k: string) => String(params[k] ?? "")) : key,
+}))
+
 vi.mock("../../i18n", () => ({
   default: {
-    t: (key: string) => key,
+    t,
   },
 }))
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
-    t: (key: string) => key,
+    t,
     i18n: {
       dir: () => "ltr",
     },
@@ -26,8 +31,8 @@ vi.mock("react-i18next", () => ({
   Trans: ({ children }: { children?: ReactNode }) => children,
   withTranslation:
     () =>
-    <P extends object>(C: ComponentType<P & { t: (key: string) => string }>) =>
-    (props: P) => <C {...props} t={(key: string) => key} />,
+    <P extends object>(C: ComponentType<P & { t: (key: string, params?: Record<string, unknown>) => string }>) =>
+    (props: P) => <C {...props} t={t} />,
 }))
 describe("spec-alignment", () => {
   function chooseOption(label: string, value: string) {
@@ -77,7 +82,7 @@ describe("spec-alignment", () => {
     render(
       <LayerEditorFilter layer={layer} errors={{}} onChangeProperty={onChange} />,
     )
-    chooseOption("几何类型", "线")
+    chooseOption("Geometry type", "Line")
     expect(onChange).toHaveBeenLastCalledWith(null, "filter", [
       "==",
       ["geometry-type"],
@@ -115,7 +120,7 @@ describe("spec-alignment", () => {
         vectorLayers,
       })
       render(<LayerEditorFilter layer={layer} errors={{}} onChangeProperty={vi.fn()} />)
-      const field = await screen.findByRole("combobox", { name: "字段" })
+      const field = await screen.findByRole("combobox", { name: "Field" })
       fireEvent.focus(field)
       fireEvent.keyDown(field, { key: "ArrowDown" })
       expect(await screen.findByRole("option", { name: "onlyA" })).toBeTruthy()
@@ -134,7 +139,7 @@ it("edits a comparison without rewriting the fallback or its sibling predicates"
   render(<LayerEditorFilter layer={layer} errors={{}} onChangeProperty={onChange} />)
   expect(screen.getByText("Match all")).toBeTruthy()
   expect(screen.getByText("Default value 0")).toBeTruthy()
-  expect(screen.queryByText(/参数 1/)).toBeNull()
+  expect(screen.queryByText(/Argument 1/)).toBeNull()
   const input = screen.getByLabelText("class =")
   fireEvent.change(input, { target: { value: "rail" } })
   fireEvent.blur(input)
@@ -172,8 +177,8 @@ describe("shared filter builder", () => {
     expect(onChange).toHaveBeenCalledExactlyOnceWith(["all", town, [...step, 11, step.at(-1)]])
     fireEvent.click(screen.getByRole("button", { name: "Edit full expression" }))
     expect(screen.queryByRole("button", { name: "Delete expression" })).toBeNull()
-    fireEvent.click(screen.getByText("设置规则 · 全部条件满足"))
-    expect(screen.queryByText("样式值")).toBeNull()
+    fireEvent.click(screen.getByText("Configure rules · All conditions match"))
+    expect(screen.queryByText("Style value")).toBeNull()
     expect(screen.getByText("rank ≤ 5")).toBeTruthy()
     fireEvent.click(screen.getByRole("button", { name: "Back to conditions" }))
     expect(onChange).toHaveBeenCalledTimes(1)
@@ -186,7 +191,7 @@ describe("shared filter builder", () => {
     render(<FilterBuilder source value={["all", town, nested]} onChange={onChange} />)
     expect(screen.getByRole("button", { name: "a, b Keep feature" })).toBeTruthy()
     expect(screen.getByRole("button", { name: "Otherwise Exclude feature" })).toBeTruthy()
-    expect(screen.getAllByRole("combobox", { name: "字段" }).map(input => (input as HTMLInputElement).value)).toContain("disabled")
+    expect(screen.getAllByRole("combobox", { name: "Field" }).map(input => (input as HTMLInputElement).value)).toContain("disabled")
     const input = screen.getByLabelText("class =")
     fireEvent.change(input, {target: {value: "city"}})
     fireEvent.blur(input)

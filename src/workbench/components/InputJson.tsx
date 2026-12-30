@@ -116,7 +116,7 @@ const InputJson: FC<InputJsonProps> = ({
   )
   useEffect(() => () => uiStore.getState().setDraftErrors(id, []), [id, uiStore])
 
-  if (buffer.loading) return <div aria-busy="true">正在读取编辑草稿…</div>
+  if (buffer.loading) return <div aria-busy="true">{t("Loading draft…")}</div>
   return (
     <LazyJsonEditor
       key={buffer.key}

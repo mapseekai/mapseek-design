@@ -101,6 +101,42 @@ With `edits`, explicit save calls `host.save(style, map, { revisionId, savedVers
 - Derive the scope from the account, project and document. Return `null` when access ends. Call the `host.subscribe` listener to refresh remote data or revoke a scope. Remount for a different document or a changed edit or buffer scope. Never include credentials in keys, snapshots or chat records.
 - Optional `storage.files.upload` accepts a named Blob and returns a controlled reference. `download` checks access and returns the Blob. Keep authorization and expiration on the server. Unavailable attachments are flagged. Reattach files when continuing a sent conversation.
 
+## Theme and locale sync
+
+The embedded workbench does not render its own theme or language switchers. Provide `host.theme` (`"light" | "dark" | "system"`) and `host.locale` (such as `"en"`, `"zh"`, `"zh-CN"`), then call your `host.subscribe` listeners whenever the host changes theme or language. Theme classes apply only to the mounted container and its portals, leaving `document.documentElement` untouched. You can also pass initial `{ theme, locale }` in the fourth argument of `mountDesignWorkbench`, or call `setWorkbenchLocale(locale)` directly.
+
+```ts
+let theme: "light" | "dark" = "light"
+let locale = "zh-CN"
+const hostThemeLocale = {
+  theme: () => theme,
+  locale: () => locale,
+  subscribe(notify: () => void) {
+    listeners.add(notify)
+    return () => listeners.delete(notify)
+  },
+}
+```
+
+## Toolbar actions
+
+The top toolbar reserves one slot right after **Save** (`toolbarActions.primary`, typically for a **Publish** button) and places export (**Style JSON** and **Map image (PNG)**) plus any extra host actions (`toolbarActions.more`) inside the **More actions** (`⋯`) dropdown menu. The legacy `host.actions` slot has been removed.
+
+```tsx
+import type { WorkbenchToolbarActions } from "@mapseekai/mapseek-design/workbench"
+
+const toolbarActions: WorkbenchToolbarActions = {
+  primary: ({ style, canEdit }) => (
+    <button type="button" disabled={!canEdit} onClick={() => publishStyle(style)}>
+      Publish
+    </button>
+  ),
+  more: ({ style }) => [
+    { id: "share", label: "Copy share link", onSelect: () => copyShareLink(style.id) },
+  ],
+}
+```
+
 ## Project resources
 
 Each resource panel has its own Add dialog. Provide `resourceActions.sources`, `.fonts` or `.icons` independently. Return a React element to show it on the **From project** tab, selected by default. Render the picker directly in the tab or return a button that opens a host picker. The host manages the catalog, permissions and association records. **Add manually** keeps the native form and preserves input across tab switches. Omit an action or return `null` to show the native form without tabs. Editing an existing resource always opens the native editor.

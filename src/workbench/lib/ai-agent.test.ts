@@ -254,7 +254,7 @@ it("stops before invoking a third identical tool", async () => {
   run.execute = vi.fn(() => ({ layers: [] }))
   const fetch = vi.fn().mockImplementation(() => call(crypto.randomUUID(), "map_search_layers", { query: "water" }))
   vi.stubGlobal("fetch", fetch)
-  await expect(runCartography(run)).rejects.toThrow("连续重复")
+  await expect(runCartography(run)).rejects.toThrow("Repeated identical")
   expect(run.execute).toHaveBeenCalledTimes(2)
   expect(fetch).toHaveBeenCalledTimes(3)
 })
@@ -266,7 +266,7 @@ it("stops after two consecutive failures to apply changes", async () => {
     expectedRevision: 1, changes: {}, intentSummary: "修改道路",
   }))
   vi.stubGlobal("fetch", fetch)
-  await expect(runCartography(run)).rejects.toThrow("连续两次修改失败")
+  await expect(runCartography(run)).rejects.toThrow("Two consecutive style edits failed")
   expect(run.execute).toHaveBeenCalledTimes(2)
   expect(fetch).toHaveBeenCalledTimes(2)
 })
@@ -281,7 +281,7 @@ it("stops before another request would exceed the built-in token limit", async (
   ))
   vi.stubGlobal("fetch", fetch)
   run.execute = () => ({ layers: [] })
-  await expect(runCartography(run)).rejects.toThrow("token 上限")
+  await expect(runCartography(run)).rejects.toThrow("token limit")
   expect(fetch).toHaveBeenCalledOnce()
 })
 

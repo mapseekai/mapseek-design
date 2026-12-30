@@ -1,7 +1,9 @@
 import { hostModel } from "../lib/workbench-cartography"
 import { ModelSelector } from "../ui/ai-elements/model-selector"
 import { useEffect, useRef, useState } from "react"
+import { useTranslation } from "react-i18next"
 import { useStore } from "zustand"
+import i18n from "../i18n"
 import {
   IconAdjustments,
   IconChevronDown,
@@ -64,19 +66,19 @@ function validateProfile(draft: ModelProfile) {
     requiresKey: !!apiKey,
   }
   const url = new URL(endpoint(profile))
-  if (!model) throw Error("请填写模型名称")
+  if (!model) throw Error(i18n.t("Enter a model name"))
   if (!apiKey && ["api.openai.com", "api.anthropic.com"].includes(url.hostname))
-    throw Error("官方服务需要填写 API Key")
+    throw Error(i18n.t("Official endpoints require an API key"))
   for (const n of [draft.contextWindow, draft.maxOutputTokens])
-    if (n !== undefined && (!Number.isSafeInteger(n) || n <= 0)) throw Error("Token 数必须是正整数")
+    if (n !== undefined && (!Number.isSafeInteger(n) || n <= 0)) throw Error(i18n.t("Token count must be a positive integer"))
   if ((draft.maxOutputTokens ?? defaultTokenLimits.maxOutputTokens) >= (draft.contextWindow ?? defaultTokenLimits.contextWindow))
-    throw Error("最大输出 token 数应小于上下文窗口")
-  if (draft.textInput === false && draft.imageInput === false) throw Error("请至少选择一种输入类型")
+    throw Error(i18n.t("Max output tokens must be less than the context window"))
+  if (draft.textInput === false && draft.imageInput === false) throw Error(i18n.t("Select at least one input type"))
   const levels = profile.reasoningLevels ?? []
-  if (draft.reasoningIndex !== undefined && !levels[draft.reasoningIndex]) throw Error("请选择思考等级")
-  if (levels.some(l => !l.label || !l.value)) throw Error("请填写思考等级和 API 参数值")
+  if (draft.reasoningIndex !== undefined && !levels[draft.reasoningIndex]) throw Error(i18n.t("Select a reasoning level"))
+  if (levels.some(l => !l.label || !l.value)) throw Error(i18n.t("Enter both reasoning level label and API parameter value"))
   if (new Set(levels.map(l => l.label)).size !== levels.length || new Set(levels.map(l => l.value)).size !== levels.length)
-    throw Error("思考等级和 API 参数值不能重复")
+    throw Error(i18n.t("Reasoning level labels and API parameter values must be unique"))
   return profile
 }
 
@@ -129,25 +131,26 @@ export function ModelPicker({ session, busy, models }: Props & {
   busy: boolean
   models?: ReturnType<typeof useHostModels>
 }) {
+  const { t } = useTranslation()
   const profiles = useStore(session, (s) => s.profiles)
   const current = profiles[0]
   const status = models?.status ?? "ready"
   const manage = session.service ? models?.manage : () => session.setState({ settings: true })
-  if (status === "loading") return <span role="status">正在加载模型…</span>
+  if (status === "loading") return <span role="status">{t("Loading models…")}</span>
   if (status !== "ready")
     return (
       <>
         <Button variant="ghost" size="sm-compact" disabled={busy} onClick={models?.retry}>
-          {status === "failed" ? "加载模型失败，重试" : "暂无模型，刷新"}
+          {status === "failed" ? t("Failed to load models, retry") : t("No models available, refresh")}
         </Button>
-        {manage && <Button variant="ghost" size="sm-compact" disabled={busy} onClick={manage}>管理模型</Button>}
+        {manage && <Button variant="ghost" size="sm-compact" disabled={busy} onClick={manage}>{t("Manage models")}</Button>}
       </>
     )
   if (!current && !manage) return null
   if (!current)
     return (
       <Button variant="ghost" size="sm-compact" className="ms-auto" disabled={busy} onClick={manage}>
-        配置 AI 模型
+        {t("Configure AI model")}
         <IconChevronDown />
       </Button>
     )
@@ -156,7 +159,7 @@ export function ModelPicker({ session, busy, models }: Props & {
       align="end"
       className="ms-auto"
       disabled={busy}
-      labels={{ title: "切换模型" }}
+      labels={{ title: t("Switch model") }}
       models={profiles.map(p => ({ id: p.id, name: session.service ? p.name : p.model }))}
       value={current.id}
       suffix={levelName(current) && <span className="max-w-16 truncate text-muted-foreground">{levelName(current)}</span>}
@@ -169,7 +172,7 @@ export function ModelPicker({ session, busy, models }: Props & {
         <>
           <DropdownMenuSeparator />
           <DropdownMenuGroup>
-            <DropdownMenuLabel>思考等级</DropdownMenuLabel>
+            <DropdownMenuLabel>{t("Reasoning level")}</DropdownMenuLabel>
             <DropdownMenuRadioGroup
               value={String(current.reasoningIndex)}
               onValueChange={index => activate(session, { ...current, reasoningIndex: Number(index) })}
@@ -188,7 +191,7 @@ export function ModelPicker({ session, busy, models }: Props & {
           <DropdownMenuSeparator />
           <DropdownMenuItem onClick={manage}>
             <IconAdjustments />
-            管理模型
+            {t("Manage models")}
           </DropdownMenuItem>
         </>
       )}
@@ -197,6 +200,7 @@ export function ModelPicker({ session, busy, models }: Props & {
 }
 
 export function ModelSettings({ session }: Props) {
+  const { t } = useTranslation()
   const { profiles, setProfiles, temporary } = useStore(session)
   const current = profiles[0]
   const [draft, setDraft] = useState<ModelProfile | null>(() =>
@@ -230,7 +234,7 @@ export function ModelSettings({ session }: Props) {
     } catch (e) {
       if (controller.signal.aborted) return
       setConnection("idle")
-      setError(e instanceof TypeError ? "请检查服务地址" : e instanceof Error ? e.message : "测试失败")
+      setError(e instanceof TypeError ? t("Check the service endpoint") : e instanceof Error ? e.message : t("Test failed"))
     } finally {
       if (pending.current === controller) pending.current = null
     }
@@ -241,38 +245,38 @@ export function ModelSettings({ session }: Props) {
       const profile = validateProfile(draft)
       const { name } = profile
       if (profiles.some((p) => p.id !== profile.id && p.name === name))
-        throw Error("配置名称已存在，请另取名称")
+        throw Error(t("Profile name already exists. Choose a different name."))
       if (
         existing &&
         (existing.endpoint !== profile.endpoint ||
           existing.model !== profile.model ||
           existing.protocol !== profile.protocol) &&
         !(await confirm({
-          title: "更换模型或服务？",
-          description: "此配置原有的本地对话将被删除。如需保留，请另外添加一套配置。",
-          confirmText: "更换并清除",
-          cancelText: "取消",
+          title: t("Change model or service?"),
+          description: t("Existing local conversations for this profile will be deleted. To keep them, add a separate profile."),
+          confirmText: t("Change and clear"),
+          cancelText: t("Cancel"),
         }))
       )
         return
       activate(session, profile)
     } catch (e) {
-      setError(e instanceof TypeError ? "请检查服务地址" : e instanceof Error ? e.message : "请检查配置")
+      setError(e instanceof TypeError ? t("Check the service endpoint") : e instanceof Error ? e.message : t("Check the configuration"))
     }
   }
   return (
     <div className="flex min-h-0 flex-col gap-4 overflow-auto p-4 text-body-sm">
       <div className="flex items-center gap-2">
-        <Button variant="ghost" size="icon-sm" aria-label="返回" onClick={cancel}>
+        <Button variant="ghost" size="icon-sm" aria-label={t("Back")} onClick={cancel}>
           <IconArrowLeft />
         </Button>
         <h3 className="m-0! text-body-lg-medium">
-          {draft ? (existing ? "编辑模型" : "添加模型") : "AI 模型设置"}
+          {draft ? (existing ? t("Edit model") : t("Add model")) : t("AI model settings")}
         </h3>
         {!draft && (
           <Button size="sm" className="ms-auto" onClick={() => edit(blank())}>
             <IconPlus />
-            添加模型
+            {t("Add model")}
           </Button>
         )}
       </div>
@@ -286,9 +290,9 @@ export function ModelSettings({ session }: Props) {
           }}
         >
           <div className="grid gap-1">
-            <span>服务类型</span>
+            <span>{t("Provider type")}</span>
             <Select
-              aria-label="服务类型"
+              aria-label={t("Provider type")}
               value={draft.protocol}
               onValueChange={(value) => {
                 const protocol = value === "anthropic" ? "anthropic" : "openai"
@@ -308,15 +312,15 @@ export function ModelSettings({ session }: Props) {
             </Select>
           </div>
           <label className="grid gap-1">
-            配置名称
+            {t("Profile name")}
             <Input
-              placeholder="可选，默认使用模型名称"
+              placeholder={t("Optional, defaults to model name")}
               value={draft.name}
               onChange={(e) => edit({ ...draft, name: e.target.value })}
             />
           </label>
           <label className="grid gap-1">
-            服务地址
+            {t("Service endpoint")}
             <Input
               type="url"
               placeholder={defaults[draft.protocol]}
@@ -325,9 +329,9 @@ export function ModelSettings({ session }: Props) {
             />
           </label>
           <label className="grid gap-1">
-            模型名称
+            {t("Model name")}
             <Input
-              placeholder={draft.protocol === "openai" ? "例如 gpt-4.1" : "例如 claude-sonnet-4-6"}
+              placeholder={draft.protocol === "openai" ? t("e.g. gpt-4.1") : t("e.g. claude-sonnet-4-6")}
               value={draft.model}
               onChange={(e) => edit({ ...draft, model: e.target.value })}
             />
@@ -337,18 +341,18 @@ export function ModelSettings({ session }: Props) {
             <Input
               type="password"
               autoComplete="off"
-              placeholder={draft.requiresKey ? "请重新输入密钥" : "免密代理可留空"}
+              placeholder={draft.requiresKey ? t("Re-enter API key") : t("Leave blank for keyless proxy")}
               value={draft.apiKey}
               onChange={(e) => edit({ ...draft, apiKey: e.target.value })}
             />
           </label>
           {/^https?:\/\//i.test(draft.name.trim()) && (
-            <span className="text-muted-foreground">配置名称只用于显示，请确认 API 地址已填在「服务地址」中。</span>
+            <span className="text-muted-foreground">{t("Profile name is for display only. Make sure the API URL is entered in \"Service endpoint\".")}</span>
           )}
           <Capabilities profile={draft} edit={edit} />
           {connection === "success" && (
             <div role="status" className="flex items-center gap-1 text-primary">
-              <IconCheck className="size-4" /> 连接成功，模型已响应。
+              <IconCheck className="size-4" /> {t("Connected successfully. Model responded.")}
             </div>
           )}
           {error && (
@@ -358,14 +362,14 @@ export function ModelSettings({ session }: Props) {
           )}
           <div className="flex flex-wrap gap-2">
             <Button type="button" variant="outline" onClick={cancel}>
-              取消
+              {t("Cancel")}
             </Button>
             <Button type="button" variant="outline" disabled={connection === "testing"} onClick={testConnection}>
               {connection === "testing" && <IconLoader2 className="motion-safe:animate-spin" />}
-              {connection === "testing" ? "测试中…" : "测试连接"}
+              {connection === "testing" ? t("Testing…") : t("Test connection")}
             </Button>
             <Button type="submit" className="flex-1" disabled={connection === "testing"}>
-              使用此模型
+              {t("Use this model")}
             </Button>
           </div>
         </form>
@@ -387,20 +391,20 @@ export function ModelSettings({ session }: Props) {
                 </span>
                 {current.id === p.id && <IconCheck className="ms-auto text-primary" />}
               </Button>
-              <Button size="icon-sm" variant="ghost" aria-label={"编辑 " + p.name} onClick={() => edit(p)}>
+              <Button size="icon-sm" variant="ghost" aria-label={t("Edit {{name}}", { name: p.name })} onClick={() => edit(p)}>
                 <IconPencil />
               </Button>
               <Button
                 size="icon-sm"
                 variant="destructive-ghost"
-                aria-label={"删除 " + p.name}
+                aria-label={t("Delete {{name}}", { name: p.name })}
                 onClick={async () => {
                   if (
                     await confirm({
-                      title: "删除模型配置？",
-                      description: "将移除「" + p.name + "」及其对话记录。",
-                      confirmText: "删除",
-                      cancelText: "取消",
+                      title: t("Delete model profile?"),
+                      description: t("This will remove \"{{name}}\" and its conversation history.", { name: p.name }),
+                      confirmText: t("Delete"),
+                      cancelText: t("Cancel"),
                     })
                   ) {
                     const next = profiles.filter((o) => o.id !== p.id)
@@ -418,9 +422,9 @@ export function ModelSettings({ session }: Props) {
       <div className="flex items-start gap-2 rounded-md bg-muted p-3 text-muted-foreground">
         <IconLock className="size-4 shrink-0" />
         <span>
-          {temporary ? "当前浏览器无法保存配置。" : "配置保存在当前浏览器。"}
-          密钥仅在本页使用，刷新后需重新输入。请使用可信且支持工具调用的服务。
-          {draft && "测试会向服务地址发送一条简短请求，可能产生少量费用。"}
+          {temporary ? t("This browser cannot save profiles.") : t("Profiles are saved in this browser.")}{" "}
+          {t("API keys are kept in memory for this page only and must be re-entered after reload. Use trusted services that support tool calling.")}
+          {draft && " " + t("Testing sends a short request to the endpoint and may incur minor charges.")}
         </span>
       </div>
     </div>
@@ -428,6 +432,7 @@ export function ModelSettings({ session }: Props) {
 }
 
 function Capabilities({ profile, edit }: { profile: ModelProfile; edit: (p: ModelProfile) => void }) {
+  const { t } = useTranslation()
   const { reasoningLevels: levels = standardLevels, reasoningIndex: selected } = profile
   const update = (patch: Partial<ModelProfile>) => edit({ ...profile, ...patch })
   const add = (value: string) => update({ reasoningLevels: [...levels, { label: value, value }] })
@@ -435,7 +440,7 @@ function Capabilities({ profile, edit }: { profile: ModelProfile; edit: (p: Mode
     <>
       <div className="grid grid-cols-2 gap-2">
         {(["contextWindow", "maxOutputTokens"] as const).map(key => {
-          const label = key === "contextWindow" ? "上下文窗口" : "最大输出 token 数"
+          const label = key === "contextWindow" ? t("Context window") : t("Max output tokens")
           return (
             <div key={key} className="grid gap-1">
               <span>{label}</span>
@@ -444,8 +449,8 @@ function Capabilities({ profile, edit }: { profile: ModelProfile; edit: (p: Mode
                 min={1}
                 format={{ useGrouping: false, maximumFractionDigits: 0 }}
                 placeholder={String(defaultTokenLimits[key])}
-                decrementLabel={"减少" + label}
-                incrementLabel={"增加" + label}
+                decrementLabel={t("Decrease {{label}}", { label })}
+                incrementLabel={t("Increase {{label}}", { label })}
                 value={profile[key] ?? null}
                 onValueChange={value => update({ [key]: value ?? undefined })}
               />
@@ -453,23 +458,25 @@ function Capabilities({ profile, edit }: { profile: ModelProfile; edit: (p: Mode
           )
         })}
         <span className="col-span-2 text-muted-foreground">
-          留空时按应用默认值计算，上下文 {defaultTokenLimits.contextWindow}，最大输出 {defaultTokenLimits.maxOutputTokens}。
-          使用达到 80% 时自动调用当前模型压缩历史，可能产生费用。请按模型限制调整。
+          {t("Leave blank to use app defaults ({{contextWindow}} context, {{maxOutputTokens}} max output). History is automatically compacted via the current model at 80% usage, which may incur charges. Adjust to match your model's limits.", {
+            contextWindow: defaultTokenLimits.contextWindow,
+            maxOutputTokens: defaultTokenLimits.maxOutputTokens,
+          })}
         </span>
       </div>
       <div className="flex items-center gap-4">
-        输入类型
+        {t("Input types")}
         {(["textInput", "imageInput"] as const).map(key => (
           <label key={key} className="flex items-center gap-2">
             <Checkbox checked={profile[key] !== false} onCheckedChange={checked => update({ [key]: checked })} />
-            {key === "textInput" ? "文本" : "图片"}
+            {key === "textInput" ? t("Text") : t("Image")}
           </label>
         ))}
       </div>
       <div className="grid gap-2 border-t border-border pt-3">
         <label className="flex items-center justify-between">
-          思考等级
-          <Switch aria-label="思考等级" checked={selected !== undefined} onCheckedChange={enabled => {
+          {t("Reasoning level")}
+          <Switch aria-label={t("Reasoning level")} checked={selected !== undefined} onCheckedChange={enabled => {
             const next = levels.filter(l => l.label.trim() && l.value.trim())
             const available = next.length ? next : standardLevels
             update({
@@ -480,22 +487,22 @@ function Capabilities({ profile, edit }: { profile: ModelProfile; edit: (p: Mode
         </label>
         {selected !== undefined && (
           <>
-            <span className="text-muted-foreground">选中要使用的默认档位。在对话中切换时会同步更新。</span>
+            <span className="text-muted-foreground">{t("Choose the default level. Switching in conversation updates this automatically.")}</span>
             <div className="flex gap-2 ps-6 pe-9 text-muted-foreground">
-              <span className="flex-1">档位</span><span className="flex-1">API 参数值</span>
+              <span className="flex-1">{t("Level")}</span><span className="flex-1">{t("API parameter value")}</span>
             </div>
-            <RadioGroup aria-label="当前思考等级" value={selected} onValueChange={value => update({ reasoningIndex: Number(value) })}>
+            <RadioGroup aria-label={t("Current reasoning level")} value={selected} onValueChange={value => update({ reasoningIndex: Number(value) })}>
               {levels.map((level, i) => (
                 <div key={i} className="flex items-center gap-2">
-                  <Radio value={i} aria-label={"选择档位 " + (i + 1)} />
+                  <Radio value={i} aria-label={t("Select level {{index}}", { index: i + 1 })} />
                   {(["label", "value"] as const).map(key => (
                     <Input key={key} className="min-w-0 flex-1" value={level[key]}
-                      aria-label={(key === "label" ? "档位 " : "API 参数值 ") + (i + 1)}
+                      aria-label={key === "label" ? t("Level {{index}}", { index: i + 1 }) : t("API parameter value {{index}}", { index: i + 1 })}
                       onChange={e => update({
                         reasoningLevels: levels.map((l, j) => j === i ? { ...l, [key]: e.target.value } : l),
                       })} />
                   ))}
-                  <Button type="button" variant="ghost" size="icon-sm" aria-label={"删除档位 " + (i + 1)}
+                  <Button type="button" variant="ghost" size="icon-sm" aria-label={t("Delete level {{index}}", { index: i + 1 })}
                     disabled={levels.length === 1} onClick={() => update({
                       reasoningLevels: levels.filter((_, j) => j !== i),
                       reasoningIndex: selected === i ? 0 : selected > i ? selected - 1 : selected,
@@ -508,7 +515,7 @@ function Capabilities({ profile, edit }: { profile: ModelProfile; edit: (p: Mode
             <div className="flex flex-wrap gap-1">
               {["xhigh", "max", ""].filter(v => !v || !levels.some(l => l.value === v)).map(v => (
                 <Button key={v} type="button" variant="outline" size="sm" onClick={() => add(v)}>
-                  <IconPlus />{v || "自定义"}
+                  <IconPlus />{v || t("Custom")}
                 </Button>
               ))}
             </div>

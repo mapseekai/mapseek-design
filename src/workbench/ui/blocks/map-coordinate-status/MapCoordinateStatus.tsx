@@ -2,6 +2,7 @@
 
 import { IconChevronDown, IconMap2, IconWorld, type Icon as TablerIcon } from "@tabler/icons-react"
 import * as React from "react"
+import { useTranslation } from "react-i18next"
 import { CrsPicker } from "../crs-picker"
 import { Button } from "../../components/button"
 import { Popover, PopoverContent, PopoverTrigger } from "../../components/popover"
@@ -15,7 +16,7 @@ import type {
 } from "./types"
 
 const DEFAULT_LABELS: MapCoordinateStatusLabels = {
-  switchCrs: "切换坐标参考系",
+  switchCrs: "Switch coordinate reference system",
   longitude: "LON",
   latitude: "LAT",
   x: "X",
@@ -184,7 +185,11 @@ export function MapCoordinateStatus({
   className,
   pickerClassName,
 }: MapCoordinateStatusProps) {
-  const labels = resolveLabels(DEFAULT_LABELS, labelsProp)
+  const { t } = useTranslation()
+  const labels = resolveLabels(
+    { ...DEFAULT_LABELS, switchCrs: t(DEFAULT_LABELS.switchCrs) },
+    labelsProp,
+  )
   const displayReadouts =
     readouts ??
     buildReadouts({

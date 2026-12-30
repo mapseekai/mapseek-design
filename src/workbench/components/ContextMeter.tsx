@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react"
+import { useTranslation } from "react-i18next"
 import { useStore } from "zustand"
 import { IconArrowsMinimize } from "@tabler/icons-react"
 import { mapPrompt, type CartographySession } from "../lib/store/cartography-session"
@@ -15,6 +16,7 @@ export function ContextMeter({ session, disabled, live, onCompact }: {
   live?: number
   onCompact: () => void
 }) {
+  const { t } = useTranslation()
   const { messages, profiles, images, notes, picked, prompt } = useStore(session)
   const config = profiles[0]
   const [estimate, setEstimate] = useState<number>()
@@ -53,30 +55,41 @@ export function ContextMeter({ session, disabled, live, onCompact }: {
   const summary = messages.find(m => m.summary)?.summary
   return (
     <Context usage={latest} usedTokens={used ?? 0} maxTokens={total} modelId={config.model} open={open} onOpenChange={setOpen}>
-      <ContextTrigger size="sm-compact" aria-label={"上下文使用比例 " + label} onClick={() => setOpen(true)} />
+      <ContextTrigger size="sm-compact" aria-label={t("Context usage {{percent}}", { percent: label })} onClick={() => setOpen(true)} />
       <ContextContent side="top" className="w-72">
         <ContextContentHeader />
         <ContextContentBody className="max-h-80 overflow-auto">
-          <span className="text-body-sm-medium">{measured ? "上次请求实测" : "预计上下文"} · {used?.toLocaleString() ?? "…"} / {total.toLocaleString()} tokens</span>
+          <span className="text-body-sm-medium">
+            {t(
+              measured ? "Last request measured · {{used}} / {{total}} tokens" : "Estimated context · {{used}} / {{total}} tokens",
+              { used: used?.toLocaleString() ?? "…", total: total.toLocaleString() },
+            )}
+          </span>
           {latest && (
             <>
-              <span className="text-body-sm-medium">{latest.label} · {latest.estimated ? "估算" : "服务返回"}</span>
-              <ContextInputUsage label="输入" />
-              <ContextOutputUsage label="输出" />
-              <ContextReasoningUsage label="其中思考" />
-              <ContextCacheUsage label="其中缓存命中" />
               <span className="text-body-sm-medium">
-                对话累计 · {steps.some(s => s.estimated) && "约 "}{cumulative.toLocaleString()} tokens
+                {t(latest.estimated ? "{{label}} · Estimated" : "{{label}} · Reported", { label: latest.label })}
+              </span>
+              <ContextInputUsage label={t("Input")} />
+              <ContextOutputUsage label={t("Output")} />
+              <ContextReasoningUsage label={t("Reasoning")} />
+              <ContextCacheUsage label={t("Cache hits")} />
+              <span className="text-body-sm-medium">
+                {t(
+                  steps.some(s => s.estimated) ? "Conversation total · ~{{tokens}} tokens" : "Conversation total · {{tokens}} tokens",
+                  { tokens: cumulative.toLocaleString() },
+                )}
               </span>
             </>
           )}
           <p className="text-body-sm text-muted-foreground">
-            包含系统提示和地图工具。达到 80% 或不足以预留 {reserve.toLocaleString()} 个输出 token 时，发送请求前自动压缩。
-            压缩会调用当前模型，可能产生费用，原对话保留。
+            {t("Includes system prompts and map tools. Automatically compacts before sending when usage reaches 80% or cannot reserve {{reserve}} output tokens. Compaction calls the current model, may incur charges, and keeps the original conversation.", {
+              reserve: reserve.toLocaleString(),
+            })}
           </p>
           {summary && (
             <details className="text-body-sm">
-              <summary className="cursor-pointer">查看上下文摘要</summary>
+              <summary className="cursor-pointer">{t("View context summary")}</summary>
               <div className="mt-2 max-h-36 overflow-auto whitespace-pre-wrap break-words">{summary}</div>
             </details>
           )}
@@ -85,7 +98,7 @@ export function ContextMeter({ session, disabled, live, onCompact }: {
           <Button size="sm" className="w-full" variant="outline" disabled={disabled || !available || needsKey}
             onClick={() => { setOpen(false); onCompact() }}>
             <IconArrowsMinimize />
-            {needsKey ? "请先填写 API Key" : !available ? "暂无可压缩的消息" : "手动压缩上下文"}
+            {needsKey ? t("Enter API key first") : !available ? t("No messages to compact") : t("Compact context manually")}
           </Button>
         </ContextContentFooter>
       </ContextContent>

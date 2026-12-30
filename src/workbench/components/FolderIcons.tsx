@@ -7,38 +7,39 @@ import {
   IconTrees, IconWorld, IconCheck, IconRestore,
 } from "@tabler/icons-react"
 import { useState } from "react"
+import { useTranslation } from "react-i18next"
 import { Dialog, DialogContent, DialogBody, DialogTitle } from "../ui/components/dialog"
 import { Button } from "../ui/components/button"
 import { cn } from "../lib/utils"
 
 const categories = [
-  ["基础地理", [
-    ["map", "底图", IconMap2], ["boundary", "行政区划", IconFlag], ["world", "国界", IconWorld],
-    ["place", "地名", IconTextSize], ["building", "建筑", IconBuilding], ["settlement", "居民地", IconBuildingCommunity],
+  ["Base geography", [
+    ["map", "Basemap", IconMap2], ["boundary", "Admin divisions", IconFlag], ["world", "National border", IconWorld],
+    ["place", "Place name", IconTextSize], ["building", "Building", IconBuilding], ["settlement", "Settlement", IconBuildingCommunity],
   ]],
-  ["自然环境", [
-    ["water", "水系", IconRipple], ["terrain", "地形", IconMountain], ["forest", "林地", IconTrees],
-    ["vegetation", "植被", IconLeaf], ["landuse", "土地利用", IconLayersIntersect], ["imagery", "遥感影像", IconSatellite],
+  ["Natural environment", [
+    ["water", "Water system", IconRipple], ["terrain", "Terrain", IconMountain], ["forest", "Woodland", IconTrees],
+    ["vegetation", "Vegetation", IconLeaf], ["landuse", "Land use", IconLayersIntersect], ["imagery", "Satellite imagery", IconSatellite],
   ]],
-  ["交通运输", [
-    ["road", "道路", IconRoad], ["rail", "铁路", IconTrain], ["bus", "公交", IconBus],
-    ["bridge", "桥梁", IconBuildingBridge], ["airport", "机场", IconPlane], ["port", "港口", IconAnchor],
-    ["parking", "停车场", IconParking], ["route", "路线", IconRoute],
+  ["Transportation", [
+    ["road", "Road", IconRoad], ["rail", "Railway", IconTrain], ["bus", "Bus", IconBus],
+    ["bridge", "Bridge", IconBuildingBridge], ["airport", "Airport", IconPlane], ["port", "Port", IconAnchor],
+    ["parking", "Parking", IconParking], ["route", "Route", IconRoute],
   ]],
-  ["设施与服务", [
-    ["poi", "兴趣点", IconMapPin], ["industry", "工业", IconBuildingFactory], ["power", "电力", IconBolt],
-    ["medical", "医疗", IconBuildingHospital], ["education", "教育", IconSchool], ["commerce", "商业", IconShoppingCart],
+  ["Facilities & services", [
+    ["poi", "POI", IconMapPin], ["industry", "Industry", IconBuildingFactory], ["power", "Power", IconBolt],
+    ["medical", "Medical", IconBuildingHospital], ["education", "Education", IconSchool], ["commerce", "Commerce", IconShoppingCart],
   ]],
-  ["空间数据", [
-    ["point", "点", IconPoint], ["line", "线", IconLine], ["polygon", "面", IconPolygon],
-    ["grid", "格网", IconGridDots], ["model", "三维模型", IconBox], ["survey", "测绘", IconCompass],
-    ["cluster", "点聚合", IconMapPins],
+  ["Spatial data", [
+    ["point", "Point", IconPoint], ["line", "Line", IconLine], ["polygon", "Area", IconPolygon],
+    ["grid", "Grid", IconGridDots], ["model", "3D model", IconBox], ["survey", "Survey", IconCompass],
+    ["cluster", "Point clustering", IconMapPins],
   ]],
 ] as const
 
 type IconEntry = (typeof categories)[number][1][number]
 const allIcons = categories.flatMap<IconEntry>(([, items]) => items)
-const filters = [["全部图标", allIcons], ...categories] as const
+const filters = [["All icons", allIcons], ...categories] as const
 
 export function folderIcon(id?: string) {
   return allIcons.find(([key]) => key === id)
@@ -50,6 +51,7 @@ export function FolderIcons({ name, value, onChoose, onClose }: {
   onChoose(id?: string): void
   onClose(): void
 }) {
+  const { t } = useTranslation()
   const [category, setCategory] = useState(0)
   const selected = folderIcon(value)
   const CurrentIcon = selected?.[2] ?? IconFolder
@@ -57,35 +59,35 @@ export function FolderIcons({ name, value, onChoose, onClose }: {
     <Dialog open onOpenChange={open => { if (!open) onClose() }}>
       <DialogContent width="min(42rem, calc(100vw - 2rem))">
         <div className="flex min-w-0 shrink-0 items-center gap-3 border-b border-border py-3 pl-4 pr-12">
-          <DialogTitle className="shrink-0">更换分组图标</DialogTitle>
+          <DialogTitle className="shrink-0">{t("Change group icon")}</DialogTitle>
           <span className="flex min-w-0 items-center gap-1.5 border-l border-border pl-3 text-body-md text-muted-foreground">
             <CurrentIcon className="size-4 shrink-0 text-primary" stroke={1.75} aria-hidden />
             <span className="truncate" title={name}>{name}</span>
           </span>
           <Button size="sm" variant="subtle" className="ml-auto"
             disabled={!value} onClick={() => onChoose()}>
-            <IconRestore />恢复默认
+            <IconRestore />{t("Reset to default")}
           </Button>
         </div>
         <DialogBody padding="none" className="sm:flex">
-          <fieldset aria-label="图标分类"
+          <fieldset aria-label={t("Icon categories")}
             className="grid shrink-0 grid-cols-3 gap-1 border-b border-border bg-muted/50 p-2 sm:flex sm:w-33 sm:flex-col sm:border-r sm:border-b-0 sm:py-4">
             {filters.map(([label, icons], index) => (
               <Button key={label} type="button" aria-pressed={category === index}
                 onClick={() => setCategory(index)}
                 variant="ghost" size="lg" tone="muted" selected={category === index} className="min-w-0 sm:justify-between">
-                {label}
+                {t(label)}
                 <span aria-hidden className="text-body-xs tabular-nums opacity-80">{icons.length}</span>
               </Button>
             ))}
           </fieldset>
-          <fieldset key={category} aria-label={filters[category][0]}
+          <fieldset key={category} aria-label={t(filters[category][0])}
             className="grid min-w-0 flex-1 grid-cols-icons-sm content-start gap-1 overflow-y-auto p-3 sm:h-88 sm:grid-cols-7">
             {filters[category][1].map(([id, text, Icon]) => (
               <Button key={id} type="button" aria-pressed={value === id} onClick={() => onChoose(id)}
                 variant="card" size="tile" selected={value === id} className="relative min-w-0">
                 <Icon className={cn("size-5.5", value !== id && "text-foreground")} stroke={1.65} aria-hidden />
-                {text}
+                {t(text)}
                 {value === id && <IconCheck className="absolute top-1 right-1 size-3" stroke={2.5} aria-hidden />}
               </Button>
             ))}

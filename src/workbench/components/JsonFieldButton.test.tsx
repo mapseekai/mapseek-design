@@ -19,10 +19,10 @@ it("preserves font URLs and Unicode ranges across both editors", async () => {
   expect(screen.getByRole("button", { name: "Apply" })).toHaveProperty("disabled", true)
   fireEvent.change(names[0], { target: { value: "Sans" } })
   fireEvent.change(screen.getAllByLabelText("Font file URL")[0], { target: { value: "new.woff2" } })
-  fireEvent.click(screen.getByRole("button", { name: "JSON" }))
+  fireEvent.click(screen.getByRole("tab", { name: "JSON" }))
   const next = { ...fonts, Sans: "new.woff2" }
   expect(JSON.parse((await waitForJsonEditor()).state.doc.toString())).toEqual(next)
-  fireEvent.click(screen.getByRole("button", { name: "Visual" }))
+  fireEvent.click(screen.getByRole("tab", { name: "Visual" }))
   expect(change).not.toHaveBeenCalled()
   fireEvent.click(screen.getByRole("button", { name: "Apply" }))
   expect(change).toHaveBeenCalledWith(next)

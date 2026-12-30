@@ -248,7 +248,7 @@ describe("SDK tool approval and repair", () => {
     options.restrictPlan({ title: "水系", summary: "只调水面", steps: [
       { title: "河流", layerIds: ["water"], change: "蓝色" },
     ] })
-    await expect(options.execute("map_apply_transaction", edit)).rejects.toThrow("计划的图层范围")
+    await expect(options.execute("map_apply_transaction", edit)).rejects.toThrow("approved plan's layer scope")
     expect(apply).not.toHaveBeenCalled()
   })
 

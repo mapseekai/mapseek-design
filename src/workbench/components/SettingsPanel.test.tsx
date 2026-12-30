@@ -28,11 +28,11 @@ describe("SettingsPanel", () => {
       <SettingsPanel
         mapStyle={mapStyle}
         onStyleChanged={onStyleChanged}
-        onChangeMetadataProperty={vi.fn()}
       />,
     )
 
     expect(screen.queryByRole("button", { name: /AI 模型设置/ })).toBeNull()
+    expect(screen.queryByRole("button", { name: "Map service keys" })).toBeNull()
 
     fireEvent.click(screen.getByRole("button", { name: "Lighting, sky and terrain" }))
     const transitionTrigger = screen.getByRole("button", { name: /Style transitions/ })
@@ -52,7 +52,6 @@ describe("SettingsPanel", () => {
       <SettingsPanel
         mapStyle={withTransition}
         onStyleChanged={onStyleChanged}
-        onChangeMetadataProperty={vi.fn()}
       />,
     )
     within(screen.getByRole("button", { name: /Style transitions/ })).getByText("Configured")
@@ -78,7 +77,6 @@ describe("SettingsPanel", () => {
       <SettingsPanel
         mapStyle={style.emptyStyle}
         onStyleChanged={vi.fn()}
-        onChangeMetadataProperty={vi.fn()}
       />,
     )
 

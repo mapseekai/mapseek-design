@@ -3,14 +3,16 @@ import { useWorkbenchStorage } from "../lib/workbench-storage"
 import type * as ReactTypes from "react"
 import logoUrl from "../assets/mapseek-mark.svg?url"
 import {
+  IconBraces,
   IconCircleCheck,
   IconCircleX,
   IconClick,
-  IconDownload,
+  IconDeviceFloppy,
+  IconDots,
   IconFolderOpen,
   IconLayoutSidebar,
   IconMaximize,
-  IconDeviceFloppy,
+  IconPhoto,
   IconPointFilled,
   IconRefresh,
 } from "@tabler/icons-react"
@@ -18,6 +20,15 @@ import { ProductLogo } from "../ui/blocks/product-logo/index"
 import { useEditorUiApi, useEditorUiStore } from "../lib/store/editor-ui-store"
 import { cn } from "../ui/lib/utils"
 import { Button } from "../ui/components/button"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "../ui/components/dropdown-menu"
 import { Input } from "../ui/components/input"
 import { Separator } from "../ui/components/separator"
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/components/tooltip"
@@ -43,6 +54,15 @@ export type ModalTypes =
   | "codeEditor"
 export type SaveStatus = "idle" | "saving" | "success" | "error"
 
+export type WorkbenchToolbarMenuItem = {
+  id: string
+  label: string
+  icon?: ReactNode
+  disabled?: boolean
+  variant?: "default" | "destructive"
+  onSelect(): void
+}
+
 type AppToolbarInternalProps = {
   mapStyle: StyleSpecificationWithId
   onStyleNameChange?: (name: string) => void
@@ -55,14 +75,17 @@ type AppToolbarInternalProps = {
   onStyleChanged?: (style: StyleSpecificationWithId) => void
   onStyleOpen?: (style: StyleSpecificationWithId) => void
   sources?: object
-  actions?: ReactNode
+  primaryAction?: ReactNode
+  moreActions?: readonly WorkbenchToolbarMenuItem[]
   children?: ReactNode
   onToggleModal?: (modal: ModalTypes) => void
   setMapState?(mapState: MapState): unknown
   onSetMapState?(mapState: MapState): unknown
   mapState?: MapState
   onSave?(): Promise<void>
-  onExport?(): void
+  onExportJson?(): void
+  onExportPng?(): void
+  exportPngDisabled?: boolean
 } & WithTranslation
 
 export const AppToolbarInternal: FC<AppToolbarInternalProps> = ({
@@ -77,9 +100,12 @@ export const AppToolbarInternal: FC<AppToolbarInternalProps> = ({
   inspectModeEnabled = false,
   setMapState,
   onSave,
-  onExport,
+  onExportJson,
+  onExportPng,
+  exportPngDisabled = false,
   onToggleModal,
-  actions,
+  primaryAction,
+  moreActions,
   children,
 }) => {
   const handleSave = async () => {
@@ -101,6 +127,7 @@ export const AppToolbarInternal: FC<AppToolbarInternalProps> = ({
         : saveStatus === "error"
           ? t("Save failed")
           : t("Unsaved")
+  const extraItems = moreActions?.length ? moreActions : undefined
 
   return (
     <nav className="absolute top-0 left-0 z-30 h-12 w-full border-b border-border bg-card text-foreground">
@@ -151,7 +178,6 @@ export const AppToolbarInternal: FC<AppToolbarInternalProps> = ({
           </output>
           {storage && <StorageIndicator storage={storage} />}
         </div>
-        {actions}
         {children}
         <div className="flex shrink-0 items-center gap-0.5 @min-[40rem]/workbench:gap-1.5">
           <Tooltip content={previewLabel} side="bottom">
@@ -197,18 +223,59 @@ export const AppToolbarInternal: FC<AppToolbarInternalProps> = ({
               <span className="hidden @min-[80rem]/workbench:inline">{t("Save")}</span>
             </Button>
           </Tooltip>
-          <Tooltip content={t("Export")} side="bottom">
-            <Button
-              size="toolbar"
-              variant="outline"
-              aria-label={t("Export")}
-              onClick={onExport}
-              disabled={!onExport || previewing}
+          {primaryAction}
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <Button
+                  type="button"
+                  size="toolbar"
+                  variant="outline"
+                  aria-label={t("More actions")}
+                  title={t("More actions")}
+                />
+              }
             >
-              <IconDownload data-icon="inline-start" size={14} stroke={1.75} />
-              <span className="hidden @min-[80rem]/workbench:inline">{t("Export")}</span>
-            </Button>
-          </Tooltip>
+              <IconDots size={15} stroke={1.75} />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuGroup>
+                <DropdownMenuLabel>{t("Export")}</DropdownMenuLabel>
+                <DropdownMenuItem
+                  disabled={!onExportJson || previewing}
+                  onClick={() => onExportJson?.()}
+                >
+                  <IconBraces size={14} stroke={1.75} />
+                  {t("Style JSON")}
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  disabled={!onExportPng || exportPngDisabled || previewing}
+                  onClick={() => onExportPng?.()}
+                >
+                  <IconPhoto size={14} stroke={1.75} />
+                  {t("Map image (PNG)")}
+                </DropdownMenuItem>
+              </DropdownMenuGroup>
+              {extraItems && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuGroup>
+                    {extraItems.map((item) => (
+                      <DropdownMenuItem
+                        key={item.id}
+                        disabled={item.disabled}
+                        variant={item.variant}
+                        onClick={item.onSelect}
+                      >
+                        {item.icon}
+                        {item.label}
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuGroup>
+                </>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </div>
     </nav>

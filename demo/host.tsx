@@ -1,5 +1,5 @@
 import { createMemoryRecords, type StyleSpecificationWithId, type WorkbenchHost, type WorkbenchResourceContext } from "../src/workbench"
-import { IconDatabase, IconIcons, IconTypography } from "@tabler/icons-react"
+import { IconCopy, IconDatabase, IconIcons, IconSend, IconTypography } from "@tabler/icons-react"
 import { Item, ItemContent, ItemDescription, ItemMedia, ItemTitle } from "../src/workbench/ui/components/item"
 import { Button } from "../src/workbench/ui/components/button"
 import { sampleStyle } from "./sample-style"
@@ -100,6 +100,28 @@ export function createDemoHost(withDraft = false): WorkbenchHost {
     },
     async save(style) { saved = structuredClone(style) },
     saved() { draft = undefined },
+    toolbarActions: {
+      primary: ({ style, canEdit }) => (
+        <Button
+          type="button"
+          size="toolbar"
+          variant="outline"
+          disabled={!canEdit}
+          onClick={() => console.info("Demo publish:", style.name ?? style.id)}
+        >
+          <IconSend data-icon="inline-start" size={14} stroke={1.75} />
+          <span className="hidden @min-[80rem]/workbench:inline">发布</span>
+        </Button>
+      ),
+      more: ({ style }) => [
+        {
+          id: "copy-id",
+          label: "复制样式 ID",
+          icon: <IconCopy size={14} stroke={1.75} />,
+          onSelect: () => { void navigator.clipboard?.writeText(style.id) },
+        },
+      ],
+    },
     cartography: {
       textAttachments: true,
       async listModels() {

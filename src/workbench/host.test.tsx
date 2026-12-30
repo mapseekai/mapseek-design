@@ -52,7 +52,9 @@ it("mounts with host storage and map, saves through the host and releases the st
     request: url => ({ url }),
     fonts: async () => undefined,
     MapView: () => <div data-host-map="" />,
-    actions: editor => <button type="button" onClick={editor.handleSaveStyle}>Host save</button>,
+    toolbarActions: {
+      primary: ({ editor }) => <button type="button" onClick={editor.handleSaveStyle}>Host save</button>,
+    },
     resources: (_, panel) => panel,
     assistant: () => <div />,
     loadError: () => <div />,
@@ -81,7 +83,7 @@ it("isolates selection, dialogs, and pending saves across two roots", async () =
   const style = { version: 8 as const, id: "demo", sources: {}, layers: [
     { type: "background" as const, id: "a" }, { type: "background" as const, id: "b" },
   ] }
-  type Editor = Parameters<NonNullable<WorkbenchHost["actions"]>>[0]
+  type Editor = import("./components/App").App
   function State() {
     const index = useEditorUiStore(s => s.selectedLayerIndex)
     return <output data-selection={index} />
@@ -98,7 +100,7 @@ it("isolates selection, dialogs, and pending saves across two roots", async () =
       },
       save, saved: vi.fn(), request: url => ({ url }), fonts: async () => undefined,
       MapView: () => null, resources: (_, panel) => panel,
-      actions: app => { editor = app; return <State /> },
+      toolbarActions: { primary: ({ editor: app }) => { editor = app; return <State /> } },
       assistant: () => <div />, loadError: () => <div />,
     }
     let unmount!: () => void
@@ -157,7 +159,7 @@ it("contains the embedded layout, map events and shortcuts in an RTL host throug
     expect(history.state).toEqual({ page: 7 })
   }
   const style = { version: 8 as const, id: "test", sources: {}, layers: [{ type: "background" as const, id: "a" }] }
-  let instance!: Parameters<NonNullable<WorkbenchHost["actions"]>>[0]
+  let instance!: import("./components/App").App
   const host: WorkbenchHost = {
     toolsLabel: "Host",
     createStore: async changed => {
@@ -165,7 +167,7 @@ it("contains the embedded layout, map events and shortcuts in an RTL host throug
       return { save: vi.fn(), getLatestStyle: async () => style }
     },
     save: vi.fn(), saved: vi.fn(), request: url => ({ url }), fonts: async () => undefined,
-    MapView: () => null, actions: app => { instance = app; return <span /> },
+    MapView: () => null, toolbarActions: { primary: ({ editor: app }) => { instance = app; return null } },
     resources: (_, panel) => panel, assistant: () => <div />, loadError: () => <div />,
   }
   let stop: (() => void) | undefined
@@ -203,7 +205,7 @@ it.each(["open", "legacy"])("protects the draft from %s until undo, even after a
   const savedStyle = { id: "project", version: 8 as const, sources: {}, layers: [] }
   const draftStyle = { ...savedStyle, layers: [{ type: "background" as const, id: "draft" }] }
   const store = { save: vi.fn(), getLatestStyle: async () => savedStyle }
-  let editor!: Parameters<NonNullable<WorkbenchHost["actions"]>>[0]
+  let editor!: import("./components/App").App
   let late!: () => void
   const host: WorkbenchHost = {
     toolsLabel: "Tools",
@@ -221,7 +223,7 @@ it.each(["open", "legacy"])("protects the draft from %s until undo, even after a
     },
     save: vi.fn(), saved: vi.fn(), request: url => ({ url }), fonts: async () => undefined,
     MapView: () => null, resources: (_, panel) => panel,
-    actions: app => { editor = app; return <button onClick={app.onUndo}>Revert draft</button> },
+    toolbarActions: { primary: ({ editor: app }) => { editor = app; return <button type="button" onClick={app.onUndo}>Revert draft</button> } },
     assistant: () => <div />, loadError: () => <div />,
   }
   let unmount!: () => void
@@ -255,14 +257,14 @@ it("keeps metadata from the saved style out of a recovered draft that removed it
   const savedStyle = { ...draftStyle, glyphs: "https://example.test/{fontstack}/{range}.pbf" }
   let resolve!: (value: Record<string, string>) => void
   const fonts = new Promise<Record<string, string>>(done => { resolve = done })
-  let editor!: Parameters<NonNullable<WorkbenchHost["actions"]>>[0]
+  let editor!: import("./components/App").App
   const host: WorkbenchHost = {
     async createStore(_changed, _confirm, _seed, { open }) {
       open({ savedStyle, draftStyle })
       return { save: vi.fn(), getLatestStyle: async () => draftStyle }
     },
     fonts: () => fonts, save: vi.fn(), MapView: () => null,
-    actions: app => { editor = app; return <span /> },
+    toolbarActions: { primary: ({ editor: app }) => { editor = app; return null } },
   }
   let stop!: () => void
   try {

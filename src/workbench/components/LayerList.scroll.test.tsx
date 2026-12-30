@@ -6,12 +6,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import LayerList from "./LayerList"
 
+const { t } = vi.hoisted(() => ({
+  t: (key: string, params?: Record<string, unknown>) =>
+    params ? key.replace(/\{\{(\w+)\}\}/g, (_, k: string) => String(params[k] ?? "")) : key,
+}))
+
 vi.mock("react-i18next", () => ({
-  useTranslation: () => ({ t: (key: string) => key, i18n: { dir: () => "ltr" } }),
+  useTranslation: () => ({ t, i18n: { dir: () => "ltr" } }),
   withTranslation:
     () =>
-    <P extends object>(Component: ComponentType<P & { t: (key: string) => string }>) =>
-    (props: P) => <Component {...props} t={(key: string) => key} />,
+    <P extends object>(Component: ComponentType<P & { t: (key: string, params?: Record<string, unknown>) => string }>) =>
+    (props: P) => <Component {...props} t={t} />,
 }))
 
 describe("LayerList selected item scroll and IntersectionObserver cleanup", () => {
@@ -57,15 +62,15 @@ describe("LayerList selected item scroll and IntersectionObserver cleanup", () =
         sources={{}} errors={[]} />,
     )
     const open = async () => {
-      fireEvent.click(view.getByRole("button", { name: "更多分组操作" }))
-      fireEvent.click(await view.findByText("删除文件夹"))
-      await view.findByText("其中的 2 个图层也会全部删除。")
+      fireEvent.click(view.getByRole("button", { name: "More group actions" }))
+      fireEvent.click(await view.findByText("Delete folder"))
+      await view.findByText("All 2 layers inside it will also be deleted.")
     }
     await open()
-    fireEvent.click(view.getByText("取消"))
+    fireEvent.click(view.getByText("Cancel"))
     expect(change).not.toHaveBeenCalled()
     await open()
-    fireEvent.click(view.getByText("确认删除"))
+    fireEvent.click(view.getByText("Confirm delete"))
     expect(change).toHaveBeenCalledTimes(1)
     expect(change).toHaveBeenCalledWith([layers[1], layers[3]], [])
   })
@@ -128,7 +133,7 @@ describe("LayerList selected item scroll and IntersectionObserver cleanup", () =
     const order = () => Array.from(view.container.querySelectorAll("li[data-wd-key^='layer-list-item:']"),
       item => item.getAttribute("data-wd-key")?.split(":")[1])
     expect(order()).toEqual(["outline", "shore", "water", "base"])
-    expect(view.queryByText("水体")).toBeNull()
+    expect(view.queryByText("Water")).toBeNull()
     expect(view.queryByText("底图名称")).toBeNull()
     expect(view.getByText("water").title).toBe("water")
     fireEvent.click(view.getByText("outline"))
@@ -166,7 +171,7 @@ describe("LayerList selected item scroll and IntersectionObserver cleanup", () =
       />,
     )
     const search = view.getByRole("textbox", { name: "Search layers" })
-    for (const term of ["交通", "主干道", "openmaptiles", "transportation"]) {
+    for (const term of ["Traffic", "Primary road", "openmaptiles", "transportation"]) {
       fireEvent.change(search, { target: { value: term } })
       expect(view.queryByText("background")).toBeNull()
       fireEvent.click(view.getByText("highway-primary"))
@@ -263,8 +268,8 @@ describe("LayerList selected item scroll and IntersectionObserver cleanup", () =
     expect(selected?.scrollIntoView).toHaveBeenCalledWith({ block: "nearest" })
 
     view.rerender(<LayerList {...props} metadata={{ "mapseek:layer-folders": [] }} />)
-    fireEvent.click(view.getByRole("button", { name: "新建分组" }))
-    const input = view.getByRole("textbox", { name: "分组名称" })
+    fireEvent.click(view.getByRole("button", { name: "New group" }))
+    const input = view.getByRole("textbox", { name: "Group name" })
     expect(document.activeElement).toBe(input)
     fireEvent.scroll(view.getByRole("navigation"), { target: { scrollTop: 3000 } })
     expect(input.closest("li")?.getAttribute("aria-posinset")).toBe("1")

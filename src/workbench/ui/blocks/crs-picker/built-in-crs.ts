@@ -1,11 +1,11 @@
 import type { CrsItem } from "./types"
 
 export const DEFAULT_CRS_ITEMS: CrsItem[] = [
-  { epsg: "EPSG:4326", name: "WGS 84", description: "全球通用 · 经纬度", kind: "geographic" },
-  { epsg: "EPSG:4490", name: "CGCS2000", description: "国测 · 经纬度", kind: "geographic" },
-  { epsg: "EPSG:4214", name: "Beijing 1954", description: "北京54 · 历史", kind: "geographic" },
-  { epsg: "EPSG:4610", name: "Xian 1980", description: "西安80 · 历史", kind: "geographic" },
-  { epsg: "EPSG:3857", name: "Web Mercator", description: "切片底图 · 米", kind: "projected" },
+  { epsg: "EPSG:4326", name: "WGS 84", description: "Global · Lon/Lat", kind: "geographic" },
+  { epsg: "EPSG:4490", name: "CGCS2000", description: "China Geodetic · Lon/Lat", kind: "geographic" },
+  { epsg: "EPSG:4214", name: "Beijing 1954", description: "Beijing 54 · Historical", kind: "geographic" },
+  { epsg: "EPSG:4610", name: "Xian 1980", description: "Xian 80 · Historical", kind: "geographic" },
+  { epsg: "EPSG:3857", name: "Web Mercator", description: "Tiled basemap · Meters", kind: "projected" },
 ]
 
 /**

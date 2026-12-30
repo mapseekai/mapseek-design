@@ -118,3 +118,16 @@ it("keeps the OpenStreetMap link in every debug dialog translation", () => {
     expect(dict[key], locale).toMatch(/<0>[^<]+<\/0>/)
   }
 })
+
+it("translates every MapLibre Style Spec v8 doc string into Chinese", () => {
+  const docs = new Set<string>()
+  const walk = (value: unknown) => {
+    if (!value || typeof value !== "object") return
+    const record = value as Record<string, unknown>
+    if (typeof record.doc === "string" && record.doc.trim()) docs.add(record.doc)
+    for (const child of Object.values(record)) walk(child)
+  }
+  walk(latest)
+  const missing = [...docs].filter((doc) => !locales.zh[doc]?.trim())
+  expect(missing).toEqual([])
+})

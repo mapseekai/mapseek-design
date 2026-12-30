@@ -10,6 +10,7 @@ import {
   IconX,
 } from "@tabler/icons-react"
 import { type ComponentProps, createContext, type HTMLAttributes, useContext, useMemo } from "react"
+import { useTranslation } from "react-i18next"
 
 import { cn } from "../lib/utils"
 import {
@@ -120,11 +121,12 @@ export function Attachments({
   labels,
   ...props
 }: AttachmentsProps) {
+  const { t } = useTranslation()
   return (
     <AttachmentsContext.Provider value={variant}>
       <AttachmentsLabelsContext.Provider value={labels}>
         <ul
-          aria-label="Attachments"
+          aria-label={t("Attachments")}
           className={cn(
             "flex gap-1.5",
             variant === "list" ? "flex-col" : "flex-wrap items-start",

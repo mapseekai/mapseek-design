@@ -1,4 +1,5 @@
 import isEqual from "lodash.isequal"
+import i18n from "../i18n"
 import { hasLocalStyle } from "./store/stylestore"
 import { z } from "zod"
 import { MapStyleEditInputSchema } from "../../index"
@@ -36,8 +37,8 @@ export function isTextNote(note: MapNote): note is Extract<MapNote, { scope: "do
 }
 
 export function noteLabel(note: MapNote) {
-  if (isTextNote(note)) return note.scope === "revision" ? "修订备注" : "文档备注"
-  return note.scope === "location" ? "位置批注" : note.target.layerId
+  if (isTextNote(note)) return note.scope === "revision" ? i18n.t("Revision note") : i18n.t("Document note")
+  return note.scope === "location" ? i18n.t("Location note") : note.target.layerId
 }
 
 export type WorkbenchNotes = {

@@ -29,7 +29,7 @@ function setup(choices = layers) {
     )
   }
   render(<Composer />)
-  const input = screen.getByLabelText("配图要求")
+  const input = screen.getByLabelText("Styling prompt")
   const view = EditorView.findFromDOM(input)
   if (!view) throw new Error("Editor missing")
   const fill = (text: string, anchor = text.length) => {
@@ -66,7 +66,7 @@ it("keeps Enter for IME and selection, dismisses on Escape, and ignores email ad
   expect(screen.queryByRole("listbox")).toBeNull()
   fill("修改@不存在")
   fireEvent.keyDown(input, { key: "Enter" })
-  expect(screen.getByRole("status").textContent).toMatch(/未找到/)
+  expect(screen.getByRole("status").textContent).toBe("No matching layers found")
   expect(onSend).not.toHaveBeenCalled()
   expect(referencedLayers("test@road 和@水体 @水体 @missing", layers)).toEqual(["水体"])
 })

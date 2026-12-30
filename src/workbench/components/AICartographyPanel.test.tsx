@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeAll, expect, it, vi } from "vitest"
+import i18n from "../i18n"
 import { createCartographySession } from "../lib/store/cartography-session"
 import { ConfirmProvider } from "../ui/components/confirm-dialog"
 import { describeStep } from "./CartographyTrace"
@@ -25,6 +26,7 @@ vi.mock("maplibre-gl", () => ({
 }))
 
 beforeAll(async () => {
+  await i18n.changeLanguage("en")
   // Keep cold module loading outside the DOM query timeout for formatted answers.
   await import("../ui/ai-elements/markdown")
 })
@@ -54,14 +56,14 @@ it("adds a suggestion to a map note without submitting and keeps it through mode
   const { session, show } = setup()
   session.setState({ prompt: "批注内容" })
   show()
-  fireEvent.click(screen.getByText("夜间底图"))
-  expect(session.getState().prompt).toMatch(/^批注内容\n.*夜间/)
-  expect(document.activeElement).toBe(screen.getByLabelText("配图要求"))
-  fireEvent.click(screen.getByText("配置 AI 模型"))
-  fireEvent.click(screen.getByText("取消"))
+  fireEvent.click(screen.getByText("Night basemap"))
+  expect(session.getState().prompt).toMatch(/^批注内容\n.*night/i)
+  expect(document.activeElement).toBe(screen.getByLabelText("Styling prompt"))
+  fireEvent.click(screen.getByText("Configure AI model"))
+  fireEvent.click(screen.getByText("Cancel"))
   expect(
     Array.from(
-      screen.getByLabelText("配图要求").querySelectorAll(".cm-line"),
+      screen.getByLabelText("Styling prompt").querySelectorAll(".cm-line"),
       (line) => line.textContent,
     ).join("\n"),
   ).toBe(session.getState().prompt)
@@ -75,12 +77,12 @@ it("separates layer tags from the Mapseek Chat bubble and renders Markdown table
     { role: "assistant", content: "| 图层 | 颜色 |\n| --- | --- |\n| 河流 | 蓝色 |" },
   ] })
   show()
-  const log = screen.getByRole("log", { name: "配图对话" })
+  const log = screen.getByRole("log", { name: "Cartography conversation" })
   expect(log.closest('[data-slot="chat-thread"]')).toBeTruthy()
   const user = log.querySelector('[data-from="user"]')
   expect(user?.getAttribute("data-align")).toBe("end")
   expect(user?.querySelector('[data-slot="bubble"]')?.getAttribute("data-variant")).toBe("default")
-  const header = within(log).getByRole("group", { name: "引用图层" })
+  const header = within(log).getByRole("group", { name: "Referenced layers" })
   expect(header.getAttribute("data-slot")).toBe("message-header")
   expect(Array.from(header.querySelectorAll('[data-slot="tag"]'), tag => tag.textContent)).toEqual(["@街区填充", "@河流"])
   expect(header.nextElementSibling?.textContent).toBe("怎么搭配？请给出配色表。")
@@ -104,8 +106,8 @@ it("keeps layer names in instructions and avoids an empty bubble for a tag-only 
 })
 
 async function scrollUpInChat() {
-  const viewport = screen.getByRole("region", { name: "配图消息" })
-  const button = screen.getByRole("button", { name: "回到最新消息" })
+  const viewport = screen.getByRole("region", { name: "Cartography messages" })
+  const button = screen.getByRole("button", { name: "Jump to latest" })
   expect(button.getAttribute("data-active")).toBe("false")
   const scrollTo = vi.fn(({ top }: ScrollToOptions) => { viewport.scrollTop = top ?? 0 })
   Object.defineProperties(viewport, {
@@ -158,9 +160,9 @@ it("renders assistant formatting without loading external media and clears messa
   show()
   expect((await screen.findByText("配色")).tagName).toBe("STRONG")
   expect(screen.queryByRole("img")).toBeNull()
-  fireEvent.click(screen.getByText("新对话"))
+  fireEvent.click(screen.getByText("New chat"))
   expect(screen.queryByText("读取地图 · 完成")).toBeNull()
-  expect(screen.getByText("自然配色")).toBeTruthy()
+  expect(screen.getByText("Natural palette")).toBeTruthy()
 })
 
 it("isolates provider turns and persists only non-secret profile metadata", () => {
@@ -225,13 +227,13 @@ it("groups repeated layer queries and exposes a failed step on demand", async ()
     ],
   })
   show()
-  expect(screen.queryByText("查询图层")).toBeNull()
-  const summary = screen.getByRole("button", { name: /配图操作.*2 次 · 1 次失败/ })
+  expect(screen.queryByText("Query layers")).toBeNull()
+  const summary = screen.getByRole("button", { name: /Cartography actions.*2 calls · 1 failed/ })
   expect(summary.getAttribute("data-slot")).toBe("task-trigger")
   expect(summary.getAttribute("data-status")).toBe("failed")
   expect(summary.getAttribute("aria-expanded")).toBe("false")
   fireEvent.click(summary)
-  fireEvent.click(await screen.findByText("查询图层"))
+  fireEvent.click(await screen.findByText("Query layers"))
   expect(await screen.findByText("参数不正确")).toBeTruthy()
   fireEvent.click(screen.getByText("1. water"))
   expect(await screen.findByText("返回 2 个")).toBeTruthy()
@@ -299,11 +301,11 @@ it.each([true, false])("shows selection data before sending and honors removal (
   })
   try {
     show()
-    act(() => screen.getByRole("button", { name: "同类要素 · line" }).focus())
-    expect((await screen.findByText(/匹配条件 · kind/)).textContent).toContain("synthetic")
-    if (remove) fireEvent.click(screen.getByLabelText("移除同类要素 · line"))
+    act(() => screen.getByRole("button", { name: "Similar features · line" }).focus())
+    expect((await screen.findByText(/Match condition · kind/)).textContent).toContain("synthetic")
+    if (remove) fireEvent.click(screen.getByLabelText("Remove Similar features · line"))
     expect(session.getState().prompt).toBe("改为蓝色")
-    fireEvent.click(screen.getByRole("button", { name: "发送" }))
+    fireEvent.click(screen.getByRole("button", { name: "Send" }))
     await screen.findByText("模拟完成")
     expect(context).toMatchObject({ selection: remove ? null : picked })
     const sent = mock.mock.calls[0][0].messages[0].content
@@ -316,12 +318,12 @@ it.each([true, false])("shows selection data before sending and honors removal (
 
 it("only reports validation success for an explicit, error-free result", () => {
   const describe = (result: unknown) => describeStep("map_validate", {}, result)
-  expect(describe({ valid: true, errors: [] }).detail).toBe("样式校验通过")
+  expect(describe({ valid: true, errors: [] }).detail).toBe("Style validation passed")
   expect(describe({ error: "AI_STYLE_INVALID：无效操作" }).error).toBe("无效操作")
   expect(describe({ errors: ["缺少字段"] }).detail).toBe("缺少字段")
   for (const result of [null, {}, { valid: false }, { error: "失败" }, { valid: true, errors: ["无效"] }]) {
     expect(describe(result).error).toBeTruthy()
-    expect(describe(result).detail).not.toContain("样式校验通过")
+    expect(describe(result).detail).not.toContain("Style validation passed")
   }
 })
 
@@ -340,20 +342,20 @@ it("previews map context separately from the editable prompt and removes tags in
     notes: [{ id: "a", text: "调整标注", scope: "location", target: { anchor: [3, 4] }, resolved: false }],
   })
   show()
-  expect(screen.getByLabelText("配图要求").textContent).toBe("颜色淡一些")
+  expect(screen.getByLabelText("Styling prompt").textContent).toBe("颜色淡一些")
   expect(document.querySelector('[data-slot="hover-card-content"]')).toBeNull()
-  const tag = screen.getByRole("button", { name: "单个要素 · roads" })
+  const tag = screen.getByRole("button", { name: "Single feature · roads" })
   fireEvent.pointerEnter(tag, { pointerType: "mouse" })
   fireEvent.mouseEnter(tag)
   fireEvent.mouseMove(tag)
   fireEvent.pointerMove(tag, { pointerType: "mouse" })
   expect((await screen.findByText(/滨江路/)).closest('[data-slot="hover-card-content"]')).toBeTruthy()
-  fireEvent.click(screen.getByLabelText("移除单个要素 · roads"))
+  fireEvent.click(screen.getByLabelText("Remove Single feature · roads"))
   expect(session.getState().picked).toBeUndefined()
   expect(session.getState().notes).toHaveLength(1)
-  act(() => screen.getByRole("button", { name: "批注 · 调整标注" }).focus())
-  expect((await screen.findByText(/调整标注 位置 · 3, 4/)).closest('[data-slot="hover-card-content"]')).toBeTruthy()
-  fireEvent.click(screen.getByLabelText("移除批注 · 调整标注"))
+  act(() => screen.getByRole("button", { name: "Annotation · 调整标注" }).focus())
+  expect((await screen.findByText(/调整标注 Location · 3, 4/)).closest('[data-slot="hover-card-content"]')).toBeTruthy()
+  fireEvent.click(screen.getByLabelText("Remove Annotation · 调整标注"))
   expect(session.getState().notes).toHaveLength(0)
   expect(session.getState().prompt).toBe("颜色淡一些")
 })
@@ -374,7 +376,7 @@ it("sends a note alone in full and restores the tag after a failed request", asy
   const run = vi.spyOn(client, "runCartography").mockRejectedValue(new Error("测试失败"))
   try {
     show()
-    fireEvent.click(screen.getByLabelText("发送"))
+    fireEvent.click(screen.getByLabelText("Send"))
     expect(session.getState().notes).toHaveLength(0)
     await screen.findByText("测试失败")
     expect(run.mock.calls[0][0].messages[0].content).toContain(JSON.stringify([note]))
@@ -388,7 +390,7 @@ it("sends a note alone in full and restores the tag after a failed request", asy
 it("hides the empty prompt hint until the last context card is removed", () => {
   const { session, show } = setup()
   show()
-  const hint = "描述配图要求，输入 @ 选择图层"
+  const hint = "Describe styling requirements, type @ to select a layer"
   expect(screen.getByText(hint)).toBeTruthy()
   act(() => session.setState({
     notes: ["道路", "水面"].map((text) => ({
@@ -396,9 +398,9 @@ it("hides the empty prompt hint until the last context card is removed", () => {
     })),
   }))
   expect(screen.queryByText(hint)).toBeNull()
-  fireEvent.click(screen.getByLabelText("移除批注 · 道路"))
+  fireEvent.click(screen.getByLabelText("Remove Annotation · 道路"))
   expect(screen.queryByText(hint)).toBeNull()
-  fireEvent.click(screen.getByLabelText("移除批注 · 水面"))
+  fireEvent.click(screen.getByLabelText("Remove Annotation · 水面"))
   expect(screen.getByText(hint)).toBeTruthy()
 })
 
@@ -427,14 +429,14 @@ it.each(["host", "applied", "reply", "failed", "stopped", "unchanged"])(
         options.onToolResult?.("map_apply_transaction", {}, { changed: outcome !== "unchanged" })
       }
       if (outcome === "failed") throw new Error("连接失败")
-      if (outcome === "stopped") fireEvent.click(screen.getByLabelText("停止"))
+      if (outcome === "stopped") fireEvent.click(screen.getByLabelText("Stop"))
       options.onMessage("处理结束")
     })
     try {
       show()
-      fireEvent.click(screen.getByLabelText("发送"))
+      fireEvent.click(screen.getByLabelText("Send"))
       expect(JSON.parse(localStorage.getItem(key) ?? "null")).toEqual(original)
-      await screen.findByLabelText("发送")
+      await screen.findByLabelText("Send")
       expect(run).toHaveBeenCalledOnce()
       expect(JSON.parse(localStorage.getItem(key) ?? "null")).toEqual(outcome === "applied" || outcome === "host" ? [{ ...note, resolved: true }, ...remaining] : original)
     } finally {
@@ -463,21 +465,21 @@ it("keeps the original marker number and edits a submitted note from the map or 
     session.setState({ notes: [note], prompt: "保留要求" })
     show()
     const popup = within(container)
-    const marker = popup.getByLabelText("批注 2: 改为蓝色")
+    const marker = popup.getByLabelText("Note 2: 改为蓝色")
     expect(marker.dataset.anchor).toBe("121,31")
     expect(popup.queryByLabelText(/其他批注/)).toBeNull()
     fireEvent.click(marker)
     expect(map.easeTo).toHaveBeenCalledWith({ center: note.target.anchor })
-    fireEvent.change(popup.getByLabelText("批注内容"), { target: { value: "改为绿色" } })
-    await act(async () => { fireEvent.click(popup.getByText("保存批注")) })
+    fireEvent.change(popup.getByLabelText("Annotation content"), { target: { value: "改为绿色" } })
+    await act(async () => { fireEvent.click(popup.getByText("Save annotation")) })
     const updated = { ...note, text: "改为绿色" }
     expect(JSON.parse(localStorage.getItem(key) ?? "null")).toEqual([other, updated])
     expect(session.getState().notes).toEqual([updated])
-    expect(popup.getByLabelText("批注 2: 改为绿色")).toBeTruthy()
-    fireEvent.click(screen.getByText("批注 · 改为绿色"))
-    expect(popup.getByLabelText<HTMLTextAreaElement>("批注内容").value).toBe("改为绿色")
-    fireEvent.click(popup.getByText("取消"))
-    fireEvent.click(screen.getByLabelText("移除批注 · 改为绿色"))
+    expect(popup.getByLabelText("Note 2: 改为绿色")).toBeTruthy()
+    fireEvent.click(screen.getByText("Annotation · 改为绿色"))
+    expect(popup.getByLabelText<HTMLTextAreaElement>("Annotation content").value).toBe("改为绿色")
+    fireEvent.click(popup.getByText("Cancel"))
+    fireEvent.click(screen.getByLabelText("Remove Annotation · 改为绿色"))
     expect(container.children).toHaveLength(0)
     expect(session.getState().prompt).toBe("保留要求")
     expect(JSON.parse(localStorage.getItem(key) ?? "null")).toEqual([other, updated])
@@ -498,7 +500,7 @@ it("does not consume Escape outside the annotating workbench or on repeat", () =
   right.append(search)
   document.body.append(right)
   try {
-    const toggle = screen.getByLabelText("添加批注")
+    const toggle = screen.getByLabelText("Add annotation")
     fireEvent.click(toggle)
     expect(fireEvent.keyDown(search, { key: "Escape" })).toBe(true)
     expect(fireEvent.keyDown(document.body, { key: "Escape" })).toBe(true)
@@ -530,7 +532,7 @@ it("toggles map annotation from the composer and adds a saved card without sendi
   const { session, show } = setup(map as unknown as import("maplibre-gl").Map)
   session.setState({ prompt: "保持原有配色" })
   show()
-  const toggle = screen.getByRole("button", { name: "添加批注" })
+  const toggle = screen.getByRole("button", { name: "Add annotation" })
   expect(click).toBeUndefined()
   fireEvent.click(toggle)
   expect(toggle.getAttribute("aria-pressed")).toBe("true")
@@ -544,12 +546,12 @@ it("toggles map annotation from the composer and adds a saved card without sendi
   fireEvent.click(toggle)
   act(() => click?.())
   const popup = within(container)
-  fireEvent.change(popup.getByLabelText("批注内容"), { target: { value: "突出河流" } })
+  fireEvent.change(popup.getByLabelText("Note content"), { target: { value: "突出河流" } })
   try {
-    await act(async () => { fireEvent.click(popup.getByText("提交到对话")) })
+    await act(async () => { fireEvent.click(popup.getByText("Submit to chat")) })
     expect(session.getState().notes).toEqual(JSON.parse(localStorage.getItem(key) ?? "null"))
-    expect(screen.getByText("批注 · 突出河流")).toBeTruthy()
-    expect(popup.getByLabelText("批注 1: 突出河流").dataset.anchor).toBe("120,30")
+    expect(screen.getByText("Annotation · 突出河流")).toBeTruthy()
+    expect(popup.getByLabelText("Note 1: 突出河流").dataset.anchor).toBe("120,30")
     expect(toggle.getAttribute("aria-pressed")).toBe("false")
     expect(canvas.style.cursor).toBe("grab")
     expect(session.getState().prompt).toBe("保持原有配色")
@@ -559,7 +561,7 @@ it("toggles map annotation from the composer and adds a saved card without sendi
   }
 })
 
-it.each([["添加图片", "添加图片"], ["截取地图", "截取地图"], ["添加批注", "在地图上添加批注"], ["配图模式：直接执行", "配图模式：直接执行"]])(
+it.each([["Add image", "Add image"], ["Capture map", "Capture map"], ["Add annotation", "Add annotation on map"], ["Cartography mode: Direct execution", "Cartography mode: Direct execution"]])(
   "shows a tooltip on the %s button",
   async (label, hint) => {
     setup({} as import("maplibre-gl").Map).show()
@@ -571,21 +573,21 @@ it.each([["添加图片", "添加图片"], ["截取地图", "截取地图"], ["�
 
 it("keeps the mode picker icon-only when changing modes or selecting several specialists", async () => {
   setup().show()
-  const trigger = screen.getByRole("button", { name: "配图模式：直接执行" })
+  const trigger = screen.getByRole("button", { name: "Cartography mode: Direct execution" })
   expect(trigger.textContent).toBe("")
   expect(trigger.querySelectorAll("svg")).toHaveLength(1)
   fireEvent.keyDown(trigger, { key: "ArrowDown" })
   const menu = within(await screen.findByRole("menu"))
-  expect(menu.getByRole("menuitemradio", { name: "直接执行" }).getAttribute("aria-checked")).toBe("true")
-  expect(menu.getByText("先列出修改，确认后再执行").closest(".whitespace-normal")).toBeTruthy()
-  expect(menu.getByText(/可能收费/).closest(".whitespace-normal")).toBeTruthy()
-  for (const name of ["配色", "标注"]) {
+  expect(menu.getByRole("menuitemradio", { name: "Direct execution" }).getAttribute("aria-checked")).toBe("true")
+  expect(menu.getByText("List changes first, then execute after confirmation").closest(".whitespace-normal")).toBeTruthy()
+  expect(menu.getByText(/may incur charges/).closest(".whitespace-normal")).toBeTruthy()
+  for (const name of ["Color palette", "Labeling"]) {
     const item = menu.getByRole("menuitemcheckbox", { name })
     fireEvent.click(item)
     expect(item.getAttribute("aria-checked")).toBe("true")
   }
-  fireEvent.click(menu.getByRole("menuitemradio", { name: "计划模式" }))
-  const updated = screen.getByRole("button", { name: "配图模式：计划模式 · 配色 · 标注" })
+  fireEvent.click(menu.getByRole("menuitemradio", { name: "Plan mode" }))
+  const updated = screen.getByRole("button", { name: "Cartography mode: Plan mode · Color palette · Labeling" })
   expect(updated.textContent).toBe("")
   expect(updated.querySelectorAll("svg")).toHaveLength(1)
 })
@@ -604,33 +606,33 @@ it.each(["running", "done"] as const)("hides detailed run metrics in the %s tran
   ] })
   show()
   const log = screen.getByRole("log")
-  expect(log.textContent).toContain("配图操作")
-  const task = within(log).getByRole("button", { name: /配图操作.*1 次/ })
+  expect(log.textContent).toContain("Cartography actions")
+  const task = within(log).getByRole("button", { name: /Cartography actions.*1 calls/ })
   expect(task.getAttribute("data-status")).toBe("completed")
   expect(task.closest('[data-from="assistant"]')).toBeTruthy()
   expect(log.textContent).toContain("已检查配色")
-  expect(log.textContent).not.toMatch(/tokens|第 1 轮|思考 12|缓存命中/)
+  expect(log.textContent).not.toMatch(/tokens|第 1 轮|Reasoning 12|Cache hits|思考 12|缓存命中/)
 })
 
 it("requires confirmation for full access and resets permissions in a new chat", async () => {
   const { session, show } = setup()
   show()
-  const open = (mode: string) => fireEvent.keyDown(screen.getByLabelText("授权方式：" + mode), { key: "ArrowDown" })
-  open("请求批准")
-  fireEvent.click(await screen.findByText("帮我批准"))
+  const open = (mode: string) => fireEvent.keyDown(screen.getByLabelText("Approval mode: " + mode), { key: "ArrowDown" })
+  open("Ask for approval")
+  fireEvent.click(await screen.findByText("Assisted approval"))
   expect(session.getState().approval).toBe("assisted")
-  open("帮我批准")
-  const full = await screen.findByRole("menuitemradio", { name: /完全访问权限/ })
+  open("Assisted approval")
+  const full = await screen.findByRole("menuitemradio", { name: /Full access/ })
   expect(full.getAttribute("aria-checked")).toBe("false")
   expect(full.getAttribute("data-variant")).toBe("destructive")
   expect(full.querySelector('[data-slot="dropdown-menu-radio-item-indicator"]')?.classList.contains("text-destructive")).toBe(true)
-  expect(screen.getByRole("menuitemradio", { name: /帮我批准/ }).getAttribute("data-variant")).toBe("default")
+  expect(screen.getByRole("menuitemradio", { name: /Assisted approval/ }).getAttribute("data-variant")).toBe("default")
   fireEvent.click(full)
-  const allow = await screen.findByRole("button", { name: "开启完全访问权限" })
+  const allow = await screen.findByRole("button", { name: "Enable full access" })
   expect(session.getState().approval).toBe("assisted")
   await act(async () => fireEvent.click(allow))
   expect(session.getState().approval).toBe("full")
-  fireEvent.click(screen.getByText("新对话"))
+  fireEvent.click(screen.getByText("New chat"))
   expect(session.getState().approval).toBe("ask")
 })
 
@@ -648,15 +650,15 @@ it("manually compacts a saved chat from the context meter and keeps the unsent d
   vi.stubGlobal("fetch", fetch)
   try {
     show()
-    fireEvent.click(await screen.findByLabelText(/上下文使用比例 \d+%/))
-    fireEvent.click(await screen.findByText("手动压缩上下文"))
-    await screen.findByText("以上对话已压缩")
+    fireEvent.click(await screen.findByLabelText(/Context usage \d+%/))
+    fireEvent.click(await screen.findByText("Compact context manually"))
+    await screen.findByText("Messages above compacted")
     expect(fetch.mock.calls[0][1].body).not.toContain("未发送内容")
     expect(session.getState().prompt).toBe("未发送内容")
     const { readChats, deleteChat } = await import("../lib/cartography-history")
     const saved = readChats(profile.id, "test")[0]
     expect(saved.messages[1].summary).toBe("道路已改绿")
-    expect(saved.messages[1].compression?.steps[0].label).toBe("上下文压缩")
+    expect(saved.messages[1].compression?.steps[0].label).toBe("Context compaction")
     expect(saved.messages[0].content).toBe(messages[0].content)
     deleteChat(profile.id, "test", id)
   } finally {
@@ -681,10 +683,10 @@ it("shows streamed text immediately and saves one assistant message per step", a
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response))
   try {
     show()
-    fireEvent.click(screen.getByLabelText("发送"))
+    fireEvent.click(screen.getByLabelText("Send"))
     delta("道路配色")
     expect(await screen.findByText("道路配色", {}, { timeout: 5000 })).toBeTruthy()
-    expect(screen.getByLabelText("停止")).toBeTruthy()
+    expect(screen.getByLabelText("Stop")).toBeTruthy()
     const { viewport, button, scrollTo } = await scrollUpInChat()
     fireEvent.click(button)
     expect(scrollTo).toHaveBeenCalledWith({ top: 700, behavior: "instant" })
@@ -692,7 +694,7 @@ it("shows streamed text immediately and saves one assistant message per step", a
     await waitFor(() => expect(button.getAttribute("data-active")).toBe("false"))
     delta("已调整", "stop")
     write.close()
-    await screen.findByLabelText("发送")
+    await screen.findByLabelText("Send")
     expect(session.getState().messages).toHaveLength(2)
     const { readChats, removeProfileChats } = await import("../lib/cartography-history")
     expect(readChats(profile.id, "test")[0].messages[1].content).toBe("道路配色已调整")
@@ -702,7 +704,7 @@ it("shows streamed text immediately and saves one assistant message per step", a
   }
 })
 
-it.each(["仅保留方案", "按计划执行", "停止"])("waits for a plan card decision and handles %s", async action => {
+it.each(["Keep plan only", "Execute plan", "Stop"])("waits for a plan card decision and handles %s", async action => {
   const { session, show } = setup()
   const profile = {
     id: crypto.randomUUID(), name: "Test", protocol: "openai" as const, model: "test",
@@ -721,29 +723,29 @@ it.each(["仅保留方案", "按计划执行", "停止"])("waits for a plan card
   vi.stubGlobal("fetch", fetch)
   try {
     show()
-    fireEvent.keyDown(screen.getByLabelText("配图模式：直接执行"), { key: "ArrowDown" })
-    fireEvent.click(await screen.findByRole("menuitemradio", { name: "计划模式" }))
-    fireEvent.click(screen.getByLabelText("发送"))
-    await screen.findByText("按计划执行", {}, { timeout: 5000 })
+    fireEvent.keyDown(screen.getByLabelText("Cartography mode: Direct execution"), { key: "ArrowDown" })
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: "Plan mode" }))
+    fireEvent.click(screen.getByLabelText("Send"))
+    await screen.findByText("Execute plan", {}, { timeout: 5000 })
     expect(screen.getByText("河岸配色")).toBeTruthy()
     expect(screen.getByText("water")).toBeTruthy()
     expect(screen.getByText("使用浅色")).toBeTruthy()
     expect(fetch).toHaveBeenCalledOnce()
     expect(JSON.parse(fetch.mock.calls[0][1].body).tools).toBeUndefined()
     fireEvent.click(screen.getByRole("button", { name: action }))
-    await screen.findByLabelText("发送")
-    expect(screen.queryByText("按计划执行")).toBeNull()
-    const accepted = action === "按计划执行"
+    await screen.findByLabelText("Send")
+    expect(screen.queryByText("Execute plan")).toBeNull()
+    const accepted = action === "Execute plan"
     expect(fetch).toHaveBeenCalledTimes(accepted ? 2 : 1)
     expect(session.getState().prompt).toBe(accepted ? "" : prompt)
     const { readChats, removeProfileChats } = await import("../lib/cartography-history")
     const report = readChats(profile.id, "test")[0].messages[0].report
     expect(report?.plan).toEqual(plan)
-    expect(report?.status).toBe(accepted ? "done" : action === "停止" ? "stopped" : "planned")
+    expect(report?.status).toBe(accepted ? "done" : action === "Stop" ? "stopped" : "planned")
     if (accepted) {
-      fireEvent.click(screen.getByLabelText(/上下文使用比例/))
-      expect(await screen.findByText(/上次请求实测/)).toBeTruthy()
-      expect(screen.getByText(/对话累计/).textContent).toContain((2 * 1286).toLocaleString())
+      fireEvent.click(screen.getByLabelText(/Context usage/))
+      expect(await screen.findByText(/Last request measured/)).toBeTruthy()
+      expect(screen.getByText(/Conversation total/).textContent).toContain((2 * 1286).toLocaleString())
     }
     removeProfileChats(profile.id)
   } finally {

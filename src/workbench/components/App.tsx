@@ -38,24 +38,27 @@ import type { StyleFieldSpec, StyleSpecRoot } from "../../style-spec-types"
 import { MapResources, MapResourcesContext } from "../lib/map-resources"
 import type { WorkbenchRendering } from "../lib/workbench-rendering"
 import type { WorkbenchCartography } from "../lib/workbench-cartography"
+import type { Theme as WorkbenchTheme } from "../ui/components/theme-provider"
 import MapMaplibreGl from "./MapMaplibreGl"
 import LayerList from "./LayerList"
 import LayerEditor from "./LayerEditor"
 import { MapToolLoading } from "./MapToolLoading"
-import { type MapState, type ModalTypes, type SaveStatus } from "./AppToolbar"
+import { type MapState, type ModalTypes, type SaveStatus, type WorkbenchToolbarMenuItem } from "./AppToolbar"
 import AppToolbar from "./AppToolbar"
+import { exportMapPng } from "../lib/export-style"
 import AppLayout from "./AppLayout"
 import AppIconRail from "./AppIconRail"
 
 import i18n from "../i18n"
+import { useTranslation } from "react-i18next"
 import EditorFeedback from "./EditorFeedback"
 import CodeEditor from "./CodeEditor"
 import { lazyModal, lazyPanel } from "./lazy-panel"
 
 const AICartographyPanel = lazyPanel(
   () => import("./AICartographyPanel"),
-  "正在加载 AI 配图…",
-  "无法加载 AI 配图，请重试。",
+  "Loading AI Cartography…",
+  "Could not load AI Cartography. Please retry.",
 )
 const MapDesignTools = lazyPanel(
   () => import("./MapDesignTools"),
@@ -196,10 +199,10 @@ function isMapState(value: string): value is MapState {
 }
 
 const mapTools = [
-  ["ai", "AI 配图", IconSparkles],
-  ["pick", "点选要素改样式", IconPointer],
-  ["notes", "批注历史", IconMessage],
-  ["history", "版本历史", IconHistory],
+  ["ai", "AI Cartography", IconSparkles],
+  ["pick", "Pick feature to style", IconPointer],
+  ["notes", "Note history", IconMessage],
+  ["history", "Version history", IconHistory],
 ] as const
 
 type AppState = {
@@ -214,6 +217,18 @@ type AppState = {
   dirtyMapStyle?: StyleSpecificationWithId
   saveStatus: SaveStatus
   saveTime: string
+  exportingPng?: boolean
+}
+
+export type WorkbenchToolbarContext = {
+  style: StyleSpecificationWithId
+  canEdit: boolean
+  editor: App
+}
+
+export type WorkbenchToolbarActions = {
+  primary?(context: WorkbenchToolbarContext): React.ReactElement | null
+  more?(context: WorkbenchToolbarContext): readonly WorkbenchToolbarMenuItem[]
 }
 
 export type WorkbenchDocument = {
@@ -241,6 +256,8 @@ export type WorkbenchHost = {
   rendering?: WorkbenchRendering
   cartography?: WorkbenchCartography
   notes?: WorkbenchNotes
+  theme?(): WorkbenchTheme | undefined
+  locale?(): string | undefined
   subscribe?(notify: () => void): () => void
   toolsLabel?: string
   onPrompt?(text: string, picked?: PickContext): void
@@ -256,7 +273,7 @@ export type WorkbenchHost = {
   request?(url: string): RequestInit & { url: string }
   fonts?(url: string): Promise<Record<string, string> | undefined>
   MapView?: React.ComponentType<React.ComponentProps<typeof MapMaplibreGl>>
-  actions?(editor: App): React.ReactElement
+  toolbarActions?: WorkbenchToolbarActions
   resourceActions?: Partial<Record<keyof typeof resourcePanels, (context: WorkbenchResourceContext) => React.ReactElement | null>>
   sourceLabels?: Readonly<Record<string, string>> |
     ((sources: StyleSpecification["sources"]) => Readonly<Record<string, string>>)
@@ -546,6 +563,21 @@ export class App extends React.Component<AppProps, AppState> {
     this.toggleModal("export")
   }
 
+  handleExportPng = async () => {
+    const map = this.getMapLibreMap()
+    if (!map || this.state.exportingPng || !this.state.loaded || this.readOnlyPreview) return
+    this.setState({ exportingPng: true })
+    try {
+      await exportMapPng(map, this.state.mapStyle.name)
+    } catch {
+      if (!this.isUnmounted) {
+        this.uiStore.getState().setInfos([i18n.t("Map image could not be exported.")])
+      }
+    } finally {
+      if (!this.isUnmounted) this.setState({ exportingPng: false })
+    }
+  }
+
   getKeyboardShortcuts = () => {
     const shortcuts = [
       {
@@ -675,8 +707,13 @@ export class App extends React.Component<AppProps, AppState> {
     if (this.storage) this.disconnectStorage = this.props.host?.storage?.connect?.(this.storage)
   }
 
+  private onLanguageChanged = () => {
+    if (!this.isUnmounted) this.forceUpdate()
+  }
+
   componentDidMount() {
     this.isUnmounted = false
+    i18n.on("languageChanged", this.onLanguageChanged)
     if (this.storage?.signal.aborted) this.storage = createStorageSession(this.props.host?.storage)
     if (this.ai.lifetime.signal.aborted) this.ai = createCartographySession(this.props.host?.cartography, this.storage)
     this.connectStorage()
@@ -893,6 +930,7 @@ export class App extends React.Component<AppProps, AppState> {
 
   componentWillUnmount() {
     this.isUnmounted = true
+    i18n.off("languageChanged", this.onLanguageChanged)
     this.unsubscribeHost?.()
     window.removeEventListener("pagehide", this.flushStorage)
     this.ai.lifetime.abort()
@@ -1386,9 +1424,9 @@ export class App extends React.Component<AppProps, AppState> {
       (restoring && (this.state.assistantBusy || this.saving)) ||
       Object.keys(ui.draftErrors).length
     )
-      throw new Error("AI_EDITOR_NOT_READY：请等待加载、保存完成或修正样式错误")
+      throw new Error(i18n.t("AI_EDITOR_NOT_READY: Please wait for loading or saving to finish, or fix style errors."))
     if (!Number.isSafeInteger(expectedRevision) || expectedRevision !== this.draftRevision)
-      throw new Error("AI_REVISION_CONFLICT：草稿已经变化，请重新读取当前图层后修改")
+      throw new Error(i18n.t("AI_REVISION_CONFLICT: The draft has changed. Please reload the current layers and try again."))
   }
 
   applyCartography = async (args: Record<string, unknown>) => {
@@ -1398,14 +1436,14 @@ export class App extends React.Component<AppProps, AppState> {
       !args.intentSummary.trim() ||
       args.intentSummary.length > 500
     )
-      throw new Error("AI_INVALID_INPUT：缺少修改说明")
+      throw new Error(i18n.t("AI_INVALID_INPUT: Missing change description."))
     const session = this.ai
     const { applyAIStyle } = await import("../lib/ai-style").catch((cause) => {
       throw new Error(i18n.t("Could not load the style editor. Please retry."), { cause })
     })
     this.assertCartographyRevision(args.expectedRevision)
     if (args.signal instanceof AbortSignal) args.signal.throwIfAborted()
-    if (!session.isCurrent()) throw new Error("AI_SESSION_CHANGED：会话已切换，请重新发送")
+    if (!session.isCurrent()) throw new Error(i18n.t("AI_SESSION_CHANGED: The session has changed. Please send again."))
     const current = this.getDesignSnapshot().style
     const result = applyAIStyle(current, args.transaction)
     if (result.changed) this.onStyleChanged(result.style, { validatedStyle: result.style, editSource: "ai" })
@@ -1426,14 +1464,14 @@ export class App extends React.Component<AppProps, AppState> {
     // Reuse the same revision/readiness guard before accepting a manual code edit or restore.
     this.assertCartographyRevision(expectedRevision, restoring)
     if (validateStyleMin(value).length || JSON.stringify(value).length > 4 * 1024 * 1024)
-      throw new Error("AI_STYLE_INVALID：样式未通过校验")
+      throw new Error(i18n.t("AI_STYLE_INVALID: Style failed validation."))
     if (restoring) {
       const preview = this.state.historyPreview
       const confirmed = await this.props.confirm({
-        title: "恢复为新草稿？",
-        description: "将用所选版本替换当前编辑内容。可以通过撤销回到当前版本。",
-        confirmText: "恢复",
-        cancelText: "取消",
+        title: i18n.t("Restore as new draft?"),
+        description: i18n.t("This will replace the current edits with the selected version. You can undo to return to the current version."),
+        confirmText: i18n.t("Restore"),
+        cancelText: i18n.t("Cancel"),
       })
       if (!confirmed || this.state.historyPreview !== preview) return
       this.assertCartographyRevision(expectedRevision, true)
@@ -1894,8 +1932,8 @@ export class App extends React.Component<AppProps, AppState> {
         {this.state.historyPreview && (
           <div className="absolute top-3 left-1/2 z-10 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-md border border-border bg-popover px-2 py-1 text-body-sm text-popover-foreground shadow-map-float">
             <IconHistory className="size-4 text-primary" />
-            只读预览 · {this.edits ? "历史版本" : "草稿 " + (this.revisionStore.revisions.indexOf(this.state.historyPreview) + 1)}
-            <Button size="xs" variant="secondary" onClick={() => this.setState({ historyPreview: undefined })}>返回当前</Button>
+            {i18n.t("Read-only preview")} · {this.edits ? i18n.t("History version") : i18n.t("Draft {{number}}", { number: this.revisionStore.revisions.indexOf(this.state.historyPreview) + 1 })}
+            <Button size="xs" variant="secondary" onClick={() => this.setState({ historyPreview: undefined })}>{i18n.t("Return to current")}</Button>
           </div>
         )}
       </div>
@@ -2029,7 +2067,6 @@ export class App extends React.Component<AppProps, AppState> {
               mapStyle={mapStyle}
               onUseCurrentView={this.getMapLibreMap() ? this.applyCurrentView : undefined}
               onStyleChanged={this.onStyleChanged}
-              onChangeMetadataProperty={this.onChangeMetadataProperty}
             />
           )
         case "layers":
@@ -2076,7 +2113,6 @@ export class App extends React.Component<AppProps, AppState> {
           isOpen={isOpen.export}
           onOpenToggle={() => this.toggleModal("export")}
           mapStyle={mapStyle}
-          getMap={this.getMapLibreMap}
         />
       ) : null,
       <EditorFeedback
@@ -2123,6 +2159,12 @@ export class App extends React.Component<AppProps, AppState> {
       ) : null,
     ]
 
+    const toolbarContext: WorkbenchToolbarContext = {
+      style: mapStyle,
+      canEdit: this.state.loaded && !this.readOnlyPreview,
+      editor: this,
+    }
+
     return (
       <AppLayout
         storage={this.storage}
@@ -2131,7 +2173,8 @@ export class App extends React.Component<AppProps, AppState> {
         toolbar={
           <AppToolbar
             mapStyle={mapStyle}
-            actions={host?.actions?.(this)}
+            primaryAction={host?.toolbarActions?.primary?.(toolbarContext)}
+            moreActions={host?.toolbarActions?.more?.(toolbarContext)}
             onStyleNameChange={this.handleStyleNameChange}
             previewing={!this.state.loaded || this.readOnlyPreview}
             onTogglePanels={this.state.mapTool ? () => {
@@ -2139,7 +2182,9 @@ export class App extends React.Component<AppProps, AppState> {
               uiState.setPanelsVisible(false)
             } : undefined}
             onSave={this.handleSaveStyle}
-            onExport={this.handleExport}
+            onExportJson={this.handleExport}
+            onExportPng={this.handleExportPng}
+            exportPngDisabled={!this.getMapLibreMap() || !!this.state.exportingPng}
             saveDisabled={
               !this.state.loaded || !!this.state.assistantBusy ||
               this.uiStore.getState().remoteSaving ||
@@ -2156,7 +2201,7 @@ export class App extends React.Component<AppProps, AppState> {
           >
             <div className="flex shrink-0 items-center gap-0 @min-[40rem]/workbench:mx-1 @min-[40rem]/workbench:gap-1 @min-[64rem]/workbench:mx-3">
               <ToggleGroup
-                aria-label="地图工具"
+                aria-label={i18n.t("Map tools")}
                 spacing={1}
                 surface="muted"
                 size="toolbar"
@@ -2165,12 +2210,13 @@ export class App extends React.Component<AppProps, AppState> {
               >
                 {mapTools.map(([key, label, Icon]) => {
                   if (key === "ai" && host && !host.cartography) return null
+                  const translatedLabel = i18n.t(label)
                   return (
-                    <ToggleGroupItem key={key} value={key} aria-label={label}
-                      title={label}
+                    <ToggleGroupItem key={key} value={key} aria-label={translatedLabel}
+                      title={translatedLabel}
                       disabled={key !== this.state.mapTool && !!Object.keys(uiState.draftErrors).length}>
                       <Icon size={14} stroke={1.75} />
-                      <span className="hidden @min-[80rem]/workbench:inline">{label}</span>
+                      <span className="hidden @min-[80rem]/workbench:inline">{translatedLabel}</span>
                     </ToggleGroupItem>
                   )
                 })}
@@ -2181,7 +2227,7 @@ export class App extends React.Component<AppProps, AppState> {
                     toolsOpen: !toolsOpen, editingMode: toolsOpen ? "manual" : "tools",
                     mapTool: null, historyPreview: undefined, layerPreview: undefined,
                   }))}>
-                  {host.toolsLabel ?? "AI 配图"}
+                  {host.toolsLabel ?? i18n.t("AI Cartography")}
                 </Button>
               )}
               <Tooltip content={`${i18n.t("Inspect properties")} (I)`} side="bottom">
@@ -2197,11 +2243,11 @@ export class App extends React.Component<AppProps, AppState> {
                 </Button>
               </Tooltip>
               <Separator orientation="vertical" className="mx-1 hidden h-4 @min-[40rem]/workbench:block" />
-              <Tooltip content="撤销样式修改" side="bottom">
+              <Tooltip content={i18n.t("Undo style change")} side="bottom">
                 <Button
                   variant="ghost"
                   size="icon-sm"
-                  aria-label="撤销样式修改"
+                  aria-label={i18n.t("Undo style change")}
                   disabled={
                     this.revisionStore.currentIdx <= 0 ||
                     !!this.state.historyPreview || !!this.state.assistantBusy ||
@@ -2212,11 +2258,11 @@ export class App extends React.Component<AppProps, AppState> {
                   <IconArrowBackUp size={14} stroke={1.75} />
                 </Button>
               </Tooltip>
-              <Tooltip content="重做样式修改" side="bottom">
+              <Tooltip content={i18n.t("Redo style change")} side="bottom">
                 <Button
                   variant="ghost"
                   size="icon-sm"
-                  aria-label="重做样式修改"
+                  aria-label={i18n.t("Redo style change")}
                   disabled={
                     this.revisionStore.currentIdx >= this.revisionStore.revisions.length - 1 ||
                     !!this.state.historyPreview || !!this.state.assistantBusy ||
@@ -2233,14 +2279,14 @@ export class App extends React.Component<AppProps, AppState> {
         assistant={host?.cartography ? undefined : host?.assistant?.(this)}
         toolKind={currentTool?.[0]}
         toolPanel={currentTool ? (
-          <section aria-label={currentTool[1] + "面板"} className="flex h-full min-h-0 flex-col bg-card">
+          <section aria-label={i18n.t("{{tool}} panel", { tool: i18n.t(currentTool[1]) })} className="flex h-full min-h-0 flex-col bg-card">
             <header className="flex h-11 shrink-0 items-center justify-between border-b border-border px-3">
               <h2 className="m-0! flex items-center gap-2 text-body-md-strong">
                 {React.createElement(currentTool[2], { size: 16, stroke: 1.75, className: "text-primary" })}
-                {currentTool[1]}
+                {i18n.t(currentTool[1])}
               </h2>
-              <Tooltip content="关闭地图工具 (Esc)" side="left">
-                <Button size="icon-xs" variant="ghost" aria-label="关闭地图工具"
+              <Tooltip content={i18n.t("Close map tools (Esc)")} side="left">
+                <Button size="icon-xs" variant="ghost" aria-label={i18n.t("Close map tools")}
                   onClick={() => this.setMapTool(null)}><IconX /></Button>
               </Tooltip>
             </header>
@@ -2348,6 +2394,7 @@ export class App extends React.Component<AppProps, AppState> {
 }
 
 export default function ConfirmableApp(props: Omit<React.ComponentProps<typeof App>, "confirm">) {
+  useTranslation()
   const confirm = useConfirm()
   const [uiStore] = React.useState(() => props.uiStore ?? createEditorUiStore())
   return (

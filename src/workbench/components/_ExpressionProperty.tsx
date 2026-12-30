@@ -43,8 +43,9 @@ function restoredExpression(text: string | undefined, fallback: unknown) {
 }
 
 const ExpressionProperty: React.FC<ExpressionPropertyProps> = (props) => {
+  const { t } = useTranslation()
   const buffer = useWorkbenchBuffer("form", props.fieldType ?? "", props.fieldName)
-  if (buffer.loading) return <div aria-busy="true">正在读取编辑草稿…</div>
+  if (buffer.loading) return <div aria-busy="true">{t("Loading edit draft…")}</div>
   return <ExpressionField key={buffer.key} {...props} buffer={buffer} />
 }
 
@@ -143,7 +144,7 @@ function ExpressionField({
       {specialized ? (
         <StructuredExpressionEditor value={draft} spec={fieldSpec} onChange={changeForm} />
       ) : (
-        <ExpressionForm value={draft} spec={fieldSpec} label="设置规则" onChange={changeForm} />
+        <ExpressionForm value={draft} spec={fieldSpec} label={t("Configure rules")} onChange={changeForm} />
       )}
       {editError && (
         <Alert variant="destructive">
@@ -151,7 +152,7 @@ function ExpressionField({
         </Alert>
       )}
       {fieldName !== "filter" && (
-        <DisclosureSection title="高级表达式">
+        <DisclosureSection title={t("Advanced expression")}>
           <FieldJson
             lintType="expression"
             spec={fieldSpec}

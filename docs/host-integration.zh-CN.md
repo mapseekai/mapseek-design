@@ -101,6 +101,42 @@ async function leave(unmount: () => void) {
 - 作用域应包含账号、项目和文档。无权访问时返回 `null`。通过 `host.subscribe` 的监听器通知刷新或撤权。更换文档或切换工作稿、编辑缓冲的作用域时重新挂载。键、快照、会话记录中均不得写入凭据。
 - 可选的 `storage.files.upload` 接收带名称的 Blob，返回受控引用。`download` 校验权限后返回 Blob。授权和过期时间由服务端管理。不可用的附件会显示失效提示，继续已发送的会话时需重新附加文件。
 
+## 外部主题与语言同步
+
+嵌入工作台本身不提供冗余的主题或语言切换按钮。通过 `host.theme`（`"light" | "dark" | "system"`）和 `host.locale`（如 `"zh-CN"`、`"zh"`、`"en"`）返回当前外观与语言，并在宿主切换时调用 `host.subscribe` 监听器通知工作台实时同步。主题类仅作用于挂载容器及其弹窗 Portal，不会影响宿主的 `document.documentElement`。也可以在 `mountDesignWorkbench` 第四个参数中传入初始 `{ theme, locale }`，或直接调用 `setWorkbenchLocale(locale)`。
+
+```ts
+let theme: "light" | "dark" = "light"
+let locale = "zh-CN"
+const hostThemeLocale = {
+  theme: () => theme,
+  locale: () => locale,
+  subscribe(notify: () => void) {
+    listeners.add(notify)
+    return () => listeners.delete(notify)
+  },
+}
+```
+
+## 顶部工具栏扩展
+
+顶部工具栏右侧在 **保存** 之后仅预留一个主操作位（`toolbarActions.primary`，通常用于 **发布** 按钮）；内置导出（**导出** 分组下的 **样式 JSON** 与 **地图图片 PNG**）以及宿主的其余扩展操作（`toolbarActions.more`）统一收纳在 **更多操作**（`⋯`）下拉菜单中。旧版 `host.actions` 插槽已移除。
+
+```tsx
+import type { WorkbenchToolbarActions } from "@mapseekai/mapseek-design/workbench"
+
+const toolbarActions: WorkbenchToolbarActions = {
+  primary: ({ style, canEdit }) => (
+    <button type="button" disabled={!canEdit} onClick={() => publishStyle(style)}>
+      发布
+    </button>
+  ),
+  more: ({ style }) => [
+    { id: "share", label: "复制分享链接", onSelect: () => copyShareLink(style.id) },
+  ],
+}
+```
+
 ## 项目资源
 
 「添加数据源」「添加字体」「添加图标」各自打开独立弹窗。宿主可分别提供 `resourceActions.sources`、`.fonts` 和 `.icons`。函数返回的 React 元素显示在默认选中的「从项目选择」页签内。可以直接渲染资源列表，也可以返回打开宿主选择器的按钮。宿主管理资源目录、权限和关联数据。「手动添加」沿用原生表单，切换页签时保留已填内容。未提供对应函数或返回 `null` 时，直接显示原生表单，不显示页签。编辑已有资源时仍打开原生编辑器。

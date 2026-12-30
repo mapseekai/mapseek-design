@@ -16,7 +16,7 @@ async function mount(options: Partial<WorkbenchHost> = {}) {
   const root = document.createElement("div")
   document.body.append(root)
   const savedStyle = { version: 8 as const, id: "project", sources: {}, layers: [] }
-  let editor!: Parameters<NonNullable<WorkbenchHost["actions"]>>[0]
+  let editor!: import("./components/App").App
   const host: WorkbenchHost = {
     async createStore(_changed, _confirm, _initial, { open }) {
       open({ savedStyle })
@@ -24,9 +24,11 @@ async function mount(options: Partial<WorkbenchHost> = {}) {
     },
     save: vi.fn(),
     MapView: () => null,
-    actions: app => {
-      editor = app
-      return <button onClick={app.onUndo}>Undo edit</button>
+    toolbarActions: {
+      primary: ({ editor: app }) => {
+        editor = app
+        return <button type="button" onClick={app.onUndo}>Undo edit</button>
+      },
     },
     ...options,
   }
@@ -81,8 +83,11 @@ it("keeps native controls and mounts only the active resource action, with legac
   const action = sources.getByRole("button", { name: "Add project" })
   act(() => editor.uiStore.setState({ sourceNames: { places: "External places" } }))
   fireEvent.click(action)
-  ui.getByRole("button", { name: "More actions" })
-  expect(ui.getByRole("button", { name: /Project places · places/ }).textContent).toMatch(/1 layer/)
+  const sourceCard = ui.getByRole("button", { name: /Project places · places/ })
+  const sourceSection = sourceCard.closest("section")
+  expect(sourceSection).toBeTruthy()
+  if (sourceSection) within(sourceSection).getByRole("button", { name: "More actions" })
+  expect(sourceCard.textContent).toMatch(/1 layer/)
   switchTo("Fonts")
   const fonts = await openAdd("Add font")
   fonts.getByText("Project fonts")

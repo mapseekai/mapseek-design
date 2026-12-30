@@ -38,9 +38,9 @@ it("shows an error inside the tools panel when its module cannot load", async ()
   const app = new App({ confirm: async () => true })
   app.state = { ...app.state, loaded: true, mapTool: "pick" }
   render(app.render().props.toolPanel, { onCaughtError: vi.fn() })
-  expect(screen.getByLabelText("正在加载地图工具").querySelector("[data-mapseek-loading]")).toBeTruthy()
+  expect(screen.getByLabelText("Loading map tools").querySelector("[data-mapseek-loading]")).toBeTruthy()
   expect((await screen.findByRole("alert")).textContent).toContain("Could not open map design tools")
-  expect(screen.queryByLabelText("正在加载地图工具")).toBeNull()
+  expect(screen.queryByLabelText("Loading map tools")).toBeNull()
   expect(screen.getByRole("button", { name: "Retry" })).toBeTruthy()
 })
 

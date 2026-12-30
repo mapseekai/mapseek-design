@@ -36,14 +36,16 @@ async function mount(key: string | null, readNotes?: () => MapNote[]) {
       return vi.fn()
     },
     onPrompt: vi.fn(),
-    actions: app => <button type="button" onClick={() => app.setMapTool("notes")}>Notes</button>,
+    toolbarActions: {
+      primary: ({ editor: app }) => <button type="button" onClick={() => app.setMapTool("notes")}>Notes</button>,
+    },
   }
   let unmount!: () => void
   await act(async () => { unmount = mountDesignWorkbench(root, style, host) })
   cleanup.push(() => { act(() => unmount()); root.remove() })
   const ui = within(root)
   fireEvent.click(ui.getByText("Notes"))
-  await ui.findByLabelText("批注时间线", {}, { timeout: 5000 })
+  await ui.findByLabelText("Notes timeline", {}, { timeout: 5000 })
   return { ui, switchTo(next: string | null) { key = next; notify() } }
 }
 
@@ -57,11 +59,11 @@ it("isolates equal style and note IDs across roots and clears selection on scope
   expect(a.ui.getByText("first project")).toBeTruthy()
   expect(b.ui.getByText("second project")).toBeTruthy()
   expect(a.ui.queryByText("second project")).toBeNull()
-  fireEvent.click(a.ui.getByLabelText("选择批注 1"))
-  expect(a.ui.getByLabelText("选择批注 1").getAttribute("aria-checked")).toBe("true")
+  fireEvent.click(a.ui.getByLabelText("Select note 1"))
+  expect(a.ui.getByLabelText("Select note 1").getAttribute("aria-checked")).toBe("true")
   act(() => a.switchTo("host:b"))
   expect(a.ui.getByText("second project")).toBeTruthy()
-  expect(a.ui.getByLabelText("选择批注 1").getAttribute("aria-checked")).toBe("false")
+  expect(a.ui.getByLabelText("Select note 1").getAttribute("aria-checked")).toBe("false")
   act(() => a.switchTo(null))
   expect(a.ui.queryByText("second project")).toBeNull()
   expect(a.ui.queryByText("standalone")).toBeNull()
@@ -76,7 +78,7 @@ it("merges against the current host reader and leaves the independent style alon
   const { ui } = await mount("host:custom", reader)
   expect(ui.getByText("host snapshot")).toBeTruthy()
   reader.mockReturnValue(current)
-  await act(async () => { fireEvent.click(ui.getByText("标为已处理")) })
+  await act(async () => { fireEvent.click(ui.getByText("Mark as resolved")) })
   expect(JSON.parse(localStorage.getItem("host:custom") ?? "null")).toEqual([
     { ...initial[0], resolved: true }, current[1],
   ])
@@ -97,7 +99,7 @@ it("discards a queued write after returning to the original key", async () => {
   localStorage.setItem("host:a", original)
   localStorage.setItem("host:b", original)
   const a = await mount("host:a")
-  fireEvent.click(a.ui.getByText("标为已处理"))
+  fireEvent.click(a.ui.getByText("Mark as resolved"))
   expect(locks.request).toHaveBeenCalledOnce()
   await act(async () => {
     a.switchTo("host:b")

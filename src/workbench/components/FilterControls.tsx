@@ -1,8 +1,7 @@
-import { Button } from "../ui/components/button"
 import { useTranslation } from "react-i18next"
 import { describeFilter, filterGroup, groupLabels } from "../lib/filter-display"
 import { Tooltip } from "../ui/components/tooltip"
-import { TabsList, TabsTrigger } from "../ui/components/tabs"
+import { Tabs, TabsList, TabsTrigger } from "../ui/components/tabs"
 
 export function useFilterSummary(filter: unknown) {
   const { t } = useTranslation()
@@ -43,19 +42,24 @@ export function FilterModeSwitch({ json, onChange, visualDisabled, jsonDisabled 
 }) {
   const { t } = useTranslation()
   return (
-    <div className="flex rounded-lg bg-muted p-0.5">
-      {[false, true].map((raw) => (
-        <Button
-          key={String(raw)}
-          type="button"
-          aria-pressed={json === raw}
-          disabled={raw ? jsonDisabled : visualDisabled}
-          onClick={() => onChange(raw)}
-          variant="ghost" size="xs" tone="muted" selected={json === raw}
+    <Tabs
+      value={json ? "json" : "visual"}
+      onValueChange={(next) => {
+        if (next === "json" || next === "visual") onChange(next === "json")
+      }}
+    >
+      <TabsList aria-label={t("Editor view")}>
+        <TabsTrigger
+          value="visual"
+          disabled={visualDisabled}
+          title={visualDisabled ? t("Fix JSON errors before switching to Visual.") : undefined}
         >
-          {raw ? "JSON" : t("Visual")}
-        </Button>
-      ))}
-    </div>
+          {t("Visual")}
+        </TabsTrigger>
+        <TabsTrigger value="json" disabled={jsonDisabled}>
+          JSON
+        </TabsTrigger>
+      </TabsList>
+    </Tabs>
   )
 }

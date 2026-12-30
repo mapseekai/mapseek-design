@@ -1,5 +1,6 @@
 import { Button } from "../../components/button"
 import * as React from "react"
+import { useTranslation } from "react-i18next"
 import { IconMap2, IconSearch, IconWorld, type Icon as TablerIcon } from "@tabler/icons-react"
 import { cn } from "../../lib/utils"
 import { InputGroup, InputGroupAddon, InputGroupInput } from "../../components/input-group"
@@ -8,13 +9,13 @@ import { buildCrsList } from "./built-in-crs"
 import type { CrsItem, CrsPickerLabels, CrsPickerProps } from "./types"
 
 const DEFAULT_CRS_PICKER_LABELS: CrsPickerLabels = {
-  title: "坐标参考系",
-  searchLabel: "搜索坐标参考系",
-  searchPlaceholder: "搜索 EPSG 或名称…",
-  listLabel: "坐标参考系",
-  noResults: "未找到匹配的坐标系",
-  geographic: "球面坐标系",
-  projected: "平面坐标系",
+  title: "Coordinate Reference System",
+  searchLabel: "Search coordinate reference system",
+  searchPlaceholder: "Search EPSG or name…",
+  listLabel: "Coordinate Reference System",
+  noResults: "No matching coordinate systems found",
+  geographic: "Geographic CRS",
+  projected: "Projected CRS",
 }
 
 // ── search filter ─────────────────────────────────────────────────────────────
@@ -36,7 +37,17 @@ export function CrsPicker({
   className,
   labels: labelsProp,
 }: CrsPickerProps) {
-  const labels = resolveLabels(DEFAULT_CRS_PICKER_LABELS, labelsProp)
+  const { t } = useTranslation()
+  const defaultLabels = React.useMemo<CrsPickerLabels>(() => ({
+    title: t(DEFAULT_CRS_PICKER_LABELS.title),
+    searchLabel: t(DEFAULT_CRS_PICKER_LABELS.searchLabel),
+    searchPlaceholder: t(DEFAULT_CRS_PICKER_LABELS.searchPlaceholder),
+    listLabel: t(DEFAULT_CRS_PICKER_LABELS.listLabel),
+    noResults: t(DEFAULT_CRS_PICKER_LABELS.noResults),
+    geographic: t(DEFAULT_CRS_PICKER_LABELS.geographic),
+    projected: t(DEFAULT_CRS_PICKER_LABELS.projected),
+  }), [t])
+  const labels = resolveLabels(defaultLabels, labelsProp)
   const [uncontrolledValue, setUncontrolledValue] = React.useState<string | null>(
     defaultValue ?? null,
   )
@@ -202,6 +213,12 @@ function CrsRow({
   onSelect: (epsg: string) => void
   onKeyDown: React.KeyboardEventHandler<HTMLButtonElement>
 }) {
+  const { t, i18n } = useTranslation()
+  const description = item.description
+    ? typeof i18n?.exists === "function" && i18n.exists(item.description)
+      ? t(item.description)
+      : item.description
+    : undefined
   return (
     <Button
       type="button"
@@ -217,7 +234,7 @@ function CrsRow({
       <span className="font-mono text-body-md-strong leading-snug">{item.epsg}</span>
       <span title={item.name} className="mt-0.5 max-w-full truncate font-mono text-body-sm leading-snug text-muted-foreground group-aria-pressed/crs:text-primary">
         {item.name}
-        {item.description && ` · ${item.description}`}
+        {description && ` · ${description}`}
       </span>
     </Button>
   )

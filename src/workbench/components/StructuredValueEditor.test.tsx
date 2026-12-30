@@ -9,14 +9,19 @@ import { validateSpecValue, maplibreStyleSpec as latest } from "../../index"
 import { useEditorUiStore } from "../lib/store/editor-ui-store"
 import { ProjectionEditor, StructuredExpressionEditor } from "./StructuredValueEditor"
 
+const { t } = vi.hoisted(() => ({
+  t: (key: string, params?: Record<string, unknown>) =>
+    params ? key.replace(/\{\{(\w+)\}\}/g, (_, k: string) => String(params[k] ?? "")) : key,
+}))
+
 vi.mock("../i18n", () => ({
   default: {
-    t: (key: string) => key,
+    t,
   },
 }))
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
-    t: (key: string) => key,
+    t,
     i18n: {
       dir: () => "ltr",
     },
@@ -24,8 +29,8 @@ vi.mock("react-i18next", () => ({
   Trans: ({ children }: { children?: ReactNode }) => children,
   withTranslation:
     () =>
-    <P extends object>(C: ComponentType<P & { t: (key: string) => string }>) =>
-    (props: P) => <C {...props} t={(key: string) => key} />,
+    <P extends object>(C: ComponentType<P & { t: (key: string, params?: Record<string, unknown>) => string }>) =>
+    (props: P) => <C {...props} t={t} />,
 }))
 describe("spec-alignment", () => {
   const radius = latest.paint_circle["circle-radius"]
@@ -213,7 +218,7 @@ describe("spec-alignment", () => {
     expect(Object.values(useEditorUiStore.getState().draftErrors).flat()).toEqual([])
     fireEvent.change(
       screen.getByRole("textbox", {
-        name: "图标名称",
+        name: "Icon name",
       }),
       {
         target: {
@@ -223,7 +228,7 @@ describe("spec-alignment", () => {
     )
     fireEvent.blur(
       screen.getByRole("textbox", {
-        name: "图标名称",
+        name: "Icon name",
       }),
     )
     expect(onChange).toHaveBeenLastCalledWith(["format", ["image", "other"], {}])
@@ -265,7 +270,7 @@ describe("spec-alignment", () => {
     )
     expect(
       screen.queryByRole("button", {
-        name: "添加规则",
+        name: "Add rule",
       }),
     ).toBeNull()
     expect(
@@ -275,9 +280,9 @@ describe("spec-alignment", () => {
         }) as HTMLInputElement
       ).value,
     ).toBe(" suffix")
-    fireEvent.click(screen.getByRole("button", { name: "Text section 1 · 1 条条件规则" }))
+    fireEvent.click(screen.getByRole("button", { name: "Text section 1 · 1 conditional rules" }))
     const output = await screen.findByRole("textbox", {
-      name: "输出值 1",
+      name: "Output value 1",
     })
     fireEvent.change(output, {
       target: {

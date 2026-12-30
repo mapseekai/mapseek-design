@@ -2,6 +2,7 @@
 
 import Color from "color"
 import { IconColorPicker } from "@tabler/icons-react"
+import { useTranslation } from "react-i18next"
 import { Slider as SliderPrimitive } from "@base-ui/react/slider"
 import {
   type ComponentProps,
@@ -225,15 +226,19 @@ export const ColorPickerSelection = memo(({ className, ...props }: ColorPickerSe
     }
   }, [isDragging, handlePointerMove])
 
+  const { t } = useTranslation()
   return (
     <div
       role="slider"
       tabIndex={0}
-      aria-label="Color saturation and lightness"
+      aria-label={t("Color saturation and lightness")}
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={Math.round(saturation)}
-      aria-valuetext={`Saturation ${Math.round(saturation)}%, lightness ${Math.round(lightness)}%`}
+      aria-valuetext={t("Saturation {{saturation}}%, lightness {{lightness}}%", {
+        saturation: Math.round(saturation),
+        lightness: Math.round(lightness),
+      })}
       className={cn("bg-dynamic relative size-full cursor-crosshair touch-none rounded-md select-none focus-visible:ring-(length:--focus-ring-width) focus-visible:ring-ring/20 focus-visible:outline-none", className)}
       onKeyDown={(event) => {
         const step = event.shiftKey ? 10 : 1
@@ -388,12 +393,13 @@ export const ColorPickerEyeDropper = ({
     }
   }
 
+  const { t } = useTranslation()
   const fallbackColor = Color.hsl(hue, saturation, lightness).hex()
 
   return (
     <>
       <Button
-        aria-label="Pick color"
+        aria-label={t("Pick color")}
         className={cn("shrink-0", className)}
         onClick={handleEyeDropper}
         size="icon"
@@ -423,14 +429,15 @@ export type ColorPickerOutputProps = {
 const formats = ["hex", "rgb", "css", "hsl"]
 
 export const ColorPickerOutput = ({ className }: ColorPickerOutputProps) => {
+  const { t } = useTranslation()
   const { mode, setMode } = useColorPicker()
 
   return (
     <Select
-      aria-label="Color format"
+      aria-label={t("Color format")}
       onValueChange={setMode}
       value={mode}
-      placeholder="Mode"
+      placeholder={t("Mode")}
       className={cn("h-8 w-20 shrink-0", className)}
     >
       {formats.map((format) => (

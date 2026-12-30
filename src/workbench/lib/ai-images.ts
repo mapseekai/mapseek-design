@@ -1,4 +1,5 @@
 import type { Map as MapLibreMap } from "maplibre-gl"
+import i18n from "../i18n"
 
 export type MapImage = { data: string; label: string }
 export const MAX_IMAGES = 4
@@ -40,21 +41,24 @@ export function captureMap(
       else reject(new Error("Missing captured map image"))
     }
     const abort = () => finish(signal.reason ?? new DOMException("Canceled", "AbortError"))
-    const removed = () => finish(new Error("MAP_REMOVED：地图已经关闭"))
+    const removed = () => finish(new Error(i18n.t("MAP_REMOVED: Map has been closed")))
     const capture = () => {
       try {
         if (!map.loaded() || map.isMoving()) return
         const source = map.getCanvas()
         finish(undefined, {
           data: imageData(source, source.width, source.height),
-          label: `地图截图 · 草稿 ${revision} · ${JSON.stringify(mapViewport(map))}`,
+          label: i18n.t("Map screenshot · Draft {{revision}} · {{viewport}}", {
+            revision,
+            viewport: JSON.stringify(mapViewport(map)),
+          }),
         })
       } catch (error) {
         finish(error)
       }
     }
     const timer = setTimeout(
-      () => finish(new Error("MAP_CAPTURE_TIMEOUT：地图资源尚未加载完成，请重试")),
+      () => finish(new Error(i18n.t("MAP_CAPTURE_TIMEOUT: Map resources are still loading. Please try again."))),
       10_000,
     )
     if (signal.aborted) return abort()
@@ -85,7 +89,7 @@ function imageData(source: CanvasImageSource, width: number, height: number) {
 
 export async function readMapImage(file: File, signal?: AbortSignal): Promise<MapImage> {
   if (!/^image\/(png|jpeg|webp)$/.test(file.type) || file.size > 10 * 1024 * 1024)
-    throw new Error("AI_IMAGE_INVALID：请选择 10 MB 以内的 PNG、JPEG 或 WebP 图片")
+    throw new Error(i18n.t("AI_IMAGE_INVALID: Choose a PNG, JPEG, or WebP image under 10 MB"))
   signal?.throwIfAborted()
   const bitmap = await createImageBitmap(file)
   try {

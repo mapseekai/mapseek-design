@@ -1,6 +1,7 @@
 "use client"
 
 import { type ComponentProps, createContext, useContext, useMemo } from "react"
+import { useTranslation } from "react-i18next"
 
 import { cn } from "../lib/utils"
 import { Button } from "../components/button"
@@ -87,6 +88,7 @@ export const Context = ({
 }
 
 const ContextIcon = () => {
+  const { t } = useTranslation()
   const { usedTokens, maxTokens } = useContextValue()
   const circumference = 2 * Math.PI * ICON_RADIUS
   const ratio = maxTokens > 0 ? Math.min(1, Math.max(0, usedTokens / maxTokens)) : 0
@@ -94,7 +96,7 @@ const ContextIcon = () => {
 
   return (
     <svg
-      aria-label="Model context usage"
+      aria-label={t("Model context usage")}
       height="20"
       role="img"
       viewBox={`0 0 ${ICON_VIEWBOX} ${ICON_VIEWBOX}`}

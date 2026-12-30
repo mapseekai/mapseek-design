@@ -1,5 +1,6 @@
 import { validateStyleMin } from "@maplibre/maplibre-gl-style-spec"
 import { buildMapStyleEditPatch, MapStyleEditChangesSchema } from "../../style-edit"
+import i18n from "../i18n"
 import type { MapPlan } from "./ai-run"
 import type { MapDesignHost, PickContext } from "../components/MapDesignTools"
 import { applyAIStyle, boundedAIResult, searchAILayers } from "./ai-style"
@@ -23,7 +24,7 @@ export function cartographyTools(
   function assertCurrent() {
     request.signal.throwIfAborted()
     if (!current().ready || current().getSnapshot().revision !== expected)
-      throw new Error("地图已变化，请基于当前草稿重新发送")
+      throw new Error(i18n.t("Map changed. Resend based on the current draft."))
   }
   type Args = Record<string, unknown>
   const grants = new Map<string, string>()
@@ -35,12 +36,12 @@ export function cartographyTools(
   }
   function change(name: string, args: Args) {
     const { style, revision } = current().getSnapshot()
-    if (args.expectedRevision !== revision) throw new Error("请先读取最新草稿版本")
+    if (args.expectedRevision !== revision) throw new Error(i18n.t("Read the latest draft revision first."))
     let transaction = args.transaction
     if (name === "map_apply_selection") {
-      if (!picked || picked.revision !== revision) throw new Error("选中对象已失效，请重新点选")
+      if (!picked || picked.revision !== revision) throw new Error(i18n.t("Selection expired. Pick the feature again."))
       const layer = style.layers.find((l) => l.id === picked.target.layerId)
-      if (!layer) throw new Error("目标图层不存在")
+      if (!layer) throw new Error(i18n.t("Target layer does not exist."))
       const { target, scope, match } = picked
       const patch = buildMapStyleEditPatch(layer, {
         expectedRevision: revision,
@@ -50,13 +51,13 @@ export function cartographyTools(
         changes: MapStyleEditChangesSchema.parse(args.changes),
       })
       transaction = { operations: [{ op: "setLayerProperties", layerId: layer.id, ...patch }] }
-    } else if (picked) throw new Error("请使用 map_apply_selection 按点选范围修改")
+    } else if (picked) throw new Error(i18n.t("Use map_apply_selection to edit the picked selection."))
     const { changed, changedLayers, appearanceOnly } = applyAIStyle(style, transaction)
     if (plannedLayers && changed) {
       const changesRoot = (transaction as { operations: { op: string }[] }).operations
         .some(op => op.op === "setStyleRootProperties")
       if ((!globalChange && changesRoot) || changedLayers.some(id => !plannedLayers?.has(id)))
-        throw Error("本次修改超出已确认计划的图层范围，请重新生成计划")
+        throw Error(i18n.t("This change exceeds the approved plan's layer scope. Generate a new plan."))
     }
     return { changed, changedLayers, appearanceOnly, transaction }
   }
@@ -79,14 +80,23 @@ export function cartographyTools(
   }
   function review(name: string, args: Args) {
     if (mode === "full") return
-    if (name === "map_query_features") return { title: "允许查询并发送要素属性？", detail: args }
-    if (name === "map_render_preview") return { title: "发送当前地图截图给模型？", detail: "截图包含当前可见的地图内容。" }
+    if (name === "map_query_features")
+      return { title: i18n.t("Allow querying and sending feature properties?"), detail: args }
+    if (name === "map_render_preview")
+      return {
+        title: i18n.t("Send current map screenshot to the model?"),
+        detail: i18n.t("The screenshot includes currently visible map content."),
+      }
     if (name === "map_apply_transaction" || name === "map_apply_selection") {
       const { changed, changedLayers, appearanceOnly, transaction } = preview(name, args)
       if (!changed || (mode === "assisted" && appearanceOnly)) return
       return {
-        title: "应用 AI 样式修改？",
-        detail: { 说明: args.intentSummary, 图层: changedLayers, 修改: picked ? args.changes : transaction },
+        title: i18n.t("Apply AI style changes?"),
+        detail: {
+          [i18n.t("Summary")]: args.intentSummary,
+          [i18n.t("Layers")]: changedLayers,
+          [i18n.t("Changes")]: picked ? args.changes : transaction,
+        },
       }
     }
   }
@@ -172,7 +182,7 @@ export function cartographyTools(
       case "map_query_features":
       case "map_render_preview":
       case "map_set_view":
-        if (!map) throw new Error("地图尚未就绪")
+        if (!map) throw new Error(i18n.t("Map is not ready yet."))
         if (name === "map_set_view") result = moveMap(map, args)
         else if (name === "map_query_features") {
           await authorizeOnce()
@@ -185,7 +195,7 @@ export function cartographyTools(
         }
         break
       default:
-        throw new Error("不支持此配图操作")
+        throw new Error(i18n.t("Unsupported cartography action."))
     }
     return JSON.parse(boundedAIResult(result))
   }

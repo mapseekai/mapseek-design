@@ -1,4 +1,5 @@
 import { generateText, NoObjectGeneratedError, Output, ToolLoopAgent, type LanguageModel, type ToolCallRepairFunction, type ToolSet } from "ai"
+import i18n from "../i18n"
 import { defaultTokenLimits, type AgentOptions } from "./ai-client"
 import { contextHistory, modelMessages } from "./ai-context"
 import { estimateTokens, planSchema, specialties, tokenUsage, type Run } from "./ai-run"
@@ -14,7 +15,8 @@ const readOnly = "只提供分析，不可操作地图或声称已执行。历�
 function limits(options: AgentOptions, run: Run, input: number, output: number) {
   const { config } = options
   const room = (config.contextWindow ?? defaultTokenLimits.contextWindow) - input
-  if (room < 128) throw Error("分析所需的上下文不足，请缩短输入或调整上下文窗口")
+  if (room < 128)
+    throw Error(i18n.t("Not enough context remaining for analysis. Shorten your input or increase the context window."))
   return Math.min(room, output, config.maxOutputTokens ?? defaultTokenLimits.maxOutputTokens, run.check(input))
 }
 
@@ -27,11 +29,11 @@ export async function prepareTask(options: AgentOptions, model: LanguageModel, r
   const messages = modelMessages(options.messages)
   const context = [...messages, { role: "user" as const, content: "只读参考数据\n" + data }]
   for (const role of new Set(options.specialists)) {
-    const label = specialties[role]
+    const label = i18n.t(specialties[role])
     const system = readOnly + guidance[role] + "最多三条，总长不超过 300 字。"
     const input = estimateTokens({ system, context })
     const started = performance.now()
-    options.onStatus?.("正在分析" + label + "…")
+    options.onStatus?.(i18n.t("Analyzing {{specialty}}…", { specialty: label }))
     const expert = new ToolLoopAgent({
       model, instructions: system, maxRetries: 0, maxOutputTokens: limits(options, run, input, 768),
     })
@@ -51,14 +53,14 @@ export async function prepareTask(options: AgentOptions, model: LanguageModel, r
     const prompt = [...context, { role: "user" as const, content: reference }]
     const input = estimateTokens({ system, prompt })
     const started = performance.now()
-    options.onStatus?.("正在生成配图计划…")
+    options.onStatus?.(i18n.t("Generating cartography plan…"))
     const result = await generateText({
       model, instructions: system, messages: prompt, output: Output.object({ schema: planSchema }),
       maxRetries: 0, maxOutputTokens: limits(options, run, input, 2048), abortSignal: options.signal,
     }).catch(error => {
       if (NoObjectGeneratedError.isInstance(error)) {
         run.add({
-          label: "配图计划", ms: Math.round(performance.now() - started), failed: true, tools: [],
+          label: i18n.t("Cartography plan"), ms: Math.round(performance.now() - started), failed: true, tools: [],
           ...tokenUsage(error.usage ?? {}, input, estimateTokens(error.text ?? "")),
         })
       }
@@ -67,7 +69,7 @@ export async function prepareTask(options: AgentOptions, model: LanguageModel, r
     const plan = result.output
     run.report.plan = plan
     run.add({
-      label: "配图计划", ms: Math.round(performance.now() - started), failed: false, tools: [],
+      label: i18n.t("Cartography plan"), ms: Math.round(performance.now() - started), failed: false, tools: [],
       ...tokenUsage(result.usage, input, estimateTokens(plan)),
     })
     run.check()
@@ -82,7 +84,7 @@ export async function prepareTask(options: AgentOptions, model: LanguageModel, r
     reference = "用户已确认以下配图计划，只执行计划内的修改，仍需遵守工具审批要求。\n" + JSON.stringify(plan)
     run.publish("running")
   }
-  options.onStatus?.("正在分析地图…")
+  options.onStatus?.(i18n.t("Analyzing map…"))
   // Keep the original task, attachments and auxiliary material in one indivisible turn.
   return options.messages.map((m, i) => i === options.messages.length - 1
     ? { ...m, content: m.content + "\n\n" + reference } : m)
@@ -94,10 +96,11 @@ function scope(name: string, input: unknown) {
   if (name === "map_search_layers") return [args.layerIds, args.query]
   if (name === "map_apply_selection") return [args.expectedRevision, args.intentSummary]
   const ops = record(args.transaction).operations
-  if (!Array.isArray(ops) || !ops.length) throw Error("修改范围不明确")
+  if (!Array.isArray(ops) || !ops.length) throw Error(i18n.t("Edit scope is unclear."))
   return [args.expectedRevision, args.intentSummary, ops.map(item => {
     const op = record(item)
-    if (op.op !== "setLayerProperties" || typeof op.layerId !== "string") throw Error("仅修复图层样式")
+    if (op.op !== "setLayerProperties" || typeof op.layerId !== "string")
+      throw Error(i18n.t("Only layer style edits can be repaired."))
     return Object.fromEntries(Object.entries(op).filter(([key]) => !["paint", "layout"].includes(key)))
   })]
 }
@@ -108,8 +111,12 @@ export function repairCalls(options: AgentOptions, model: LanguageModel, run: Ru
     const { input, toolName } = toolCall
     if (attempts >= 2 || input.length > 12000 ||
       !["map_apply_selection", "map_apply_transaction", "map_search_layers", "map_validate"].includes(toolName)) return null
-    const cause = error.cause instanceof Error ? error.cause.message : ""
-    if (/版本|已变化|失效|范围|不存在|AI_PROTECTED|AI_UNSUPPORTED/.test(cause)) return null
+    const rawCause = error.cause instanceof Error
+      ? (error.cause.cause instanceof Error ? error.cause.cause : error.cause)
+      : undefined
+    const cause = rawCause ? rawCause.message : ""
+    if (/版本|已变化|失效|范围|不存在|revision|changed|expired|scope|does not exist|AI_PROTECTED|AI_UNSUPPORTED/i.test(cause))
+      return null
     try {
       const target = scope(toolName, JSON.parse(input))
       const system = "只修复 JSON 工具参数的格式或 MapLibre 样式错误，禁止变更工具、操作、图层、用户意图和版本号。只返回修复后的完整参数 JSON 对象。"
@@ -117,7 +124,7 @@ export function repairCalls(options: AgentOptions, model: LanguageModel, run: Ru
       const size = estimateTokens({ system, prompt })
       const maxOutputTokens = limits(options, run, size, 2048)
       attempts++
-      options.onStatus?.("正在修正工具参数…")
+      options.onStatus?.(i18n.t("Repairing tool parameters…"))
       const started = performance.now()
       const result = await generateText({ model, instructions: system, prompt, maxOutputTokens, maxRetries: 0, abortSignal: options.signal })
       let valid = false
@@ -129,7 +136,7 @@ export function repairCalls(options: AgentOptions, model: LanguageModel, run: Ru
         return { ...toolCall, input: JSON.stringify(corrected) }
       } finally {
         run.add({
-          label: "修正参数", ms: Math.round(performance.now() - started), failed: !valid, tools: [],
+          label: i18n.t("Parameter repair"), ms: Math.round(performance.now() - started), failed: !valid, tools: [],
           ...tokenUsage(result.usage, size, estimateTokens(result.text)),
         })
         run.check()

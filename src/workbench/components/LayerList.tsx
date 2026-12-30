@@ -345,8 +345,8 @@ const LayerListContainerInternal: React.FC<LayerListContainerInternalProps> = ({
               </Button>
             </Tooltip>
           )}
-          <Tooltip content="新建分组">
-            <Button type="button" variant="ghost-primary" size="icon-sm" aria-label="新建分组"
+          <Tooltip content={t("New group")}>
+            <Button type="button" variant="ghost-primary" size="icon-sm" aria-label={t("New group")}
               onClick={() => {
                 setTypeFilter(null)
                 clearSearch()

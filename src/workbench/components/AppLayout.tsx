@@ -123,7 +123,11 @@ const AppLayout: React.FC<AppLayoutInternalProps> = ({
             style={toolWidth === null ? undefined : { "--tool-width": toolWidth + "px" } as React.CSSProperties}
             className={cn(
               "relative h-tool-panel min-h-0 shrink-0 border-t border-border @min-[40rem]/workbench:h-full @min-[40rem]/workbench:min-w-80 @min-[40rem]/workbench:shrink @min-[40rem]/workbench:border-t-0 @min-[40rem]/workbench:border-s",
-              toolWidth === null ? "@min-[40rem]/workbench:w-80 @min-[80rem]/workbench:w-88" : "@min-[40rem]/workbench:w-(--tool-width)",
+              toolWidth === null
+                ? toolKind === "ai"
+                  ? "@min-[40rem]/workbench:w-88 @min-[64rem]/workbench:w-108 @min-[80rem]/workbench:w-panel-ai"
+                  : "@min-[40rem]/workbench:w-80 @min-[80rem]/workbench:w-88"
+                : "@min-[40rem]/workbench:w-(--tool-width)",
             )}
           >
             {toolPanel}

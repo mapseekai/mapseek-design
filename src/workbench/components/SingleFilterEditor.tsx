@@ -77,7 +77,7 @@ export default class SingleFilterEditor extends React.Component<SingleFilterEdit
           <InputAutocomplete
             controlSize="sm"
             emptyText={i18n.t("No results found.")}
-            aria-label={compact || inline ? "字段" : "key"}
+            aria-label={compact || inline ? i18n.t("Field") : "key"}
             value={propertyName}
             options={this.context}
             onChange={(newPropertyName = "") =>
@@ -87,7 +87,7 @@ export default class SingleFilterEditor extends React.Component<SingleFilterEdit
         }
         operator={
           <InputSelect
-            aria-label={compact || inline ? "判断" : "function"}
+            aria-label={compact || inline ? i18n.t("Operator") : "function"}
             value={filterOp}
             onChange={(newFilterOp: string) =>
               this.onFilterPartChanged(newFilterOp, propertyName, filterArgs)
@@ -98,14 +98,14 @@ export default class SingleFilterEditor extends React.Component<SingleFilterEdit
                     op,
                     (
                       {
-                        "==": "等于",
-                        "!=": "不等",
+                        "==": i18n.t("Equals"),
+                        "!=": i18n.t("Not equals"),
                         "<=": "≤",
                         ">=": "≥",
-                        has: "存在",
-                        "!has": "缺失",
-                        in: "属于",
-                        "!in": "排除",
+                        has: i18n.t("Field exists"),
+                        "!has": i18n.t("Missing"),
+                        in: i18n.t("In"),
+                        "!in": i18n.t("Not in"),
                       } as Record<string, string>
                     )[op] ?? op,
                   ])

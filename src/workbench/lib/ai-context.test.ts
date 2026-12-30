@@ -58,7 +58,7 @@ it("rolls an existing summary forward on Anthropic without replaying archived me
 it("preserves the transcript when a summary is empty or cancelled", async () => {
   const fetch = setup().mockResolvedValue(reply(""))
   const controller = new AbortController()
-  await expect(compactHistory(config, history, [], controller.signal)).rejects.toThrow("完整摘要")
+  await expect(compactHistory(config, history, [], controller.signal)).rejects.toThrow("complete summary")
   controller.abort()
   await expect(compactHistory(config, history, [], controller.signal)).rejects.toThrow()
   expect(fetch).toHaveBeenCalledOnce()

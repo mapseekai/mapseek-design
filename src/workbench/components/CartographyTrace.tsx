@@ -1,4 +1,6 @@
 import type { ReactNode } from "react"
+import { useTranslation } from "react-i18next"
+import i18n from "../i18n"
 import { Task, TaskContent, TaskItem, TaskTrigger } from "../ui/ai-elements/task"
 import type { AIMessage } from "../lib/ai-client"
 import { toolLabels } from "../lib/ai-tool-labels"
@@ -11,42 +13,46 @@ export function describeStep(name: string, args: Record<string, unknown>, result
   const failures = Array.isArray(data.errors) ? data.errors : []
   const reason = typeof data.error === "string" ? data.error.replace(/^AI_[A-Z_]+[：:]\s*/, "").slice(0, 480) : ""
   const error = reason || (data.valid === false || (name === "map_validate" && failures.length)
-    ? "样式校验未通过"
-    : name === "map_validate" && data.valid !== true ? "未收到样式校验结果" : undefined)
-  const label = toolLabels[name] ?? "地图操作"
+    ? i18n.t("Style validation failed")
+    : name === "map_validate" && data.valid !== true ? i18n.t("No style validation result received") : undefined)
+  const label = i18n.t(toolLabels[name] ?? "Map action")
   let title = label
-  let detail = "已完成"
+  let detail = i18n.t("Completed")
   if (name === "map_search_layers") {
+    const sep = i18n.t(", ")
     const ids = Array.isArray(args.layerIds) ? args.layerIds.filter((x) => typeof x === "string") : []
     const query = typeof args.query === "string" ? args.query : ""
-    title = query || ids.join("、") || "全部图层"
+    title = query || ids.join(sep) || i18n.t("All layers")
     const layers = Array.isArray(data.layers) ? data.layers.map((l) => l.id) : []
     const offset = Number(args.offset) || 0
     detail = [
-      query && "关键词 " + query,
-      ids.length ? "指定图层 " + ids.join("、") : "",
-      `起始位置 ${offset} · 每次最多 ${args.limit ?? 20} 个`,
-      !error && `共匹配 ${data.total ?? layers.length} 个，返回 ${layers.length} 个`,
+      query && i18n.t("Keyword {{query}}", { query }),
+      ids.length ? i18n.t("Specified layers {{ids}}", { ids: ids.join(sep) }) : "",
+      i18n.t("Offset {{offset}} · Max {{limit}} per page", { offset, limit: args.limit ?? 20 }),
+      !error && i18n.t("Matched {{total}}, returned {{count}}", { total: data.total ?? layers.length, count: layers.length }),
       ...layers,
     ]
       .filter(Boolean)
       .join("\n")
   } else if (name === "map_get_context")
-    detail = `${data.name || "当前地图"} · ${data.layerCount ?? 0} 个图层`
+    detail = i18n.t("{{name}} · {{count}} layers", {
+      name: data.name || i18n.t("Current map"),
+      count: data.layerCount ?? 0,
+    })
   else if (name === "map_validate")
-    detail = error ? failures.join("\n") : "样式校验通过"
+    detail = error ? failures.join("\n") : i18n.t("Style validation passed")
   else if (name.startsWith("map_apply_"))
     detail = [
       args.intentSummary,
-      data.changed === false ? "样式无变化" : null,
+      data.changed === false ? i18n.t("No style changes") : null,
       ...(Array.isArray(data.changedLayers) ? data.changedLayers : []),
     ]
       .filter(Boolean)
       .join("\n")
-  else if (name === "map_set_view") detail = String(args.action ?? "视图已更新")
-  else if (name === "map_render_preview") detail = "已截取当前地图视图"
+  else if (name === "map_set_view") detail = String(args.action ?? i18n.t("View updated"))
+  else if (name === "map_render_preview") detail = i18n.t("Captured current map view")
   else if (name === "map_query_features" && Array.isArray(data.features))
-    detail = `返回 ${data.features.length} 个要素`
+    detail = i18n.t("Returned {{count}} features", { count: data.features.length })
   return {
     name,
     title: title.slice(0, 200),
@@ -56,12 +62,13 @@ export function describeStep(name: string, args: Record<string, unknown>, result
 }
 
 function StepTask({ step, title }: { step: Step; title: string }) {
+  const { t } = useTranslation()
   return (
     <Task defaultOpen={!!step.error}>
       <TaskTrigger
         title={title}
         status={step.error ? "failed" : "completed"}
-        statusLabel={step.error ? "失败" : "已完成"}
+        statusLabel={step.error ? t("Failed") : t("Completed")}
       />
       <TaskContent>
         {step.error && <TaskItem className="text-destructive">{step.error}</TaskItem>}
@@ -72,13 +79,16 @@ function StepTask({ step, title }: { step: Step; title: string }) {
 }
 
 function TaskGroup({ title, steps, children }: { title: string; steps: Step[]; children: ReactNode }) {
+  const { t } = useTranslation()
   const errors = steps.filter(step => step.error).length
   return (
     <Task defaultOpen={false}>
       <TaskTrigger
         title={title}
         status={errors ? "failed" : "completed"}
-        statusLabel={steps.length + " 次" + (errors ? " · " + errors + " 次失败" : "")}
+        statusLabel={errors
+          ? t("{{count}} calls · {{errors}} failed", { count: steps.length, errors })
+          : t("{{count}} calls", { count: steps.length })}
       />
       <TaskContent>{children}</TaskContent>
     </Task>
@@ -86,6 +96,7 @@ function TaskGroup({ title, steps, children }: { title: string; steps: Step[]; c
 }
 
 export function CartographyTrace({ messages }: { messages: AIMessage[] }) {
+  const { t } = useTranslation()
   const steps = messages.flatMap(m => m.step ? [m.step] : [])
   if (!steps.length) return null
   const groups: { name: string; steps: Step[]; intro?: string }[] = []
@@ -102,11 +113,11 @@ export function CartographyTrace({ messages }: { messages: AIMessage[] }) {
   }
 
   return (
-    <TaskGroup title="配图操作" steps={steps}>
+    <TaskGroup title={t("Cartography actions")} steps={steps}>
       {groups.map(({ name, steps: items, intro }, i) => {
         if (intro !== undefined)
           return <TaskItem key={i} className="whitespace-pre-wrap">{intro}</TaskItem>
-        const label = toolLabels[name] ?? "地图操作"
+        const label = t(toolLabels[name] ?? "Map action")
         if (items.length === 1) {
           const title = name === "map_search_layers" ? label + " · " + items[0].title : label
           return <StepTask key={i} title={title} step={items[0]} />

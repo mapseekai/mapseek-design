@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
-import { afterEach, expect, it, vi } from "vitest"
+import { afterEach, beforeAll, expect, it, vi } from "vitest"
+import i18n from "../i18n"
 import { createMemoryRecords } from "../lib/memory-records"
 import { createStorageSession, WorkbenchStorageContext, type WorkbenchRecords, type WorkbenchFiles } from "../lib/workbench-storage"
 import { createCartographySession, emptyConversation } from "../lib/store/cartography-session"
@@ -8,6 +9,10 @@ import type { WorkbenchChat } from "../lib/workbench-chat"
 import { ConfirmProvider } from "../ui/components/confirm-dialog"
 import * as client from "../lib/ai-client"
 import AICartographyPanel from "./AICartographyPanel"
+
+beforeAll(async () => {
+  await i18n.changeLanguage("en")
+})
 
 afterEach(() => {
   cleanup()
@@ -47,8 +52,9 @@ it("restores a draft on a second device, sends once and keeps offline history re
   const first = device(backend)
   first.show()
   await screen.findByText(profile.name)
-  fireEvent.click(screen.getByText("夜间底图"))
+  fireEvent.click(screen.getByText("Night basemap"))
   const { chatId, prompt } = first.session.getState()
+  const title = prompt.slice(0, 100).trim()
   expect(chatId).toBeTruthy()
   await first.storage.flush()
   cleanup()
@@ -60,15 +66,15 @@ it("restores a draft on a second device, sends once and keeps offline history re
   })
   second.show()
   await screen.findByText(profile.name)
-  fireEvent.click(screen.getByLabelText("历史对话"))
+  fireEvent.click(screen.getByLabelText("Chat history"))
   expect(screen.getByText("云端历史")).toBeTruthy()
-  fireEvent.click(await screen.findByText(prompt))
-  fireEvent.click(await screen.findByText("恢复草稿"))
+  fireEvent.click(await screen.findByText(title))
+  fireEvent.click(await screen.findByText("Restore draft"))
   expect(second.session.getState()).toMatchObject({ prompt, chatId, approval: "ask" })
   expect(execute).not.toHaveBeenCalled()
-  fireEvent.click(screen.getByLabelText("发送"))
+  fireEvent.click(screen.getByLabelText("Send"))
   await waitFor(() => expect(execute).toHaveBeenCalledTimes(1), { timeout: 8000 })
-  await screen.findByLabelText("发送")
+  await screen.findByLabelText("Send")
   await second.storage.flush()
   const entries = await second.storage.cartography?.list({ group: chatId })
   expect(entries?.items.filter(i => i.value.kind === "message")).toHaveLength(2)
@@ -79,10 +85,10 @@ it("restores a draft on a second device, sends once and keeps offline history re
   second.storage.dispose()
   const offline = device(backend, false)
   offline.show()
-  fireEvent.click(screen.getByLabelText("历史对话"))
-  fireEvent.click(await screen.findByText(prompt))
+  fireEvent.click(screen.getByLabelText("Chat history"))
+  fireEvent.click(await screen.findByText(title))
   expect(await screen.findByText("配图已完成")).toBeTruthy()
-  expect(screen.queryByText("继续对话")).toBeNull()
+  expect(screen.queryByText("Continue conversation")).toBeNull()
   expect(offline.request).not.toHaveBeenCalled()
   expect(execute).toHaveBeenCalledOnce()
 }, 15000)

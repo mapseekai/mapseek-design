@@ -200,11 +200,11 @@ describe("App toolbar wiring", () => {
     vi.spyOn(app, "setStateInUrl").mockImplementation(() => {})
     const select = app.render().props.toolbar.props.children.props.children[0].props.onValueChange
     select(["history"])
-    expect(app.render().props.toolPanel.props["aria-label"]).toBe("版本历史面板")
+    expect(app.render().props.toolPanel.props["aria-label"]).toBe("Version history panel")
     app.setState({historyPreview:app.state.mapStyle})
     select(["notes"])
     expect(app.state.historyPreview).toBeUndefined()
-    expect(app.render().props.toolPanel.props["aria-label"]).toBe("批注历史面板")
+    expect(app.render().props.toolPanel.props["aria-label"]).toBe("Note history panel")
     select([])
     expect(app.render().props.toolPanel).toBeUndefined()
   })
@@ -270,14 +270,29 @@ describe("App toolbar wiring", () => {
     expect(useEditorUiStore.getState().mapState).toBe("map")
   })
 
-  it("opens the JSON/image export dialog from the toolbar", () => {
-    const app = new App({ confirm: async () => true })
+  it("opens the style JSON export dialog and passes host toolbar actions from the toolbar", () => {
+    const publish = <button type="button">Publish</button>
+    const more = [{ id: "share", label: "Share", onSelect: vi.fn() }]
+    const app = new App({
+      confirm: async () => true,
+      host: {
+        createStore: vi.fn(),
+        save: vi.fn(),
+        toolbarActions: {
+          primary: () => publish,
+          more: () => more,
+        },
+      },
+    })
+    app.state = { ...app.state, loaded: true }
     const layout = app.render()
     expect(isValidElement(layout)).toBe(true)
     const toolbar = layout.props.toolbar
-    expect(useEditorUiStore.getState().isOpen.export).toBe(false)
-    toolbar.props.onExport()
-    expect(useEditorUiStore.getState().isOpen.export).toBe(true)
+    expect(toolbar.props.primaryAction).toBe(publish)
+    expect(toolbar.props.moreActions).toBe(more)
+    expect(app.uiStore.getState().isOpen.export).toBe(false)
+    toolbar.props.onExportJson()
+    expect(app.uiStore.getState().isOpen.export).toBe(true)
   })
 
   it("passes projection state to the MapLibre renderer and writes shortcut changes to style JSON", () => {

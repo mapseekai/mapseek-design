@@ -18,7 +18,9 @@ import { isTextNote, noteLabel, mapNotesStorageKeys, readMapNotes, markNotesProc
 import { ModelSettings, ModelPicker, useHostModels } from "./CartographyModels"
 import { Dialog, DialogContent, DialogTrigger } from "../ui/components/dialog"
 import { Fragment, memo, type ComponentProps, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { useTranslation } from "react-i18next"
 import { useStore } from "zustand"
+import i18n from "../i18n"
 import {
   IconCamera,
   IconMessage,
@@ -60,9 +62,9 @@ function transcript(messages: AIMessage[]) {
 
 function failure(error: unknown) {
   if (error instanceof TypeError || error instanceof SyntaxError)
-    return "无法连接 AI 服务，请核对地址、跨域设置和响应格式。"
-  if (error instanceof Error && error.name === "TimeoutError") return "请求超时，请稍后重试。"
-  return error instanceof Error ? error.message.slice(0, 400) : "AI 服务不可用"
+    return i18n.t("Unable to connect to the AI service. Check the endpoint, CORS settings, and response format.")
+  if (error instanceof Error && error.name === "TimeoutError") return i18n.t("Request timed out. Please try again later.")
+  return error instanceof Error ? error.message.slice(0, 400) : i18n.t("AI service unavailable")
 }
 
 type Props = Cartography & {
@@ -72,6 +74,7 @@ type Props = Cartography & {
   onBusyChange: (busy: boolean) => void
 }
 export default function AICartographyPanel(props: Props) {
+  const { t } = useTranslation()
   const uiStore = useEditorUiApi()
   const { session, ready, onBusyChange } = props
   const models = useHostModels(session)
@@ -129,7 +132,7 @@ export default function AICartographyPanel(props: Props) {
     }
   }, [session])
   function assertSession() {
-    if (!session.isCurrent()) throw new Error("会话已切换，请重新选择模型。")
+    if (!session.isCurrent()) throw new Error(t("Session changed. Please select a model again."))
   }
   function append(message: AIMessage) {
     session.setState((s) => ({ messages: [...s.messages, message] }))
@@ -154,27 +157,27 @@ export default function AICartographyPanel(props: Props) {
         setLiveUsage(undefined)
         setBusy(false)
         onBusyChange(false)
-        if (request.signal.aborted) setStatus("已停止，已应用的修改保留在草稿中。")
+        if (request.signal.aborted) setStatus(t("Stopped. Applied changes remain in the draft."))
       }
     }
   }
   function attach(file?: File) {
     void run(async (request) => {
-      setStatus(file ? "正在读取图片…" : "正在截取地图…")
+      setStatus(file ? t("Reading image…") : t("Capturing map…"))
       const revision = props.getSnapshot().revision
       let image: MapImage
       if (file) image = await readMapImage(file, request.signal)
       else if (props.map) image = await captureMap(props.map, revision, request.signal)
-      else throw new Error("地图尚未就绪")
+      else throw new Error(t("Map is not ready yet."))
       request.signal.throwIfAborted()
-      if (props.getSnapshot().revision !== revision) throw new Error("地图已变化，请重新添加")
+      if (props.getSnapshot().revision !== revision) throw new Error(t("Map changed. Please add again."))
       assertSession()
       session.setState({ images: [...images, image] })
       setStatus("")
     })
   }
   const { style } = props.getSnapshot()
-  const title = typeof style.name === "string" && style.name ? style.name : "当前地图"
+  const title = typeof style.name === "string" && style.name ? style.name : t("Current map")
   const visibleNotes = runningNotes.length ? runningNotes : notes
   const noteStorage = useWorkbenchStorage()
   const draft = useAnnotationDraft(setError)
@@ -237,7 +240,7 @@ export default function AICartographyPanel(props: Props) {
       setEditing(null)
       setError("")
     } catch {
-      if (isCurrentNoteScope()) setError("批注保存失败，请检查批注是否已在其他页面更改或删除。")
+      if (isCurrentNoteScope()) setError(t("Failed to save annotation. Check whether it was modified or deleted elsewhere."))
     } finally {
       setSaving(false)
     }
@@ -247,13 +250,13 @@ export default function AICartographyPanel(props: Props) {
     if (!configured || models.status !== "ready" || !messages.length) return
     void run(async request => {
       const mapId = props.getSnapshot().style.id
-      setStatus("正在压缩上下文…")
+      setStatus(t("Compacting context…"))
       const { compactHistory } = await import("../lib/ai-context")
       function assertCurrent() {
         assertSession()
         const state = session.getState()
         if (state.messages !== messages || state.profiles[0] !== config || latest.current.getSnapshot().style.id !== mapId)
-          throw Error("对话已变更，请重新压缩")
+          throw Error(t("Conversation changed. Please compact again."))
       }
       const stats = trackRun({ signal: request.signal, assertCurrent })
       const next = await compactHistory(config, messages, [], request.signal, [], stats)
@@ -272,7 +275,7 @@ export default function AICartographyPanel(props: Props) {
       }
       if (chatId) chats?.compact(chatId, next)
       session.setState({ messages: next })
-      setStatus("上下文已压缩，原对话已保留。")
+      setStatus(t("Context compacted. Original conversation kept."))
     })
   }
   function send() {
@@ -284,13 +287,13 @@ export default function AICartographyPanel(props: Props) {
     }
     const { prompt } = session.getState()
     if (!ready || isEmpty(session.getState())) return
-    if (config.imageInput === false && images.length) return setError("此模型未开启图片输入，请移除图片或切换模型。")
+    if (config.imageInput === false && images.length) return setError(t("This model does not accept image input. Remove images or switch models."))
     if (config.textInput === false && (prompt.trim() || picked || notes.length || references?.length))
-      return setError("此模型仅接收图片，请移除文字、文本附件、拾取和批注，或切换模型。")
+      return setError(t("This model only accepts images. Remove text, text attachments, picks, and annotations, or switch models."))
     void run(async (request) => {
       if (picked && picked.revision !== props.getSnapshot().revision)
-        throw new Error("地图已变化，请移除拾取标签后重新点选。")
-      const content = mapPrompt({ picked, notes }, prompt) || "请分析附件并提出地图调整建议"
+        throw new Error(t("Map changed. Remove the picked tag and select again."))
+      const content = mapPrompt({ picked, notes }, prompt) || t("Please analyze the attachments and suggest map styling adjustments")
       const ids = referencedLayers(prompt, props.getSnapshot().style.layers)
       const message: AIMessage = {
         role: "user",
@@ -301,11 +304,11 @@ export default function AICartographyPanel(props: Props) {
       }
       let keepPlan = false
       let archived = messages
-      setStatus("正在分析地图…")
+      setStatus(t("Analyzing map…"))
       const id = session.getState().chatId ?? crypto.randomUUID()
       const { revision, style } = props.getSnapshot()
       const mapId = style.id
-      if (chats && session.getState().profiles[0] !== config) throw Error("模型已切换，请重新发送。")
+      if (chats && session.getState().profiles[0] !== config) throw Error(t("Model changed. Please send again."))
       const journal = chats?.start(id, config, session.getState(), revision, ids)
       let outcome: "done" | "failed" | "stopped" | "planned" = "failed"
       session.setState({ chatId: id })
@@ -313,7 +316,7 @@ export default function AICartographyPanel(props: Props) {
         role: "user",
         ...(references?.length && { references }),
         layerIds: ids.length ? ids : undefined,
-        content: images.length ? content + "\n（已附 " + images.length + " 张图片）" : content,
+        content: images.length ? content + "\n" + t("({{count}} images attached)", { count: images.length }) : content,
       })
       setRunningNotes(notes)
       session.setState({ prompt: "", images: [], references: [], picked: undefined, notes: [], layers: [] })
@@ -324,7 +327,7 @@ export default function AICartographyPanel(props: Props) {
         ])
         request.signal.throwIfAborted()
         if (latest.current.getSnapshot().revision !== revision)
-          throw new Error("地图已变化，请基于当前草稿重新发送")
+          throw new Error(t("Map changed. Resend based on the current draft."))
         const tools = cartographyTools(
           () => {
             assertSession()
@@ -340,8 +343,8 @@ export default function AICartographyPanel(props: Props) {
                   {detail}
                 </code>
               ),
-              confirmText: "允许",
-              cancelText: "停止",
+              confirmText: t("Allow"),
+              cancelText: t("Stop"),
             })
             if (!request.signal.aborted) journal?.decide(title, accepted)
             return accepted
@@ -374,7 +377,7 @@ export default function AICartographyPanel(props: Props) {
             function finish(accepted: boolean) {
               request.signal.removeEventListener("abort", cancel)
               setDecide(null)
-              if (!request.signal.aborted) journal?.decide("执行方案", accepted)
+              if (!request.signal.aborted) journal?.decide(t("Run plan"), accepted)
               keepPlan = !accepted
               resolve(accepted)
             }
@@ -383,19 +386,19 @@ export default function AICartographyPanel(props: Props) {
             setDecide(() => finish)
           }),
           onUsage: setLiveUsage,
-          onCompacting: () => setStatus("正在自动压缩上下文…"),
+          onCompacting: () => setStatus(t("Auto-compacting context…")),
           onCompressionSkipped: () => {
             skippedCompression = true
-            setStatus("未能压缩，正在使用原上下文…")
+            setStatus(t("Compaction failed. Using original context…"))
           },
           onCompacted: next => {
             assertSession()
             archived = next
             session.setState(s => ({ messages: [...next, ...s.messages.slice(messages.length)] }))
-            setStatus("上下文已压缩，正在分析地图…")
+            setStatus(t("Context compacted. Analyzing map…"))
           },
           execute: (name, args, callId) => {
-            setStatus((toolLabels[name] ?? "处理地图") + "…")
+            setStatus(t("{{action}}…", { action: t(toolLabels[name] ?? "Processing map") }))
             return tools.execute(name, args, callId)
           },
           onToolResult: (name, args, result) => {
@@ -406,7 +409,7 @@ export default function AICartographyPanel(props: Props) {
               else if (result && typeof result === "object" && "changed" in result && result.changed === true)
                 applied = true
             }
-            setStatus("正在分析结果…")
+            setStatus(t("Analyzing results…"))
             append({ role: "tool", content: step.title, step })
           },
           onMessage: (text, continuation) => {
@@ -436,10 +439,10 @@ export default function AICartographyPanel(props: Props) {
             if (noteStorage?.notes) await resolveSubmittedNotes(noteStorage, notes, checkOwner)
             else await markNotesProcessed(mapId, notes, checkOwner, props.noteHost)
           } catch {
-            if (!request.signal.aborted) setError("地图修改已应用，批注状态更新失败，请在批注历史中检查。")
+            if (!request.signal.aborted) setError(t("Map changes applied, but updating annotation status failed. Check annotation history."))
           }
         }
-        setStatus(skippedCompression ? "本次未能压缩，已使用原上下文。" : "")
+        setStatus(skippedCompression ? t("Compaction skipped for this turn; original context used.") : "")
       } catch (e) {
         if ((!request.signal.aborted || keepPlan) && session.isCurrent() && session.getState().chatId === id && controller.current === request) {
           session.setState((s) => ({
@@ -467,7 +470,9 @@ export default function AICartographyPanel(props: Props) {
             assertSession()
             storage.saveChat(config.id, mapId, id, transcript(current.messages))
           } catch {
-            setError(service ? "对话保存失败，请稍后重试。" : "对话未写入本机，请检查浏览器存储空间。")
+            setError(service
+              ? t("Failed to save conversation. Please try again later.")
+              : t("Conversation was not saved locally. Check browser storage space."))
           }
         }
       }
@@ -486,7 +491,9 @@ export default function AICartographyPanel(props: Props) {
         onSelect={(restored) => {
           setRunSettings(direct)
           setStatus("")
-          setError(restored.invalid.length ? "已失效，请重新添加：" + restored.invalid.join("、") : "")
+          setError(restored.invalid.length
+            ? t("Expired, please re-add: {{items}}", { items: restored.invalid.join(t(", ")) })
+            : "")
           session.setState({ ...emptyConversation, chatId: restored.chatId, messages: restored.messages,
             prompt: restored.prompt, notes: restored.notes, images: restored.images, references: restored.references,
             picked: restored.picked, approval: "ask" })
@@ -522,7 +529,7 @@ export default function AICartographyPanel(props: Props) {
     <>
       <p className="truncate">{noteLabel(editing)}</p>
       <Textarea
-        aria-label="批注内容"
+        aria-label={t("Annotation content")}
         value={noteText}
         readOnly={saving}
         maxLength={4000}
@@ -532,8 +539,8 @@ export default function AICartographyPanel(props: Props) {
         }}
       />
       <div className="flex justify-end gap-2">
-        <Button size="sm" variant="outline" disabled={saving} onClick={closeEditor}>取消</Button>
-        <Button size="sm" disabled={saving || !noteText.trim()} onClick={saveNote}>保存批注</Button>
+        <Button size="sm" variant="outline" disabled={saving} onClick={closeEditor}>{t("Cancel")}</Button>
+        <Button size="sm" disabled={saving || !noteText.trim()} onClick={saveNote}>{t("Save annotation")}</Button>
       </div>
     </>
   )
@@ -571,14 +578,14 @@ export default function AICartographyPanel(props: Props) {
         <span className="truncate text-body-md-medium" title={title}>
           {title}
         </span>
-        <span className="shrink-0 text-muted-foreground">{style.layers.length} 个图层</span>
+        <span className="shrink-0 text-muted-foreground">{t("{{count}} layers", { count: style.layers.length })}</span>
         {(storage || chats) && (
           <Button
             size="icon-sm"
             variant="ghost"
             className="ms-auto"
-            title="历史对话"
-            aria-label="历史对话"
+            title={t("Chat history")}
+            aria-label={t("Chat history")}
             disabled={busy || !!editing || addingNote || (!chats && !!service && !config)}
             onClick={() => setHistory(true)}
           >
@@ -599,21 +606,21 @@ export default function AICartographyPanel(props: Props) {
           }}
         >
           <IconPlus />
-          新对话
+          {t("New chat")}
         </Button>
       </div>
       <div className="min-h-0 min-w-0 flex-1">
         {messages.length ? (
           <Chat key={chatId} autoScroll defaultScrollPosition="end">
             <ChatThread>
-              <ChatViewport aria-label="配图消息">
-                <ChatContent aria-label="配图对话">
+              <ChatViewport aria-label={t("Cartography messages")}>
+                <ChatContent aria-label={t("Cartography conversation")}>
                   <Transcript messages={messages} decide={decide} />
                 </ChatContent>
               </ChatViewport>
               {/* Reserve a row only while reading older messages, clear of task triggers. */}
               <ChatScrollButton
-                scrollLabel="回到最新消息"
+                scrollLabel={t("Jump to latest")}
                 behavior={busy ? "instant" : "smooth"}
                 className="data-[active=true]:relative data-[active=true]:my-1.5 data-[direction=end]:bottom-0"
               />
@@ -649,7 +656,7 @@ export default function AICartographyPanel(props: Props) {
           )}
           {addingNote && (
             <p role="status" className="flex items-center gap-1 text-body-sm text-primary">
-              <IconMapPin className="size-4" /> 点击地图添加批注，按 Esc 退出
+              <IconMapPin className="size-4" /> {t("Click the map to add an annotation, press Esc to exit")}
             </p>
           )}
           <InputGroup className="min-w-0">
@@ -657,7 +664,7 @@ export default function AICartographyPanel(props: Props) {
               <PromptInputHeader>
                 {picked && (
                   <ContextTag
-                    label={`${scopeNames[picked.scope]} · ${picked.target.layerId}`}
+                    label={`${t(scopeNames[picked.scope])} · ${picked.target.layerId}`}
                     details={pickDetails(picked)}
                     disabled={busy}
                     onRemove={() => session.setState({ picked: undefined })}
@@ -668,9 +675,9 @@ export default function AICartographyPanel(props: Props) {
                     key={note.id}
                     note
                     onEdit={props.map || isTextNote(note) ? () => editNote(note) : undefined}
-                    label={`批注 · ${note.text}`}
+                    label={t("Annotation · {{text}}", { text: note.text })}
                     details={note.text + "\n\n" + (isTextNote(note) ? noteLabel(note) : note.scope === "location"
-                      ? `位置 · ${note.target.anchor.join(", ")}`
+                      ? t("Location · {{coords}}", { coords: note.target.anchor.join(", ") })
                       : pickDetails(note))}
                     disabled={busy || !!editing || addingNote}
                     onRemove={() => session.setState({ notes: notes.filter((n) => n.id !== note.id) })}
@@ -682,15 +689,15 @@ export default function AICartographyPanel(props: Props) {
                     onRemove={() => session.setState({ images: images.filter((_, j) => j !== i) })}>
                     <Dialog>
                       <DialogTrigger
-                        aria-label={"放大图片 " + (i + 1)}
-                        title="放大预览"
+                        aria-label={t("Enlarge image {{index}}", { index: i + 1 })}
+                        title={t("Enlarge preview")}
                         className="cursor-zoom-in"
                       >
                         <AttachmentPreview />
                       </DialogTrigger>
                       <DialogContent
                         width="min(92vw, 1280px)"
-                        title={<span className="block truncate">{img.label || "图片预览"}</span>}
+                        title={<span className="block truncate">{img.label || t("Image preview")}</span>}
                       >
                         <img
                           className="min-h-0 max-h-dialog-mobile w-full object-contain"
@@ -699,12 +706,12 @@ export default function AICartographyPanel(props: Props) {
                         />
                       </DialogContent>
                     </Dialog>
-                    <AttachmentRemove label={"移除图片 " + (i + 1)} disabled={busy} />
+                    <AttachmentRemove label={t("Remove image {{index}}", { index: i + 1 })} disabled={busy} />
                   </Attachment>
                 ))}
               </PromptInputHeader>
             )}
-            {config?.textInput === false && <span className="px-2 text-body-sm text-muted-foreground">仅限图片输入</span>}
+            {config?.textInput === false && <span className="px-2 text-body-sm text-muted-foreground">{t("Image input only")}</span>}
             <PromptInput
               hidePlaceholder={config?.textInput === false || !!picked || notes.length > 0 || images.length > 0}
               session={session}
@@ -742,7 +749,7 @@ export default function AICartographyPanel(props: Props) {
                       <TooltipTrigger
                         render={
                           <PromptInputButton
-                            aria-label="添加图片"
+                            aria-label={t("Add image")}
                             disabled={!canAttach}
                             onClick={() => input.current?.click()}
                           />
@@ -750,13 +757,13 @@ export default function AICartographyPanel(props: Props) {
                       >
                         <IconPaperclip />
                       </TooltipTrigger>
-                      <TooltipContent>添加图片</TooltipContent>
+                      <TooltipContent>{t("Add image")}</TooltipContent>
                     </Tooltip>
                     <Tooltip>
                       <TooltipTrigger
                         render={
                           <PromptInputButton
-                            aria-label="截取地图"
+                            aria-label={t("Capture map")}
                             disabled={!props.map || !ready || !canAttach}
                             onClick={() => attach()}
                           />
@@ -764,7 +771,7 @@ export default function AICartographyPanel(props: Props) {
                       >
                         <IconCamera />
                       </TooltipTrigger>
-                      <TooltipContent>截取地图</TooltipContent>
+                      <TooltipContent>{t("Capture map")}</TooltipContent>
                     </Tooltip>
                   </>
                 )}
@@ -772,7 +779,7 @@ export default function AICartographyPanel(props: Props) {
                   <TooltipTrigger
                     render={
                       <PromptInputButton
-                        aria-label="添加批注"
+                        aria-label={t("Add annotation")}
                         aria-pressed={addingNote}
                         disabled={!key || config?.textInput === false || !props.map || !ready || busy || !!editing}
                         onClick={() => setAddingNote(active => !active)}
@@ -781,16 +788,16 @@ export default function AICartographyPanel(props: Props) {
                   >
                     <IconMessage />
                   </TooltipTrigger>
-                  <TooltipContent>{addingNote ? "退出批注模式 (Esc)" : "在地图上添加批注"}</TooltipContent>
+                  <TooltipContent>{addingNote ? t("Exit annotation mode (Esc)") : t("Add annotation on map")}</TooltipContent>
                 </Tooltip>
                 <RunPicker settings={runSettings} onChange={setRunSettings} disabled={busy || addingNote} />
                 <ApprovalPicker session={session} disabled={busy || addingNote} />
               </PromptInputTools>
-              <div className="ms-auto flex min-w-0 max-w-full flex-1 items-center justify-end gap-1 basis-48">
+              <div className="ms-auto flex min-w-0 max-w-full shrink-0 items-center justify-end gap-1">
                 <ContextMeter session={session} live={liveUsage} disabled={busy || addingNote || !!editing} onCompact={compact} />
                 <ModelPicker session={session} models={models} busy={busy || addingNote} />
                 {busy ? (
-                  <PromptInputSubmit status="streaming" aria-label="停止" title="停止" onStop={() => controller.current?.abort()} />
+                  <PromptInputSubmit status="streaming" aria-label={t("Stop")} title={t("Stop")} onStop={() => controller.current?.abort()} />
                 ) : (
                   <SendButton
                     session={session}
@@ -808,12 +815,15 @@ export default function AICartographyPanel(props: Props) {
   )
 }
 
-const scopeNames = { feature: "单个要素", similar: "同类要素", layer: "整个图层" }
+const scopeNames = { feature: "Single feature", similar: "Similar features", layer: "Entire layer" } as const
 
 function pickDetails({ target, scope, match }: Omit<PickContext, "revision">) {
   return [
-    `${scopeNames[scope]} · ${target.layerId}`,
-    match && `匹配条件 · ${match.property} = ${JSON.stringify(match.value)}`,
+    `${i18n.t(scopeNames[scope])} · ${target.layerId}`,
+    match && i18n.t("Match condition · {{property}} = {{value}}", {
+      property: match.property,
+      value: JSON.stringify(match.value),
+    }),
     JSON.stringify(target, null, 2),
   ].filter(Boolean).join("\n")
 }
@@ -826,6 +836,7 @@ function ContextTag({ label, details, note, disabled, onEdit, onRemove }: {
   disabled: boolean
   onRemove: () => void
 }) {
+  const { t } = useTranslation()
   const Icon = note ? IconMessage : IconMapPin
   return (
     <div className="group/context relative min-w-0 max-w-full">
@@ -848,7 +859,7 @@ function ContextTag({ label, details, note, disabled, onEdit, onRemove }: {
       </HoverCard>
       <button
         type="button"
-        aria-label={`移除${label}`}
+        aria-label={t("Remove {{label}}", { label })}
         className="pointer-events-none absolute -top-1 -right-1 z-10 grid size-4 place-items-center rounded-full bg-muted-foreground text-background opacity-0 transition-opacity group-hover/context:pointer-events-auto group-hover/context:opacity-100 group-focus-within/context:pointer-events-auto group-focus-within/context:opacity-100 hover:bg-foreground pointer-coarse:pointer-events-auto pointer-coarse:opacity-100"
         disabled={disabled}
         onClick={onRemove}
@@ -877,11 +888,12 @@ function SendButton({ session, configured, ready, onSend }: {
   ready: boolean
   onSend: () => void
 }) {
+  const { t } = useTranslation()
   const empty = useStore(session, isEmpty)
   return (
     <PromptInputSubmit
-      aria-label={configured ? "发送" : "设置模型"}
-      title={configured ? "发送 (Enter)" : "设置模型"}
+      aria-label={configured ? t("Send") : t("Configure model")}
+      title={configured ? t("Send (Enter)") : t("Configure model")}
       disabled={!ready || (configured && empty)}
       onClick={event => { event.preventDefault(); onSend() }}
     />
@@ -889,12 +901,13 @@ function SendButton({ session, configured, ready, onSend }: {
 }
 
 const UserMessage = memo(function UserMessage({ message }: { message: AIMessage }) {
+  const { t } = useTranslation()
   const { content, layerIds } = message
   const text = layerIds?.length ? layerMessageText(content, layerIds) : content
   return (
     <ChatMessage from="user">
       {!!layerIds?.length && (
-        <MessageHeader role="group" aria-label="引用图层" className="max-w-4/5">
+        <MessageHeader role="group" aria-label={t("Referenced layers")} className="max-w-4/5">
           <div className="flex min-w-0 flex-wrap justify-end gap-1.5">
             {layerIds.map(id => (
               <Tag key={id} color="gray" data-layer-mention={id} className="h-auto max-w-full whitespace-pre-wrap wrap-anywhere">
@@ -917,6 +930,7 @@ const Transcript = memo(function Transcript({ messages, decide }: {
   messages: AIMessage[]
   decide: ((accepted: boolean) => void) | null
 }) {
+  const { t } = useTranslation()
   const { scrollToEnd } = useMessageScroller()
   const turns: AIMessage[][] = []
   for (const m of messages) {
@@ -954,7 +968,7 @@ const Transcript = memo(function Transcript({ messages, decide }: {
             )}
             {turn.at(-1)?.summary && (
               <ChatMessageItem messageId={index + "-checkpoint"}>
-                <Checkpoint>以上对话已压缩</Checkpoint>
+                <Checkpoint>{t("Messages above compacted")}</Checkpoint>
               </ChatMessageItem>
             )}
           </Fragment>
@@ -980,10 +994,11 @@ const messageFormat = {
 }
 
 const CartographyAnswer = memo(function CartographyAnswer({ message }: { message: AIMessage }) {
+  const { t } = useTranslation()
   return (
     <Bubble variant="ghost">
       <BubbleContent>
-        <LazyMessageResponse mode="streaming" retryLabel="重新加载消息格式" {...messageFormat}>
+        <LazyMessageResponse mode="streaming" retryLabel={t("Reload message formatting")} {...messageFormat}>
           {message.content}
         </LazyMessageResponse>
       </BubbleContent>

@@ -2,6 +2,7 @@ import {
   createContext, useContext, useEffect, useLayoutEffect, useMemo, useSyncExternalStore,
   type ReactNode,
 } from "react"
+import { useTranslation } from "react-i18next"
 import { useEditorUiApi, useEditorUiStore } from "../lib/store/editor-ui-store"
 import { createBufferStore, type WorkbenchBuffer } from "../lib/workbench-buffers"
 import { useStorageRefresh, useWorkbenchStorage } from "../lib/workbench-storage"
@@ -54,16 +55,17 @@ export function useWorkbenchBuffer(kind: WorkbenchBuffer["kind"], ...path: strin
 }
 
 export function BufferRecovery() {
+  const { t } = useTranslation()
   const store = useContext(BufferContext)
   const read = () => store?.getFields()
   const fields = useSyncExternalStore(store?.subscribe ?? noop, read, read)
   if (!fields) return null
   return Array.from(fields, ([id, { value, conflict }]) => value && (
     <details key={id}>
-      <summary className="cursor-pointer text-body-sm">{value.target.join(" / ") || "样式 JSON"}</summary>
-      <Textarea readOnly font="mono" density="compact" aria-label="未完成的编辑" value={value.text} />
+      <summary className="cursor-pointer text-body-sm">{value.target.join(" / ") || t("Style JSON")}</summary>
+      <Textarea readOnly font="mono" density="compact" aria-label={t("Unfinished edit")} value={value.text} />
       <Button size="sm" variant="outline" onClick={() => store?.change(id, undefined, true)}>
-        {conflict ? "放弃本地输入并读取最新版本" : "放弃未完成的编辑"}
+        {conflict ? t("Discard local input and load latest version") : t("Discard unfinished edit")}
       </Button>
     </details>
   ))

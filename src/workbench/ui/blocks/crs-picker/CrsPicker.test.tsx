@@ -19,7 +19,7 @@ it("accepts registry labels and deduplicates custom entries without a descriptio
 
 it("navigates in displayed order and returns to search", () => {
   const view = render(<CrsPicker allowedEpsgs={["EPSG:4326", "EPSG:3857"]} />)
-  const search = view.getByRole("textbox", { name: "搜索坐标参考系" })
+  const search = view.getByRole("textbox", { name: "Search coordinate reference system" })
   const first = view.getByRole("button", { name: /4326/ })
   const last = view.getByRole("button", { name: /3857/ })
   fireEvent.keyDown(search, { key: "ArrowDown" })

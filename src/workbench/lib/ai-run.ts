@@ -1,9 +1,10 @@
 import { z } from "zod"
 import type { LanguageModelUsage } from "ai"
+import i18n from "../i18n"
 import type { AgentOptions } from "./ai-client"
 import { isImagePart } from "./ai-images"
 
-export const specialties = { color: "配色", labels: "标注", check: "地图检查" }
+export const specialties = { color: "Color palette", labels: "Labeling", check: "Map check" } as const
 export type Specialty = keyof typeof specialties
 export const planSchema = z.object({
   title: z.string().min(1).max(100),
@@ -36,7 +37,7 @@ export const reportSchema = z.object({
 export type Report = z.infer<typeof reportSchema>
 type Step = z.infer<typeof step>
 const maxRunTokens = 262144
-const tokenLimitMessage = "已达到单次任务的 token 上限，请拆分任务后继续"
+const tokenLimitMessage = () => i18n.t("Reached the token limit for a single task. Split the task and continue.")
 
 export function tokenUsage(usage: Partial<LanguageModelUsage>, input: number, output: number) {
   const estimated = usage.inputTokens === undefined || usage.outputTokens === undefined
@@ -81,13 +82,13 @@ export function trackRun(options: Pick<AgentOptions, "signal" | "assertCurrent" 
   function add(s: Step) {
     report.steps.push(s)
     spent += s.totalTokens
-    if (spent >= maxRunTokens) reason ||= tokenLimitMessage
+    if (spent >= maxRunTokens) reason ||= tokenLimitMessage()
     publish()
   }
   function check(input = 0) {
     options.signal.throwIfAborted()
     options.assertCurrent()
-    if (spent + input >= maxRunTokens) reason ||= tokenLimitMessage
+    if (spent + input >= maxRunTokens) reason ||= tokenLimitMessage()
     if (reason) throw Error(reason)
     return maxRunTokens - spent - input
   }
@@ -97,15 +98,15 @@ export function trackRun(options: Pick<AgentOptions, "signal" | "assertCurrent" 
         ? Object.fromEntries(Object.keys(v).sort().map(k => [k, v[k]])) : v)
     repeats = signature === last ? repeats + 1 : 1
     last = signature
-    if (repeats >= 3) reason ||= "同一工具参数连续重复，已停止调用"
+    if (repeats >= 3) reason ||= i18n.t("Repeated identical tool call parameters. Execution stopped.")
     return !reason
   }
   function record(id: string, name: string, result: unknown, started: number) {
     const failed = !!result && typeof result === "object" && ("error" in result || ("valid" in result && !result.valid))
     if (name.startsWith("map_apply_")) failedEdits = failed ? failedEdits + 1 : 0
     failedTools = failed ? failedTools + 1 : 0
-    if (failedEdits >= 2) reason ||= "连续两次修改失败，已停止执行"
-    if (failedTools >= 3) reason ||= "连续三次工具调用失败，已停止执行"
+    if (failedEdits >= 2) reason ||= i18n.t("Two consecutive style edits failed. Execution stopped.")
+    if (failedTools >= 3) reason ||= i18n.t("Three consecutive tool calls failed. Execution stopped.")
     const item = toolInfo(id, name)
     item.ms = Math.round(performance.now() - started)
     item.status = failed ? "error" : "ok"

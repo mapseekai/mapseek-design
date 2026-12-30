@@ -82,7 +82,7 @@ export function LayerMentionInput({
   const ids = useMemo(() => new Set(layers.map((l) => l.id)), [layers])
   const host = useRef<HTMLDivElement>(null)
   const editor = useRef<EditorView | null>(null)
-  const hint = useMemo(() => placeholder("描述配图要求，输入 @ 选择图层"), [])
+  const hint = useMemo(() => placeholder(t("Describe styling requirements, type @ to select a layer")), [t])
   const config = useMemo(() => new Compartment(), [])
   const latest = useRef({ value, onChange })
   useLayoutEffect(() => {
@@ -191,7 +191,7 @@ export function LayerMentionInput({
         EditorView.editable.of(!disabled),
         EditorState.readOnly.of(disabled),
         EditorView.contentAttributes.of({
-          "aria-label": "配图要求",
+          "aria-label": t("Styling prompt"),
           "data-slot": "input-group-control",
           "aria-autocomplete": "list",
           "aria-disabled": String(disabled),
@@ -200,7 +200,7 @@ export function LayerMentionInput({
         }),
       ]),
     })
-  }, [tags, config, hidePlaceholder, hint, disabled, open, listId, active, options.length])
+  }, [tags, config, hidePlaceholder, hint, disabled, open, listId, active, options.length, t])
   useLayoutEffect(() => {
     const view = editor.current
     if (!view) return
@@ -307,7 +307,7 @@ export function LayerMentionInput({
           >
             <div className="flex items-center gap-2 border-b border-border px-3 py-2 text-body-md-strong">
               <IconAt className="size-4 text-primary" />
-              选择图层
+              {t("Select layer")}
               <span className="ms-auto text-body-sm text-muted-foreground">
                 {options.length} / {layers.length}
               </span>
@@ -315,7 +315,7 @@ export function LayerMentionInput({
             <div
               ref={list}
               role="listbox"
-              aria-label="可引用图层"
+              aria-label={t("Referenceable layers")}
               id={listId}
               className="max-h-(--menu-height) overflow-y-auto overscroll-contain p-1"
               style={{
@@ -352,7 +352,7 @@ export function LayerMentionInput({
             </div>
             {!options.length && (
               <p role="status" className="px-3 pb-3 text-muted-foreground">
-                {layers.length ? "未找到匹配的图层" : "当前地图没有图层"}
+                {layers.length ? t("No matching layers found") : t("No layers in current map")}
               </p>
             )}
           </div>,

@@ -1,4 +1,5 @@
 import isEqual from "lodash.isequal"
+import i18n from "../i18n"
 import type { StyleSpecificationWithId } from "./definitions"
 import { parseImportedStyle } from "./style"
 import { StorageConflict, type RecordChange, type RecordClient, type StorageSession } from "./workbench-storage"
@@ -47,7 +48,7 @@ export type WorkbenchEdit = Head | EditRevision | {
 
 export function readEditStyle(value: Snapshot, documentId: string) {
   if (value.documentId !== documentId || value.style.id !== documentId || !value.revisionId)
-    throw new Error("草稿与当前文档不匹配")
+    throw new Error(i18n.t("Draft does not match the current document"))
   return parseImportedStyle(value.style)
 }
 
@@ -71,7 +72,7 @@ export class WorkbenchEdits {
 
   open(value: WorkbenchEdit | undefined, draft?: StyleSpecificationWithId) {
     if (value) {
-      if (value.kind !== "head") throw new Error("无效的工作稿")
+      if (value.kind !== "head") throw new Error(i18n.t("Invalid working draft"))
       const recovered = readEditStyle(value, this.baseline.id)
       if (value.dirty || (isEqual(recovered, this.baseline) && (!this.savedVersion || this.savedVersion === value.savedVersion))) {
         this.head = value
@@ -132,7 +133,7 @@ export class WorkbenchEdits {
   saveContext(): WorkbenchSaveContext {
     if (!this.storage.session.isCurrent() || !this.head || this.conflict ||
       this.storage.session.getSnapshot().phase === "failed")
-      throw new Error("工作稿已失效或存在冲突")
+      throw new Error(i18n.t("Working draft is stale or has a conflict"))
     return { revisionId: this.head.revisionId, savedVersion: this.savedVersion, signal: this.storage.session.signal }
   }
 
@@ -141,7 +142,7 @@ export class WorkbenchEdits {
     // A stalled older batch can leave subsequent writes queued until manual retry.
     await Promise.race([this.pending, this.waitForFailure()])
     if (!this.storage.session.isCurrent() || this.conflict || this.storage.session.getSnapshot().phase === "failed")
-      throw new Error("请先同步当前工作稿")
+      throw new Error(i18n.t("Please sync the current working draft first"))
   }
 
   private waitForFailure() {

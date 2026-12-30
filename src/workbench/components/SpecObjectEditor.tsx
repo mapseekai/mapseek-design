@@ -4,6 +4,7 @@ import { DisclosureSection } from "./DisclosureSection"
 import { useTranslation } from "react-i18next"
 import { validateStyleMin } from "@maplibre/maplibre-gl-style-spec"
 import latest from "../../style-spec"
+import labelFromFieldName from "../lib/label-from-field-name"
 import FieldFunction from "./FieldFunction"
 import FieldSpec from "./FieldSpec"
 import JsonFieldButton from "./JsonFieldButton"
@@ -42,6 +43,27 @@ const sourceLabels: Record<string, string> = {
   type: "Source type",
 }
 
+const specFieldLabels: Record<string, string> = {
+  anchor: "Light anchor",
+  position: "Light position",
+  color: "Color",
+  intensity: "Intensity",
+  "shadow-intensity": "Shadow intensity",
+  "ambient-color": "Ambient color",
+  "ambient-intensity": "Ambient intensity",
+  "sky-color": "Sky color",
+  "horizon-color": "Horizon color",
+  "fog-color": "Fog color",
+  "fog-ground-blend": "Fog ground blend",
+  "horizon-fog-blend": "Horizon fog blend",
+  "sky-horizon-blend": "Sky horizon blend",
+  "atmosphere-blend": "Atmosphere blend",
+  exaggeration: "Exaggeration",
+  duration: "Duration",
+  delay: "Delay",
+  metadata: "Metadata",
+}
+
 const EMPTY_VALUE: Record<string, unknown> = {}
 
 export default function SpecObjectEditor({
@@ -75,7 +97,9 @@ export default function SpecObjectEditor({
       {Object.entries(spec)
         .filter(([key]) => key !== "*" && !exclude?.includes(key))
         .map(([key, fieldSpec]) => {
-          const label = isSource ? t(sourceLabels[key] ?? key) : key
+          const label = isSource
+            ? t(sourceLabels[key] ?? key)
+            : t(specFieldLabels[key] ?? labelFromFieldName(key))
           const complex =
             typeof fieldSpec.type !== "string" ||
             ["*", "object", "filter", "promoteId", "data"].includes(fieldSpec.type) ||

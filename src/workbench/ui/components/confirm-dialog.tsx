@@ -1,4 +1,5 @@
 import * as React from "react"
+import { useTranslation } from "react-i18next"
 import { IconAlertTriangle, IconTrash } from "@tabler/icons-react"
 import {
   AlertDialog,
@@ -111,6 +112,7 @@ function ConfirmDialog({
   cancelText,
   variant = "default",
 }: ConfirmDialogProps) {
+  const { t } = useTranslation()
   const destructive = variant === "destructive"
   return (
     <AlertDialog
@@ -133,7 +135,7 @@ function ConfirmDialog({
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel size="sm" disabled={pending}>
-            {cancelText ?? "取消"}
+            {cancelText ?? t("Cancel")}
           </AlertDialogCancel>
           <AlertDialogAction
             variant={destructive ? "destructive" : "default"}
@@ -142,7 +144,7 @@ function ConfirmDialog({
             onClick={onConfirm}
           >
             {destructive && <IconTrash data-icon="inline-start" stroke={1.8} aria-hidden="true" />}
-            {confirmText ?? (destructive ? "删除" : "确认")}
+            {confirmText ?? (destructive ? t("Delete") : t("Confirm"))}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

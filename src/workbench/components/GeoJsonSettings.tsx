@@ -174,7 +174,7 @@ export default function GeoJsonSettings({ value, schema, onChange, onInvalid }: 
       <div className="flex items-center gap-3 border-t border-border pt-4">
         <FieldDocLabel label={t("Attribution")} fieldSpec={{ doc: schema.attribution.doc }} />
         <div className="min-w-0 flex-1">
-          <InputString aria-label="attribution" value={value.attribution as string | undefined} default={t("Optional")} onChange={(next) => change("attribution", next)} />
+          <InputString aria-label={t("Attribution")} value={value.attribution as string | undefined} default={t("Optional")} onChange={(next) => change("attribution", next)} />
         </div>
       </div>
     </div>

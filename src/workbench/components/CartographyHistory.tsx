@@ -2,6 +2,7 @@ import { useStorageRefresh } from "../lib/workbench-storage"
 import type { ChatStorage, ChatHeader } from "../lib/workbench-chat"
 import { emptyConversation } from "../lib/store/cartography-session"
 import { useCallback, useEffect, useRef, useState } from "react"
+import { useTranslation } from "react-i18next"
 import { IconArrowLeft, IconTrash, IconMessages } from "@tabler/icons-react"
 import { useConfirm } from "../ui/components/confirm-dialog"
 import { Button } from "../ui/components/button"
@@ -27,6 +28,7 @@ export function CartographyHistory({
   onBack: () => void
   onDelete: () => void
 }) {
+  const { t, i18n } = useTranslation()
   const confirm = useConfirm()
   const [chats, setChats] = useState(() => {
     try {
@@ -39,29 +41,34 @@ export function CartographyHistory({
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto p-3 text-body-sm">
       <div className="flex items-center gap-2">
-        <Button variant="ghost" size="icon-sm" aria-label="返回对话" onClick={onBack}>
+        <Button variant="ghost" size="icon-sm" aria-label={t("Back to conversation")} onClick={onBack}>
           <IconArrowLeft />
         </Button>
-        <span className="text-body-md-strong">历史对话</span>
+        <span className="text-body-md-strong">{t("Chat history")}</span>
         <span className="ms-auto truncate text-muted-foreground">{profile?.name}</span>
       </div>
       <p className="text-muted-foreground">
-        继续对话不会恢复旧地图或图片附件。
+        {t("Continuing a conversation does not restore old maps or image attachments.")}
       </p>
       {(!chats || error) && (
         <p role="alert" className="text-destructive">
-          {error || "无法读取对话"}
+          {error || t("Unable to load conversations")}
         </p>
       )}
       {chats?.length === 0 && (
         <div className="my-auto flex flex-col items-center gap-2 text-muted-foreground">
           <IconMessages />
-          暂无历史对话
+          {t("No chat history yet")}
         </div>
       )}
       <div className="divide-y divide-border">
         {chats?.map((chat) => {
-          const title = chat.messages.find((m) => m.role === "user")?.content.split("\n")[0] || "地图对话"
+          const title = chat.messages.find((m) => m.role === "user")?.content.split("\n")[0] || t("Map conversation")
+          const time = new Date(chat.updated).toLocaleString(i18n.resolvedLanguage || undefined, {
+            dateStyle: "short",
+            timeStyle: "short",
+          })
+          const count = chat.messages.filter((m) => m.role === "user").length
           return (
             <div key={chat.id} className="flex items-center gap-1 py-1">
               <Button
@@ -75,27 +82,25 @@ export function CartographyHistory({
                     {title}
                   </span>
                   <span className="truncate text-body-sm text-muted-foreground">
-                    {new Date(chat.updated).toLocaleString("zh-CN", {
-                      dateStyle: "short",
-                      timeStyle: "short",
-                    })}{" "}
-                    · {chat.messages.filter((m) => m.role === "user").length} 轮
-                    {chat.id === active ? " · 当前" : ""}
+                    {t(chat.id === active ? "{{time}} · {{count}} turns · Current" : "{{time}} · {{count}} turns", {
+                      time,
+                      count,
+                    })}
                   </span>
                 </span>
               </Button>
               <Button
                 size="icon-sm"
                 variant="destructive-ghost"
-                aria-label={"删除对话 " + title}
+                aria-label={t("Delete conversation {{title}}", { title })}
                 onClick={async () => {
                   if (
                     profile &&
                     (await confirm({
-                      title: "删除这条对话？",
-                      description: "对话记录将被删除，地图样式保持不变。",
-                      confirmText: "删除",
-                      cancelText: "取消",
+                      title: t("Delete this conversation?"),
+                      description: t("The conversation history will be deleted. The map style will remain unchanged."),
+                      confirmText: t("Delete"),
+                      cancelText: t("Cancel"),
                     }))
                   ) {
                     try {
@@ -104,7 +109,7 @@ export function CartographyHistory({
                       setChats((list) => list?.filter((c) => c.id !== chat.id) ?? null)
                       if (chat.id === active) onDelete()
                     } catch {
-                      setError("无法删除对话")
+                      setError(t("Unable to delete conversation"))
                     }
                   }
                 }}
@@ -121,9 +126,9 @@ export function CartographyHistory({
 
 type OpenChat = Awaited<ReturnType<ChatStorage["open"]>>
 const phases = {
-  running: "生成中或已中断", waiting: "等待确认或已中断", planned: "仅保留方案",
-  stopped: "已停止", done: "已完成", failed: "失败",
-}
+  running: "Generating or interrupted", waiting: "Waiting for approval or interrupted", planned: "Plan kept only",
+  stopped: "Stopped", done: "Completed", failed: "Failed",
+} as const
 
 export function StoredCartographyHistory({ chats, session, revision, onBack, onSelect }: {
   chats: ChatStorage
@@ -132,6 +137,7 @@ export function StoredCartographyHistory({ chats, session, revision, onBack, onS
   onBack(): void
   onSelect(state: OpenChat): void
 }) {
+  const { t, i18n } = useTranslation()
   const confirm = useConfirm()
   const [rows, setRows] = useState<ChatHeader[]>([])
   const [next, setNext] = useState<string>()
@@ -151,11 +157,12 @@ export function StoredCartographyHistory({ chats, session, revision, onBack, onS
       const apply = await action()
       if (request === sequence.current && session.isCurrent()) apply()
     } catch {
-      if (request === sequence.current && session.isCurrent()) setError("无法访问对话，请检查同步状态后刷新。")
+      if (request === sequence.current && session.isCurrent())
+        setError(t("Unable to access conversations. Check sync status and refresh."))
     } finally {
       if (request === sequence.current && session.isCurrent()) setPending(false)
     }
-  }, [session])
+  }, [session, t])
   const page = useCallback((cursor?: string) => {
     void read(async () => {
       const result = await chats.list(cursor)
@@ -189,41 +196,44 @@ export function StoredCartographyHistory({ chats, session, revision, onBack, onS
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto p-3 text-body-sm">
       <div className="flex items-center gap-2">
-        <Button variant="ghost" size="icon-sm" aria-label="返回对话" onClick={onBack}><IconArrowLeft /></Button>
-        <span className="text-body-md-strong">历史对话</span>
+        <Button variant="ghost" size="icon-sm" aria-label={t("Back to conversation")} onClick={onBack}><IconArrowLeft /></Button>
+        <span className="text-body-md-strong">{t("Chat history")}</span>
         <span className="ms-auto truncate text-muted-foreground">{chats.storage.label}</span>
-        <Button variant="ghost" size="sm" onClick={reload}>刷新</Button>
+        <Button variant="ghost" size="sm" onClick={reload}>{t("Refresh")}</Button>
       </div>
-      {pending && <output>正在加载对话…</output>}
+      {pending && <output>{t("Loading conversations…")}</output>}
       {error && <p role="alert" className="text-destructive">{error}</p>}
       {selected ? (
         <>
-          <Button variant="ghost" size="sm" onClick={() => setSelected(undefined)}>返回历史列表</Button>
-          <span>{selected.header.value.model} · 只读预览</span>
+          <Button variant="ghost" size="sm" onClick={() => setSelected(undefined)}>{t("Back to history list")}</Button>
+          <span>{t("{{model}} · Read-only preview", { model: selected.header.value.model })}</span>
           {selected.state.messages.map((message, i) => (
             <div key={i} className="grid gap-1 whitespace-pre-wrap break-all">
-              <strong>{message.role === "user" ? "用户" : message.role === "assistant" ? "助手" : "地图操作"}</strong>
+              <strong>{message.role === "user" ? t("User") : message.role === "assistant" ? t("Assistant") : t("Map action")}</strong>
               {message.content}
               {message.step && <span>{message.step.error ?? message.step.detail}</span>}
               {message.report?.plan && <p>{message.report.plan.title} · {message.report.plan.summary}</p>}
               {message.report?.reviews.map(review => <p key={review.role}>{review.text}</p>)}
-              {message.summary && <p>压缩摘要 · {message.summary}</p>}
+              {message.summary && <p>{t("Compacted summary · {{summary}}", { summary: message.summary })}</p>}
             </div>
           ))}
           {selected.state.attachments.map((file, index) => (
             <span key={index} className="truncate text-muted-foreground">
-              {file.name} · {file.ref ? "历史附件，继续对话需重新添加" : "附件已失效"}
+              {t(
+                file.ref ? "{{name}} · Historical attachment, re-add to continue" : "{{name}} · Attachment expired",
+                { name: file.name },
+              )}
             </span>
           ))}
           {selected.state.runs.map(run => (
             <div key={run.runId} className="grid gap-1 text-muted-foreground">
-              <span>{run.model} · {phases[run.status]} · {run.report?.steps.reduce((sum, s) => sum + s.totalTokens, 0)} tokens</span>
+              <span>{run.model} · {t(phases[run.status])} · {run.report?.steps.reduce((sum, s) => sum + s.totalTokens, 0)} tokens</span>
               {run.decisions.map((decision, i) =>
-                <span key={i}>{decision.subject} · {decision.accepted ? "已允许" : "未允许"}</span>)}
+                <span key={i}>{decision.subject} · {decision.accepted ? t("Allowed") : t("Denied")}</span>)}
             </div>
           ))}
-          {selected.header.value.draft && <p className="whitespace-pre-wrap break-all">草稿 · {selected.state.prompt}</p>}
-          {!!selected.state.invalid.length && <p role="alert">已失效 · {selected.state.invalid.join("、")}</p>}
+          {selected.header.value.draft && <p className="whitespace-pre-wrap break-all">{t("Draft · {{prompt}}", { prompt: selected.state.prompt })}</p>}
+          {!!selected.state.invalid.length && <p role="alert">{t("Expired · {{items}}", { items: selected.state.invalid.join(t(", ")) })}</p>}
           {selected.header.value.draft && (
             <Button size="sm" variant="destructive-ghost" disabled={pending} onClick={() => {
               if (!session.isCurrent()) return
@@ -232,8 +242,8 @@ export function StoredCartographyHistory({ chats, session, revision, onBack, onS
               if (session.getState().chatId === chatId) {
                 session.setState({ ...emptyConversation, chatId, messages: selected.state.messages, approval: "ask" })
               } else chats.saveDraft(chatId, emptyConversation, available ?? { id: selected.header.value.profileId, model: selected.header.value.model }, [])
-              void chats.storage.flush().then(reload, () => setError("无法放弃草稿，请检查同步状态。"))
-            }}>放弃草稿</Button>
+              void chats.storage.flush().then(reload, () => setError(t("Unable to discard draft. Check sync status.")))
+            }}>{t("Discard draft")}</Button>
           )}
           {available ? (
             <Button disabled={pending} onClick={() => {
@@ -241,12 +251,12 @@ export function StoredCartographyHistory({ chats, session, revision, onBack, onS
               selected.state.activate()
               session.getState().setProfiles([available, ...profiles.filter(p => p.id !== available.id)])
               onSelect(selected.state)
-            }}>{selected.header.value.draft ? "恢复草稿" : "继续对话"}</Button>
-          ) : <p className="text-muted-foreground">模型已下线，仅可查看。</p>}
+            }}>{selected.header.value.draft ? t("Restore draft") : t("Continue conversation")}</Button>
+          ) : <p className="text-muted-foreground">{t("Model is offline. Read-only view.")}</p>}
         </>
       ) : (
         <>
-          {!pending && !error && !rows.length && <span>暂无历史对话</span>}
+          {!pending && !error && !rows.length && <span>{t("No chat history yet")}</span>}
           {rows.map(row => (
             <div className="flex items-center gap-1" key={row.id}>
               <Button variant={chatId === row.id ? "highlight" : "ghost"} size="item" disabled={pending}
@@ -254,15 +264,18 @@ export function StoredCartographyHistory({ chats, session, revision, onBack, onS
                 <span className="grid min-w-0 gap-1">
                   <span className="truncate">{row.value.title}</span>
                   <span className="truncate text-muted-foreground">
-                    {row.value.model} · {row.value.draft && "草稿 · "}
-                    {row.value.status && phases[row.value.status]} · {new Date(row.updatedAt).toLocaleString("zh-CN")}
+                    {row.value.model} · {row.value.draft && t("Draft") + " · "}
+                    {row.value.status && t(phases[row.value.status])} · {new Date(row.updatedAt).toLocaleString(i18n.resolvedLanguage || undefined)}
                   </span>
                 </span>
               </Button>
-              <Button size="icon-sm" variant="destructive-ghost" disabled={pending} aria-label={"删除对话 " + row.value.title}
+              <Button size="icon-sm" variant="destructive-ghost" disabled={pending} aria-label={t("Delete conversation {{title}}", { title: row.value.title })}
                 onClick={async () => {
                   if (!await confirm({
-                    title: "删除这条对话？", description: "将删除这条对话及未发送的草稿。", confirmText: "删除", cancelText: "取消",
+                    title: t("Delete this conversation?"),
+                    description: t("This will delete the conversation and any unsent draft."),
+                    confirmText: t("Delete"),
+                    cancelText: t("Cancel"),
                   }) || !session.isCurrent()) return
                   void read(async () => {
                     await chats.remove(row)
@@ -276,7 +289,7 @@ export function StoredCartographyHistory({ chats, session, revision, onBack, onS
               </Button>
             </div>
           ))}
-          {next && <Button disabled={pending} variant="outline" size="sm" onClick={() => page(next)}>更多对话</Button>}
+          {next && <Button disabled={pending} variant="outline" size="sm" onClick={() => page(next)}>{t("Load more")}</Button>}
         </>
       )}
     </div>

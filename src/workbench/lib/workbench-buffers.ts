@@ -1,3 +1,4 @@
+import i18n from "../i18n"
 import type { EditorUiStore } from "./store/editor-ui-store"
 import { StorageConflict, type RecordClient, type StorageSession, type StoredRecord } from "./workbench-storage"
 
@@ -34,10 +35,10 @@ export function createBufferStore(
 
   function publish() {
     const errors: string[] = []
-    if (!loaded) errors.push("正在检查未完成的编辑，请稍后保存。")
+    if (!loaded) errors.push(i18n.t("Checking unfinished edits, please save later."))
     for (const { value, pending, failed } of fields.values()) {
-      if (value) errors.push(`请修正或放弃未完成的编辑 · ${value.target.join(" / ") || "样式 JSON"}`)
-      else if (pending || failed) errors.push("正在清除未完成的编辑，请等待同步完成。")
+      if (value) errors.push(i18n.t("Please fix or discard unfinished edits · {{target}}", { target: value.target.join(" / ") || i18n.t("Style JSON") }))
+      else if (pending || failed) errors.push(i18n.t("Clearing unfinished edits, please wait for sync to finish."))
     }
     ui.getState().setDraftErrors(gate, errors)
     listeners.forEach((listener) => listener())

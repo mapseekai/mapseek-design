@@ -1,10 +1,11 @@
 import * as React from "react"
 
-type Theme = "dark" | "light" | "system"
+export type Theme = "dark" | "light" | "system"
 type ResolvedTheme = "dark" | "light"
 
 type ThemeProviderProps = {
   children: React.ReactNode
+  theme?: Theme
   defaultTheme?: Theme
   scope?: HTMLElement
   storageKey?: string
@@ -139,12 +140,13 @@ function isEditableTarget(target: EventTarget | null) {
 
 export function ThemeProvider({
   children,
+  theme: controlledTheme,
   defaultTheme = "system",
   scope,
   storageKey = "mapseek-design:embedded:theme",
   disableTransitionOnChange = true,
 }: ThemeProviderProps) {
-  const [theme, setThemeState] = React.useState<Theme>(() => {
+  const [uncontrolledTheme, setThemeState] = React.useState<Theme>(() => {
     const storedTheme = readStoredTheme(storageKey)
     if (isTheme(storedTheme)) {
       return storedTheme
@@ -152,15 +154,17 @@ export function ThemeProvider({
 
     return defaultTheme
   })
+  const theme = controlledTheme ?? uncontrolledTheme
   const systemTheme = React.useSyncExternalStore(subscribeToSystemTheme, getSystemTheme)
   const resolvedTheme = theme === "system" ? systemTheme : theme
   const portalTheme = scope ? `mapseek-theme ${resolvedTheme}` : undefined
   const setTheme = React.useCallback(
     (nextTheme: Theme) => {
+      if (controlledTheme !== undefined) return
       writeStoredTheme(storageKey, nextTheme)
       setThemeState(nextTheme)
     },
-    [storageKey],
+    [controlledTheme, storageKey],
   )
 
   React.useLayoutEffect(() => {
@@ -182,6 +186,7 @@ export function ThemeProvider({
   }, [scope, resolvedTheme, disableTransitionOnChange])
 
   React.useEffect(() => {
+    if (controlledTheme !== undefined) return
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.repeat || event.isComposing ||
         (scope && (event.target as Element)?.closest?.("[data-workbench-root]") !== scope)) {
@@ -209,7 +214,7 @@ export function ThemeProvider({
     return () => {
       window.removeEventListener("keydown", handleKeyDown)
     }
-  }, [scope, resolvedTheme, setTheme])
+  }, [controlledTheme, scope, resolvedTheme, setTheme])
 
   React.useEffect(() => {
     const handleStorageChange = (event: StorageEvent) => {

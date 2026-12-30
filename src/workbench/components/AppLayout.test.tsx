@@ -41,4 +41,29 @@ describe("AppLayout", () => {
     expect(markup).not.toContain("bg-black")
     expect(markup).not.toContain("w-[calc(100%-640px)]")
   })
+
+  it("uses a wider default width for the AI cartography panel on desktop screens", () => {
+    const aiMarkup = renderToStaticMarkup(
+      <AppLayout
+        toolbar={<div>toolbar</div>}
+        layerList={<div>layers</div>}
+        map={<div>map</div>}
+        toolKind="ai"
+        toolPanel={<div>ai</div>}
+      />,
+    )
+    const notesMarkup = renderToStaticMarkup(
+      <AppLayout
+        toolbar={<div>toolbar</div>}
+        layerList={<div>layers</div>}
+        map={<div>map</div>}
+        toolKind="notes"
+        toolPanel={<div>notes</div>}
+      />,
+    )
+
+    expect(aiMarkup).toContain("w-panel-ai")
+    expect(notesMarkup).not.toContain("w-panel-ai")
+    expect(notesMarkup).toContain("w-88")
+  })
 })

@@ -632,6 +632,10 @@
   width: min(316px, calc(100vw - 3.5rem));
 }
 
+@utility w-panel-ai {
+  width: min(480px, calc(100vw - 20rem));
+}
+
 @utility w-popover-styling {
   width: min(344px, calc(100vw - 24px));
 }

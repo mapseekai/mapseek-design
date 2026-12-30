@@ -1,10 +1,15 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
-import { afterEach, expect, it, vi } from "vitest"
+import { afterEach, beforeAll, expect, it, vi } from "vitest"
+import i18n from "../i18n"
 import { createCartographySession } from "../lib/store/cartography-session"
 import { ConfirmProvider } from "../ui/components/confirm-dialog"
 import { runCartography } from "../lib/ai-client"
 import { ModelPicker, ModelSettings } from "./CartographyModels"
+
+beforeAll(async () => {
+  await i18n.changeLanguage("en")
+})
 
 afterEach(() => {
   cleanup()
@@ -23,9 +28,9 @@ function setup(protocol: "openai" | "anthropic" = "openai") {
   })
   render(<ConfirmProvider><ModelSettings session={session} /></ConfirmProvider>)
   const change = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } })
-  change("模型名称", " test-model ")
+  change("Model name", " test-model ")
   change("API Key", "test-key")
-  const test = () => fireEvent.click(screen.getByText("测试连接"))
+  const test = () => fireEvent.click(screen.getByText("Test connection"))
   return { session, change, test }
 }
 
@@ -37,7 +42,7 @@ it.each(["openai", "anthropic"] as const)("tests the unsaved %s draft without to
   const { session, change, test } = setup(protocol)
   const initial = session.getState()
   test()
-  expect(await screen.findByText(/连接成功/)).toBeTruthy()
+  expect(await screen.findByText(/Connected successfully/)).toBeTruthy()
   expect(fetch).toHaveBeenCalledOnce()
   const [url, options] = fetch.mock.calls[0]
   expect(url).toBe("https://example.org/v1/" + (anthropic ? "messages" : "chat/completions"))
@@ -47,19 +52,19 @@ it.each(["openai", "anthropic"] as const)("tests the unsaved %s draft without to
     ...(anthropic ? { max_tokens: 16 } : {}),
   })
   expect(session.getState()).toBe(initial)
-  change("模型名称", "other")
-  expect(screen.queryByText(/连接成功/)).toBeNull()
+  change("Model name", "other")
+  expect(screen.queryByText(/Connected successfully/)).toBeNull()
 })
 
 it("validates before testing and never echoes provider errors or secrets", async () => {
   const fetch = vi.fn().mockResolvedValue(new Response("test-key", { status: 401 }))
   vi.stubGlobal("fetch", fetch)
   const { change, test } = setup()
-  change("模型名称", "")
+  change("Model name", "")
   test()
-  expect(screen.getByRole("alert").textContent).toContain("请填写模型名称")
+  expect(screen.getByRole("alert").textContent).toContain("Enter a model name")
   expect(fetch).not.toHaveBeenCalled()
-  change("模型名称", "model")
+  change("Model name", "model")
   test()
   const error = await screen.findByRole("alert")
   expect(error.textContent).toContain("401")
@@ -73,36 +78,36 @@ it("cancels obsolete requests and rejects invalid responses", async () => {
   vi.stubGlobal("fetch", fetch)
   const { change, test } = setup()
   test()
-  expect(screen.getByText("测试中…")).toBeTruthy()
-  change("服务地址", "https://example.org/v2")
+  expect(screen.getByText("Testing…")).toBeTruthy()
+  change("Service endpoint", "https://example.org/v2")
   expect(fetch.mock.calls[0][1].signal.aborted).toBe(true)
   await act(async () => { finish(Response.json({ choices: [{ message: { content: "OK" } }] })) })
-  expect(screen.queryByText(/连接成功/)).toBeNull()
+  expect(screen.queryByText(/Connected successfully/)).toBeNull()
   test()
-  expect((await screen.findByRole("alert")).textContent).toContain("格式异常")
+  expect((await screen.findByRole("alert")).textContent).toContain("Unexpected response format")
 })
 
 it("configures custom effort and validates context and output limits", async () => {
   const fetch = vi.fn().mockResolvedValue(Response.json({ choices: [{ message: { content: "OK" } }] }))
   vi.stubGlobal("fetch", fetch)
   const { change, test } = setup()
-  expect(screen.getByLabelText("上下文窗口").getAttribute("placeholder")).toBe("65536")
-  expect(screen.getByLabelText("最大输出 token 数").getAttribute("placeholder")).toBe("4096")
-  change("上下文窗口", "2048")
+  expect(screen.getByLabelText("Context window").getAttribute("placeholder")).toBe("65536")
+  expect(screen.getByLabelText("Max output tokens").getAttribute("placeholder")).toBe("4096")
+  change("Context window", "2048")
   test()
-  expect(screen.getByRole("alert").textContent).toContain("小于上下文窗口")
-  change("上下文窗口", "8192")
-  change("最大输出 token 数", "8192")
+  expect(screen.getByRole("alert").textContent).toContain("less than the context window")
+  change("Context window", "8192")
+  change("Max output tokens", "8192")
   test()
-  expect(screen.getByRole("alert").textContent).toContain("小于上下文窗口")
-  change("最大输出 token 数", "512")
+  expect(screen.getByRole("alert").textContent).toContain("less than the context window")
+  change("Max output tokens", "512")
   fireEvent.click(screen.getByRole("switch"))
-  fireEvent.click(screen.getByText("自定义"))
-  change("档位 4", "深入")
-  change("API 参数值 4", "extra")
-  fireEvent.click(screen.getByLabelText("选择档位 4"))
+  fireEvent.click(screen.getByText("Custom"))
+  change("Level 4", "深入")
+  change("API parameter value 4", "extra")
+  fireEvent.click(screen.getByLabelText("Select level 4"))
   test()
-  expect(await screen.findByText(/连接成功/)).toBeTruthy()
+  expect(await screen.findByText(/Connected successfully/)).toBeTruthy()
   expect(JSON.parse(fetch.mock.calls[0][1].body)).toMatchObject({ reasoning_effort: "extra", max_tokens: 512 })
 })
 
@@ -117,7 +122,7 @@ it("switches effort without displaying aliases or losing chat and persists only 
     messages: [{ role: "user", content: "hello" }],
   })
   render(<ModelPicker session={session} busy={false} />)
-  const button = screen.getByRole("button", { name: "切换模型: demo" })
+  const button = screen.getByRole("button", { name: "Switch model: demo" })
   expect(button.textContent).toBe("demolow")
   fireEvent.keyDown(button, { key: "ArrowDown" })
   const high = await screen.findByRole("menuitemradio", { name: "high" })
@@ -164,11 +169,11 @@ it("keeps model settings when loading and resaving profiles with retired budget 
   const session = createCartographySession()
   expect(session.getState().profiles).toEqual([{ ...profile, apiKey: "" }])
   render(<ConfirmProvider><ModelSettings session={session} /></ConfirmProvider>)
-  expect(screen.queryByText(/单次任务预算|输入单价|输出单价/)).toBeNull()
-  expect(screen.getByLabelText<HTMLInputElement>("上下文窗口").value).toBe("32768")
-  expect(screen.getByLabelText<HTMLInputElement>("最大输出 token 数").value).toBe("2048")
+  expect(screen.queryByText(/budget|input price|output price|单次任务预算|输入单价|输出单价/i)).toBeNull()
+  expect(screen.getByLabelText<HTMLInputElement>("Context window").value).toBe("32768")
+  expect(screen.getByLabelText<HTMLInputElement>("Max output tokens").value).toBe("2048")
   fireEvent.change(screen.getByLabelText("API Key"), { target: { value: "test-key" } })
-  fireEvent.click(screen.getByText("使用此模型"))
+  fireEvent.click(screen.getByText("Use this model"))
   expect(JSON.parse(localStorage.getItem(key) ?? "[]")).toEqual([profile])
   localStorage.removeItem(key)
 })

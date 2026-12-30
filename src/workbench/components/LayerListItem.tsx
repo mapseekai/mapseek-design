@@ -1,6 +1,7 @@
 import type { ListPosition } from "./LayerWindow"
 import { isLayerHidden } from "../lib/layer-visibility"
 import React from "react"
+import { useTranslation } from "react-i18next"
 import { cn } from "../lib/utils"
 import { IconGripVertical, IconCopy, IconEye, IconEyeOff, IconTrash } from "@tabler/icons-react"
 import { useDraggable } from "@dnd-kit/react"
@@ -117,11 +118,12 @@ const LayerListItem = React.memo(
     onLayerVisibilityToggle = NOOP,
   } = props
 
+  const { t } = useTranslation()
   const { ref: dragRef, isDragSource } = useDraggable({
     id: props.layerId, data: { folder: props.folder },
   })
   const hidden = isLayerHidden(visibility)
-  const visibilityLabel = hidden ? "显示图层" : "隐藏图层"
+  const visibilityLabel = hidden ? t("Show layer") : t("Hide layer")
   const VisibilityIcon = hidden ? IconEyeOff : IconEye
 
   const copyLayer = () => onLayerCopy(props.layerIndex)
@@ -181,12 +183,12 @@ const LayerListItem = React.memo(
           <ContextMenuGroup>
             <ContextMenuItem onClick={copyLayer}>
               <IconCopy size={ICON_SIZE} stroke={1.75} />
-              复制图层
+              {t("Duplicate layer")}
             </ContextMenuItem>
             <ContextMenuSeparator />
             <ContextMenuItem variant="destructive" onClick={destroyLayer}>
               <IconTrash size={ICON_SIZE} stroke={1.75} />
-              删除图层
+              {t("Delete layer")}
             </ContextMenuItem>
           </ContextMenuGroup>
         </ContextMenuContent>

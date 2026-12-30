@@ -55,10 +55,12 @@ it("uses MapLibre for legacy renderer metadata and ignores stale map events", as
   })
 
   app.handleExport()
-  const exportDialog = app.render().props.modals.find(
+  const rendered = app.render()
+  const exportDialog = rendered.props.modals.find(
     (modal: { key?: string } | null) => modal?.key === "modal-export",
   )
-  expect(exportDialog.props.getMap()).toBe(mapLibre)
+  expect(exportDialog).toBeTruthy()
+  expect(rendered.props.toolbar.props.exportPngDisabled).toBe(false)
 
   const secondMap = { ...mapLibre, getZoom: () => 11 } as unknown as Map
   mapLibreProps().onMapLoaded(secondMap)

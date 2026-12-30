@@ -1,10 +1,13 @@
 import type { StyleSpecification } from "maplibre-gl"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { createRoot } from "react-dom/client"
 import "./styles/maplibregl.css"
 import "./ui/styles/globals.css"
 import "./styles/editor-overrides.css"
-import "./i18n"
+import { setWorkbenchLocale } from "./i18n"
 import App, { type WorkbenchHost } from "./components/App"
+export { setWorkbenchLocale } from "./i18n"
+export type { Theme as WorkbenchTheme } from "./ui/components/theme-provider"
 export {
   StorageConflict,
   type WorkbenchStorage, type WorkbenchRecords, type WorkbenchSyncControls,
@@ -14,7 +17,15 @@ export {
 export { createMemoryRecords } from "./lib/memory-records"
 export type { WorkbenchEdit, EditRevision, WorkbenchEditAssociation, WorkbenchSaveContext } from "./lib/workbench-edits"
 export type { StyleSpecificationWithId, StyleStorage } from "./lib/definitions"
-export type { WorkbenchDocument, WorkbenchHost, WorkbenchResourceContext, WorkbenchStoreContext } from "./components/App"
+export type {
+  WorkbenchDocument,
+  WorkbenchHost,
+  WorkbenchResourceContext,
+  WorkbenchStoreContext,
+  WorkbenchToolbarActions,
+  WorkbenchToolbarContext,
+} from "./components/App"
+export type { WorkbenchToolbarMenuItem } from "./components/AppToolbar"
 export type { WorkbenchChat } from "./lib/workbench-chat"
 export type { WorkbenchBuffer } from "./lib/workbench-buffers"
 export type { WorkbenchAnnotation } from "./lib/workbench-annotations"
@@ -26,11 +37,78 @@ export {
   type WorkbenchCartographyModel,
   type WorkbenchCartographyRequest,
 } from "./lib/workbench-cartography"
-import { ThemeProvider } from "./ui/components/theme-provider"
+import { ThemeProvider, type Theme as WorkbenchTheme } from "./ui/components/theme-provider"
 import { TooltipProvider } from "./ui/components/tooltip"
 import { ConfirmProvider } from "./ui/components/confirm-dialog"
 
 let nextRootId = 0
+
+function WorkbenchMountShell({
+  scope,
+  storageKey,
+  initialTheme,
+  initialLocale,
+  initialStyle,
+  host,
+}: {
+  scope?: HTMLElement
+  storageKey?: string
+  initialTheme?: WorkbenchTheme
+  initialLocale?: string
+  initialStyle?: StyleSpecification
+  host?: WorkbenchHost
+}) {
+  const [, setVersion] = useState(0)
+  const appListenersRef = useRef(new Set<() => void>())
+
+  const bridgedHost = useMemo<WorkbenchHost | undefined>(() => {
+    if (!host?.subscribe) return host
+    return new Proxy(host, {
+      get(target, prop, receiver) {
+        if (prop === "subscribe") {
+          return (listener: () => void) => {
+            appListenersRef.current.add(listener)
+            return () => {
+              appListenersRef.current.delete(listener)
+            }
+          }
+        }
+        return Reflect.get(target, prop, receiver)
+      },
+    })
+  }, [host])
+
+  useEffect(() => {
+    if (!host?.subscribe) return
+    return host.subscribe(() => {
+      for (const listener of appListenersRef.current) listener()
+      setVersion((v) => v + 1)
+    })
+  }, [host])
+
+  const hostTheme = host?.theme?.() ?? initialTheme
+  const hostLocale = host?.locale?.() ?? initialLocale
+
+  useEffect(() => {
+    if (hostLocale) {
+      void setWorkbenchLocale(hostLocale)
+    }
+  }, [hostLocale])
+
+  return (
+    <ThemeProvider
+      scope={scope}
+      theme={hostTheme}
+      storageKey={storageKey}
+    >
+      <TooltipProvider delay={300}>
+        <ConfirmProvider>
+          <App shortcutRoot={scope} initialStyle={initialStyle} host={bridgedHost} />
+        </ConfirmProvider>
+      </TooltipProvider>
+    </ThemeProvider>
+  )
+}
 
 /**
  * Embedded by default. Pass a distinct themeStorageKey per host to isolate preferences.
@@ -40,7 +118,17 @@ export function mountDesignWorkbench(
   container: HTMLElement,
   initialStyle?: StyleSpecification,
   host?: WorkbenchHost,
-  { standalone = false, themeStorageKey }: { standalone?: boolean; themeStorageKey?: string } = {},
+  {
+    standalone = false,
+    themeStorageKey,
+    theme,
+    locale,
+  }: {
+    standalone?: boolean
+    themeStorageKey?: string
+    theme?: WorkbenchTheme
+    locale?: string
+  } = {},
 ): () => void {
   const root = createRoot(container)
   const scope = standalone ? undefined : container
@@ -50,16 +138,14 @@ export function mountDesignWorkbench(
     if (addTabIndex) scope.tabIndex = -1
   }
   root.render(
-    <ThemeProvider
+    <WorkbenchMountShell
       scope={scope}
       storageKey={themeStorageKey ?? (standalone ? "mapseek-design:theme" : undefined)}
-    >
-      <TooltipProvider delay={300}>
-        <ConfirmProvider>
-          <App shortcutRoot={scope} initialStyle={initialStyle} host={host} />
-        </ConfirmProvider>
-      </TooltipProvider>
-    </ThemeProvider>,
+      initialTheme={theme}
+      initialLocale={locale}
+      initialStyle={initialStyle}
+      host={host}
+    />,
   )
   return () => {
     root.unmount()

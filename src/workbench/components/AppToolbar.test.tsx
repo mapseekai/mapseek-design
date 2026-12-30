@@ -42,14 +42,42 @@ it("renders the compact toolbar, open action and map tools", () => {
   expect(container.querySelector("nav img")?.getAttribute("src")).toBe(logoUrl)
 })
 
-it("runs save and export callbacks and blocks save while disabled", () => {
-  const onSave = vi.fn().mockResolvedValue(undefined),
-    onExport = vi.fn()
-  const view = render(<AppToolbarInternal {...props} onSave={onSave} onExport={onExport} />)
+it("runs save, primary action, export menu items, and host more actions", async () => {
+  const onSave = vi.fn().mockResolvedValue(undefined)
+  const onPublish = vi.fn()
+  const onExportJson = vi.fn()
+  const onExportPng = vi.fn()
+  const onShare = vi.fn()
+
+  const view = render(
+    <AppToolbarInternal
+      {...props}
+      onSave={onSave}
+      primaryAction={<button type="button" onClick={onPublish}>Publish</button>}
+      onExportJson={onExportJson}
+      onExportPng={onExportPng}
+      moreActions={[{ id: "share", label: "Share link", onSelect: onShare }]}
+    />,
+  )
+
   fireEvent.click(screen.getByRole("button", { name: "Save" }))
-  fireEvent.click(screen.getByRole("button", { name: "Export" }))
+  fireEvent.click(screen.getByRole("button", { name: "Publish" }))
   expect(onSave).toHaveBeenCalledOnce()
-  expect(onExport).toHaveBeenCalledOnce()
+  expect(onPublish).toHaveBeenCalledOnce()
+
+  fireEvent.click(screen.getByRole("button", { name: "More actions" }))
+  expect(await screen.findByText("Export")).toBeTruthy()
+  fireEvent.click(screen.getByRole("menuitem", { name: "Style JSON" }))
+  expect(onExportJson).toHaveBeenCalledOnce()
+
+  fireEvent.click(screen.getByRole("button", { name: "More actions" }))
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Map image (PNG)" }))
+  expect(onExportPng).toHaveBeenCalledOnce()
+
+  fireEvent.click(screen.getByRole("button", { name: "More actions" }))
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Share link" }))
+  expect(onShare).toHaveBeenCalledOnce()
+
   view.rerender(<AppToolbarInternal {...props} onSave={onSave} saveDisabled />)
   fireEvent.click(screen.getByRole("button", { name: "Save" }))
   expect(onSave).toHaveBeenCalledOnce()

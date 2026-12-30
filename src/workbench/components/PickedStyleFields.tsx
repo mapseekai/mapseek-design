@@ -73,7 +73,7 @@ export function PickedStyleFields({ layer, rendered, scope, disabled, changes, o
           <LayerEditorGroup defaultOpenIds={[]} sections={sections} />
         </>
       )}
-      {!groups.length && <p className="pt-2 text-body-sm text-muted-foreground">当前范围没有可调整的固定样式。</p>}
+      {!groups.length && <p className="pt-2 text-body-sm text-muted-foreground">{t("No adjustable fixed styles in the current scope.")}</p>}
     </div>
   )
 }
@@ -88,7 +88,7 @@ function FixedValue({ control, value, disabled, update }: {
   const { property, kind, min, max } = control
   const props = { "aria-label": property, disabled }
   if (kind === "color") return (
-    <StyleColorInput {...props} swatchLabel={`${property} 调色板`} value={String(value ?? "")}
+    <StyleColorInput {...props} swatchLabel={t("{{property}} color picker", { property })} value={String(value ?? "")}
       inputPlaceholder="—" onTextChange={update} />
   )
   if (kind === "boolean") return <Switch {...props} checked={value === true} onCheckedChange={update} />

@@ -1,4 +1,5 @@
 import { z } from "zod"
+import i18n from "../i18n"
 import { MapStyleEditInputSchema } from "../../style-edit"
 import { reportSchema, type Report } from "./ai-run"
 import { MAX_IMAGE_BYTES, MAX_IMAGES, type MapImage } from "./ai-images"
@@ -57,7 +58,7 @@ async function restoreInput(storage: StorageSession, input: Composer) {
   for (const { id, version } of input.notes) {
     const note = storage.notes ? await readSubmittedNote(storage, id) : null
     if (note && !note.resolved && note.version === version) notes.push(note)
-    else invalid.push("批注 " + id)
+    else invalid.push(i18n.t("Note {{id}}", { id }))
   }
   for (const { type, name, ref } of input.files) {
     try {
@@ -82,14 +83,14 @@ async function restoreInput(storage: StorageSession, input: Composer) {
 }
 
 export function createChatStorage(storage: StorageSession, current: () => boolean) {
-  if (!storage.cartography) throw Error("未配置对话存储")
+  if (!storage.cartography) throw Error(i18n.t("Chat storage is not configured"))
   const records = storage.cartography
   const pickedAt = new WeakMap<NonNullable<Conversation["picked"]>, string | undefined>()
   const uploads = new WeakMap<object, Promise<string>>()
   const headers = new Map<string, z.infer<typeof chat>>()
   const messageIndex = new Map<string, Message[]>()
   function check() {
-    if (!current()) throw Error("对话已切换")
+    if (!current()) throw Error(i18n.t("Conversation has switched"))
   }
   function file(source: MapImage | { name: string; text: string }) {
     const image = "data" in source
@@ -143,7 +144,7 @@ export function createChatStorage(storage: StorageSession, current: () => boolea
     const previous = headers.get(id)
     const value: z.infer<typeof chat> = {
       kind: "chat", profileId: profile?.id ?? "", model: profile?.model ?? "",
-      title: (previous?.turns ? previous.title : title.trim().split("\n")[0].slice(0, 100)) || "地图对话",
+      title: (previous?.turns ? previous.title : title.trim().split("\n")[0].slice(0, 100)) || i18n.t("Map chat"),
       draft: hasDraft, turns: previous?.turns ?? 0, status: state ?? previous?.status,
     }
     headers.set(id, value)
@@ -168,7 +169,7 @@ export function createChatStorage(storage: StorageSession, current: () => boolea
       const prior = previous[index]
       if (prior && item.summary === prior.summary && item.compression === prior.compression &&
         (item.role === "user" || item.content === prior.content)) return
-      if (!prior && !runId) throw Error("缺少运行标识")
+      if (!prior && !runId) throw Error(i18n.t("Missing run ID"))
       const value: Message = {
         kind: "message", chatId: id, index, runId: prior?.runId ?? String(runId),
         role: item.role, content: prior?.content ?? item.content, layerIds: item.layerIds,
@@ -176,7 +177,7 @@ export function createChatStorage(storage: StorageSession, current: () => boolea
       }
       if (item.role === "assistant") value.content = item.content
       if (item.step) value.step = { name: item.step.name, title: item.step.title,
-        detail: item.step.error ? "" : item.step.detail, error: item.step.error ? "执行失败" : undefined }
+        detail: item.step.error ? "" : item.step.detail, error: item.step.error ? i18n.t("Execution failed") : undefined }
       previous[index] = value
       changes.push({ id: id + ":" + index, group: id, value })
     })
@@ -189,7 +190,7 @@ export function createChatStorage(storage: StorageSession, current: () => boolea
       status: "running", revision, revisionId: storage.currentRevisionId, decisions: [] }
     const item = header(id, profile, state.prompt, false, "running")
     item.value.turns++
-    const user = { role: "user" as const, content: state.prompt || "地图上下文或附件", layerIds }
+    const user = { role: "user" as const, content: state.prompt || i18n.t("Map context or attachments"), layerIds }
     write([item, { id: "composer:" + id, value: null }, { id: runId, group: id, value: structuredClone(run) },
       ...messages(id, [...state.messages, user], runId)], capture(state, layerIds))
     function update(status: Turn["status"], list: AIMessage[], report?: Report) {
@@ -219,14 +220,14 @@ export function createChatStorage(storage: StorageSession, current: () => boolea
       const page = await records.list({ group: header.id, cursor, limit: 50 }, "preview")
       check()
       for (const record of page.items) {
-        if (record.value.kind === "chat" || record.value.chatId !== header.id) throw Error("对话记录不一致")
+        if (record.value.kind === "chat" || record.value.chatId !== header.id) throw Error(i18n.t("Inconsistent chat records"))
         items.push(record)
       }
       cursor = page.next
     } while (cursor)
     const latest = await records.read(header.id, "preview")
     check()
-    if (latest?.version !== header.version) throw Error("对话已更新，请刷新后重试。")
+    if (latest?.version !== header.version) throw Error(i18n.t("Conversation was updated. Please refresh and retry."))
     return items
   }
   async function open(header: ChatHeader, revision: number, preview = false) {
@@ -242,7 +243,7 @@ export function createChatStorage(storage: StorageSession, current: () => boolea
     saved.sort((a, b) => a.index - b.index)
     const messages: AIMessage[] = saved.map((m, index) => {
       const run = runs.get(m.runId)
-      if (!run || index !== m.index) throw Error("缺少对话记录")
+      if (!run || index !== m.index) throw Error(i18n.t("Missing chat record"))
       const report = run.report
       return {
         role: m.role, content: m.content, layerIds: m.layerIds, summary: m.summary, compression: m.compression,
@@ -259,14 +260,14 @@ export function createChatStorage(storage: StorageSession, current: () => boolea
         state.picked.revision = revision
         pickedAt.set(state.picked, input?.revisionId)
       } else {
-        state.invalid.push("地图拾取")
+        state.invalid.push(i18n.t("Map selection"))
         state.picked = undefined
       }
     }
     check()
     const previous = await records.read(header.id, "preview")
     check()
-    if (previous?.version !== header.version) throw Error("对话已更新，请刷新后重试。")
+    if (previous?.version !== header.version) throw Error(i18n.t("Conversation was updated. Please refresh and retry."))
     function activate() {
       check()
       headers.set(header.id, header.value)

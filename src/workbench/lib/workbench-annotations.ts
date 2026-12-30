@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react"
+import i18n from "../i18n"
 import { mapNotesSchema, type MapNote } from "./map-design-notes"
 import {
   StorageConflict, useStorageRefresh, useWorkbenchStorage, type RecordChange, type RecordClient, type StorageSession,
@@ -55,7 +56,7 @@ export function useAnnotations(enabled: boolean, onError: (message: string) => v
         if (active && storage?.isCurrent()) setSnapshot({ client, notes, drafts })
       })
       .catch(() => {
-        if (active && storage?.isCurrent()) report.current("批注读取失败，请重试。")
+        if (active && storage?.isCurrent()) report.current(i18n.t("Failed to load notes. Please retry."))
       })
     return () => { active = false }
   }, [client, refresh, storage])
@@ -91,7 +92,7 @@ export function useAnnotationDraft(onError: (message: string) => void) {
         })
         .catch(error => {
           if (error instanceof StorageConflict) draft.expectedVersion = expectedVersion
-          if (storage.isCurrent()) report.current("草稿同步失败，请保留输入并检查同步状态。")
+          if (storage.isCurrent()) report.current(i18n.t("Failed to sync draft. Please keep your input and check sync status."))
         })
     }
     function close() {

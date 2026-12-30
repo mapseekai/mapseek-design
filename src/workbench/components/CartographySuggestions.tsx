@@ -1,23 +1,24 @@
 import { IconArrowUpRight, IconSparkles } from "@tabler/icons-react"
+import { useTranslation } from "react-i18next"
 import { Suggestion } from "../ui/ai-elements/suggestion"
 
 const suggestions = [
   {
-    title: "夜间底图",
-    detail: "深色背景，突出道路和水系",
-    prompt: "将底图调整为深色夜间风格，突出主干道和水系，保持文字清晰。",
+    title: "Night basemap",
+    detail: "Dark background highlighting roads and water",
+    prompt: "Adjust the basemap to a dark night style, highlighting major roads and water features while keeping labels legible.",
     palette: ["#192d47", "#24475a", "#365373", "#3389be", "#f9c271"],
   },
   {
-    title: "自然配色",
-    detail: "用蓝绿区分水域与植被",
-    prompt: "将地图调整为自然清新的配色，用柔和的蓝绿区分水域和植被，降低建筑和次要道路的视觉权重。",
+    title: "Natural palette",
+    detail: "Use blues and greens to separate water and vegetation",
+    prompt: "Adjust the map to a fresh natural palette using soft blues and greens to distinguish water and vegetation, reducing the visual weight of buildings and minor roads.",
     palette: ["#e6eadf", "#99d1a6", "#ffffff", "#78bed9", "#fffef2"],
   },
   {
-    title: "标注检查",
-    detail: "检查文字对比度和层级",
-    prompt: "请检查当前地图的标注层级、字号和文字对比度，先给出优化建议，不修改样式。",
+    title: "Label check",
+    detail: "Review text contrast and visual hierarchy",
+    prompt: "Review the current map's label hierarchy, font sizes, and text contrast. Suggest improvements first without modifying the style.",
     palette: ["#f3eee6", "#e6dccc", "#fff", "#bfd8e4", "#ffffff"],
   },
 ]
@@ -69,6 +70,7 @@ function SampleMap({ index }: { index: number }) {
 }
 
 export function CartographySuggestions({ onSelect }: { onSelect: (text: string) => void }) {
+  const { t } = useTranslation()
   return (
     <div className="my-auto grid shrink-0 grid-cols-3 gap-2 sm:grid-cols-1 sm:py-4">
       <div className="mb-3 hidden flex-col sm:flex items-center gap-2 text-center">
@@ -94,8 +96,8 @@ export function CartographySuggestions({ onSelect }: { onSelect: (text: string) 
             <IconSparkles className="size-6" stroke={1.6} />
           </span>
         </div>
-        <h3 className="m-0! text-headline-lg">想怎样调整地图？</h3>
-        <p className="text-body-sm text-muted-foreground">选择一个起点，或直接描述你的想法</p>
+        <h3 className="m-0! text-headline-lg">{t("How would you like to style the map?")}</h3>
+        <p className="text-body-sm text-muted-foreground">{t("Choose a starting point or describe what you have in mind")}</p>
       </div>
       {suggestions.map(({ title, detail, prompt }, i) => (
         <Suggestion
@@ -103,15 +105,15 @@ export function CartographySuggestions({ onSelect }: { onSelect: (text: string) 
           variant="outline"
           size="item"
           className="group w-full sm:justify-start sm:text-start"
-          suggestion={prompt}
+          suggestion={t(prompt)}
           onClick={onSelect}
         >
           <span className="hidden h-12 w-16 shrink-0 sm:block">
             <SampleMap index={i} />
           </span>
           <span className="grid min-w-0 flex-1 gap-1">
-            <span className="text-body-md-strong">{title}</span>
-            <span className="hidden text-body-sm text-muted-foreground sm:block">{detail}</span>
+            <span className="text-body-md-strong">{t(title)}</span>
+            <span className="hidden text-body-sm text-muted-foreground sm:block">{t(detail)}</span>
           </span>
           <IconArrowUpRight className="me-1 hidden size-4 text-muted-foreground group-hover:text-primary sm:block" />
         </Suggestion>
