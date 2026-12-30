@@ -79,7 +79,7 @@
   "Save to project": "プロジェクトに保存",
   "Edit style": "スタイルを編集",
   "Add style": "スタイルを追加",
-  "Export library": "ライブラリを書き出す",
+  "Save {{name}} to project": "{{name}} をプロジェクトに保存",
   "Search styles": "スタイルを検索",
   "No styles yet.": "スタイルはまだありません。",
   "No matching styles.": "一致するスタイルがありません。",

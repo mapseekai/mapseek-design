@@ -1,4 +1,4 @@
-import { IconCloudUpload, IconDots, IconDownload, IconPalette, IconPlus, IconTrash } from "@tabler/icons-react"
+import { IconCloudUpload, IconDots, IconPalette, IconPlus, IconTrash } from "@tabler/icons-react"
 import { useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
 import {
@@ -29,15 +29,6 @@ type PanelDialog =
   | { type: "edit"; preset?: SavedPreset }
   | { type: "remove"; preset: SavedPreset }
   | { type: "share"; library: StyleLibrary }
-
-function downloadLibrary(library: StyleLibrary) {
-  const url = URL.createObjectURL(new Blob([JSON.stringify(library, null, 2)], { type: "application/json" }))
-  const link = document.createElement("a")
-  link.href = url
-  link.download = library.name.replace(/[^\p{L}\p{N}_-]/gu, "_") + ".styles.json"
-  link.click()
-  setTimeout(() => URL.revokeObjectURL(url), 1000)
-}
 
 // Both host slots share the project tab and its visit-scoped commit.
 function styleProjectPicker(project: ProjectPicker | undefined, importer: SourcesPanelProps["libraryImport"]): ProjectPicker | undefined {
@@ -96,7 +87,7 @@ export default function StyleLibraryPanel({ mapStyle, project, libraryImport, st
     groups.set(group, items)
   }
   const name = mapStyle.name?.trim() || t("Style library")
-  const library = useMemo(() => parseStyleLibrary({ name, presets }), [name, presets])
+  const library = useMemo(() => styleLibrarySave && parseStyleLibrary({ name, presets }), [styleLibrarySave, name, presets])
   const close = () => setDialog(current => current === dialog ? undefined : current)
   const onAdded = () => {
     setFilter("all")
@@ -113,14 +104,23 @@ export default function StyleLibraryPanel({ mapStyle, project, libraryImport, st
   return (
     <StyleEditorPanelRoot>
       <StyleEditorPanelHeader title={t("Style library")} actions={
-        <Button type="button" size="sm" onClick={() => setDialog({ type: "edit" })}>
-          <IconPlus data-icon="inline-start" aria-hidden />{t("Add style")}
-        </Button>
+        <>
+          {library && (
+            <Button size="sm" variant="outline" onClick={() => setDialog({ type: "share", library: structuredClone(library) })}>
+              <IconCloudUpload data-icon="inline-start" aria-hidden />{t("Save to project")}
+            </Button>
+          )}
+          <Button type="button" size="sm" onClick={() => setDialog({ type: "edit" })}>
+            <IconPlus data-icon="inline-start" aria-hidden />{t("Add style")}
+          </Button>
+        </>
       } />
       <StyleEditorPanelContent>
-        {library && (
-          <div className="flex flex-wrap items-center gap-2">
-            <Select size="sm" width="content" className="me-auto" aria-label={t("Style type")} value={filter}
+        {presets.length ? (
+          <>
+            <Input controlSize="sm" type="search" placeholder={t("Search styles")} aria-label={t("Search styles")} value={search}
+              onChange={event => setSearch(event.target.value)} />
+            <Select size="sm" width="fixed" aria-label={t("Style type")} value={filter}
               onValueChange={next => {
                 const selected = presetTypes.find(k => k === next)
                 setFilter(selected ?? "all")
@@ -128,21 +128,7 @@ export default function StyleLibraryPanel({ mapStyle, project, libraryImport, st
               <Select.Item value="all">{t("All")}</Select.Item>
               {presetTypes.map(type => <Select.Item key={type} value={type}>{t(typeLabels[type])}</Select.Item>)}
             </Select>
-            <Tooltip content={t("Export library")}>
-              <Button size="icon-sm" variant="outline" aria-label={t("Export library")} onClick={() => downloadLibrary(library)}>
-                <IconDownload aria-hidden />
-              </Button>
-            </Tooltip>
-            {styleLibrarySave && (
-              <Button size="sm" variant="outline" onClick={() => setDialog({ type: "share", library })}>
-                <IconCloudUpload aria-hidden />{t("Save to project")}
-              </Button>
-            )}
-          </div>
-        )}
-        {presets.length ? (
-          <Input controlSize="sm" type="search" placeholder={t("Search styles")} aria-label={t("Search styles")} value={search}
-            onChange={event => setSearch(event.target.value)} />
+          </>
         ) : (
           <StyleEditorPanelEmpty icon={<IconPalette size={28} stroke={1.5} />}
             hint={t("Add point, line, area and text styles to reuse on compatible layers.")}>
@@ -165,28 +151,32 @@ export default function StyleLibraryPanel({ mapStyle, project, libraryImport, st
                   meta={usage > 0 && <span className="text-body-sm text-muted-foreground">{t("{{count}} layers", { count: usage })}</span>}
                   onOpenDialog={() => setDialog({ type: "edit", preset })}
                   action={
-                    <DropdownMenu>
-                      <DropdownMenuTrigger render={<Button size="icon-sm" variant="ghost"
-                        aria-label={t("Actions for {{name}}", { name: preset.name })} />}>
-                        <IconDots aria-hidden />
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        <DropdownMenuGroup>
-                          <DropdownMenuItem onClick={() => setDialog({ type: "edit", preset })}>{t("Edit style")}</DropdownMenuItem>
-                          {styleLibrarySave && (
-                            <DropdownMenuItem onClick={() => setDialog({
-                              type: "share", library: { name, presets: [portablePreset(preset)] },
-                            })}>
-                              <IconCloudUpload />{t("Save to project")}
+                    <div className="flex items-center gap-1">
+                      {styleLibrarySave && (
+                        <Tooltip content={t("Save to project")}>
+                          <Button size="icon-sm" variant="ghost" aria-haspopup="dialog"
+                            aria-label={t("Save {{name}} to project", { name: preset.name })}
+                            onClick={() => setDialog({ type: "share", library: { name, presets: [portablePreset(preset)] } })}>
+                            <IconCloudUpload aria-hidden />
+                          </Button>
+                        </Tooltip>
+                      )}
+                      <DropdownMenu>
+                        <DropdownMenuTrigger render={<Button size="icon-sm" variant="ghost"
+                          aria-label={t("Actions for {{name}}", { name: preset.name })} />}>
+                          <IconDots aria-hidden />
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuGroup>
+                            <DropdownMenuItem onClick={() => setDialog({ type: "edit", preset })}>{t("Edit style")}</DropdownMenuItem>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem variant="destructive" onClick={() => setDialog({ type: "remove", preset })}>
+                              <IconTrash />{t("Remove")}
                             </DropdownMenuItem>
-                          )}
-                          <DropdownMenuSeparator />
-                          <DropdownMenuItem variant="destructive" onClick={() => setDialog({ type: "remove", preset })}>
-                            <IconTrash />{t("Remove")}
-                          </DropdownMenuItem>
-                        </DropdownMenuGroup>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
+                          </DropdownMenuGroup>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </div>
                   }
                 />
               )

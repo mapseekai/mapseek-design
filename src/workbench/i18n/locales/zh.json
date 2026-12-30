@@ -66,7 +66,7 @@
   "Save to project": "保存到项目",
   "Edit style": "编辑样式",
   "Add style": "添加样式",
-  "Export library": "导出样式库",
+  "Save {{name}} to project": "将「{{name}}」保存到项目",
   "Search styles": "搜索样式或样式库",
   "No styles yet.": "暂无样式",
   "No matching styles.": "未找到匹配的样式",

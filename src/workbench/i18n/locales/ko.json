@@ -79,7 +79,7 @@
   "Save to project": "프로젝트에 저장",
   "Edit style": "스타일 편집",
   "Add style": "스타일 추가",
-  "Export library": "라이브러리 내보내기",
+  "Save {{name}} to project": "{{name}}을(를) 프로젝트에 저장",
   "Search styles": "스타일 검색",
   "No styles yet.": "아직 스타일이 없습니다.",
   "No matching styles.": "일치하는 스타일이 없습니다.",

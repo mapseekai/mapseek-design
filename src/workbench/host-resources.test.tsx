@@ -371,7 +371,13 @@ it("creates a style locally, applies it in the layer editor and undoes the entir
   fireEvent.click(save)
   const [style] = readPresets(editor.state.mapStyle.metadata)
   expect(style).toMatchObject({ name: "Lagoon", fillColor: "#123456", strokeColor: "red" })
-  expect(ui.queryByText("Save to project")).toBeNull()
+  expect(ui.queryByRole("button", { name: "Save to project" })).toBeNull()
+  expect(ui.queryByRole("button", { name: "Save Lagoon to project" })).toBeNull()
+  expect(ui.queryByRole("button", { name: "Export library" })).toBeNull()
+  const search = ui.getByRole("searchbox", { name: "Search styles" })
+  const filter = ui.getByRole("combobox", { name: "Style type" })
+  expect(search.compareDocumentPosition(filter) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(filter.classList.contains("w-full")).toBe(true)
   act(() => editor.onStyleChanged({
     ...editor.state.mapStyle, sources: { areas: { type: "geojson", data: { type: "FeatureCollection", features: [] } } },
     layers: [{ id: "water", type: "fill", source: "areas" }, { id: "bank", type: "line", source: "areas" }],
@@ -439,8 +445,8 @@ it("accepts project libraries through the current tab and gives the save slot on
   const whole = await openAdd("Save to project")
   fireEvent.click(whole.getByText("Send"))
   expect(exported[0].presets).toEqual(library.presets)
-  fireEvent.click(ui.getByRole("button", { name: "Actions for Lake" }))
-  fireEvent.click(await screen.findByRole("menuitem", { name: "Save to project" }))
+  expect(ui.queryByRole("button", { name: "Export library" })).toBeNull()
+  fireEvent.click(ui.getByRole("button", { name: "Save Lake to project" }))
   fireEvent.click(await screen.findByText("Send"))
   expect(exported[1].presets).toEqual(library.presets.slice(0, 1))
   act(() => editor.onUndo())

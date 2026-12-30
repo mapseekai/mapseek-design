@@ -220,7 +220,7 @@ const slots: Pick<WorkbenchHost, "resourceActions" | "styleLibraryImport" | "sty
 
 `resourceActions.styles` receives the standard project resource context. Its `commit` accepts the updated map. Supply `styleLibraryImport` alone or alongside the project picker. Its `commit` accepts a `StyleLibrary` and returns `true` after a successful import. The editor validates and merges the library as one undoable change. Invalid, duplicate or stale submissions return `false`. Leaving the project tab or closing the dialog invalidates pending imports.
 
-**Save to project** passes all local styles from the panel or one from a style's menu. The save slot receives just the portable library and a close callback. Choose the destination in the host, check access, handle conflicts and call `close()` after persistence succeeds. Show any errors inside the slot. The [demo host](../demo/style-library.tsx) uses browser storage at `?host=1`. Connect your own shared storage for use across devices or accounts.
+With `styleLibrarySave` connected, **Save to project** in the panel header sends the entire library. The upload button on a style card sends only that style. Both controls are hidden when the slot is absent. The save slot receives just the portable library and a close callback. Choose the destination in the host, check access, handle conflicts and call `close()` after persistence succeeds. Show any errors inside the slot. The [demo host](../demo/style-library.tsx) uses browser storage at `?host=1`. Connect your own shared storage for use across devices or accounts.
 
 ## Notes and changes of scope
 

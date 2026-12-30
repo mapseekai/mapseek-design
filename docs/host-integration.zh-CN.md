@@ -220,7 +220,7 @@ const slots: Pick<WorkbenchHost, "resourceActions" | "styleLibraryImport" | "sty
 
 `resourceActions.styles` 使用标准项目资源上下文，`commit` 接收更新后的地图。宿主可单独提供 `styleLibraryImport`，也可让它与项目选择器一起显示。该插槽的 `commit` 接收 `StyleLibrary`，校验并导入成功后返回 `true`，整次导入可一次撤销。数据无效、重复或版本已过期时返回 `false`。离开项目页签或关闭弹窗后，原导入操作失效。
 
-面板上的「保存到项目」传递当前地图的全部样式，单个样式菜单中的同名操作只传递一套。保存插槽仅接收样式库和关闭回调。宿主负责选库、鉴权、处理同名冲突，写入成功后调用 `close()`，失败时在插槽内提示。[宿主演示](../demo/style-library.tsx)（`?host=1`）使用浏览器存储。跨设备或账号复用时，由宿主接入共享存储。
+接入 `styleLibrarySave` 后，面板标题旁的「保存到项目」传递当前地图的全部样式，样式卡片右侧的上传按钮只传递当前样式。未接入时两个按钮均隐藏。保存插槽仅接收样式库和关闭回调。宿主负责选库、鉴权、处理同名冲突，写入成功后调用 `close()`，失败时在插槽内提示。[宿主演示](../demo/style-library.tsx)（`?host=1`）使用浏览器存储。跨设备或账号复用时，由宿主接入共享存储。
 
 ## 批注和范围切换
 

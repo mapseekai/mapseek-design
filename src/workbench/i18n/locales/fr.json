@@ -79,7 +79,7 @@
   "Save to project": "Enregistrer dans le projet",
   "Edit style": "Modifier le style",
   "Add style": "Ajouter un style",
-  "Export library": "Exporter la bibliothèque",
+  "Save {{name}} to project": "Enregistrer {{name}} dans le projet",
   "Search styles": "Rechercher des styles",
   "No styles yet.": "Aucun style pour le moment.",
   "No matching styles.": "Aucun style correspondant.",

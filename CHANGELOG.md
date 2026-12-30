@@ -16,6 +16,7 @@ Release tarballs (`mapseekai-mapseek-design-<version>.tgz`) and `SHA256SUMS` are
 
 ## Unreleased
 
+- Moved style search above the full-width type filter and removed the library download button. Hosts with a save slot can save one style directly from its card or the whole library from the panel header.
 - Reduced repeated work when scrolling long layer lists, previewing and validating individual layer edits, counting source and style usage, and checking note targets.
 - Reused source lookups and kept the note list cached while typing. Switching languages still updates note actions.
 - Added reusable point, line, area and text styles with layer filtering, basic and advanced controls, and visual stroke choices for lines and polygon borders.

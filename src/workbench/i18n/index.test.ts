@@ -37,7 +37,7 @@ const requiredKeys = [
   "Line width",
   "Choose a style",
   "Save to project",
-  "Export library",
+  "Save {{name}} to project",
   "Select one or more datasets/tilesets to add into active sources.",
   "Add Link",
   "Change Link",

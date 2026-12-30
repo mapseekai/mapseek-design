@@ -79,7 +79,7 @@
   "Save to project": "שמירה בפרויקט",
   "Edit style": "עריכת סגנון",
   "Add style": "הוספת סגנון",
-  "Export library": "ייצוא ספרייה",
+  "Save {{name}} to project": "שמירת {{name}} בפרויקט",
   "Search styles": "חיפוש סגנונות",
   "No styles yet.": "עדיין אין סגנונות.",
   "No matching styles.": "לא נמצאו סגנונות מתאימים.",
