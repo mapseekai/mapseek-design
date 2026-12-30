@@ -5,6 +5,7 @@ import { validateUrl, UrlValidationError } from "../lib/url"
 import { Button } from "../ui/components/button"
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogFooter, DialogTrigger } from "../ui/components/dialog"
 import { Input } from "../ui/components/input"
+import { Tag } from "../ui/components/tag"
 import InputUrl from "./InputUrl"
 import { StyleEditorPanelCard } from "../ui/blocks/style-editor-panel/index"
 
@@ -54,6 +55,7 @@ export default function ResourceDialog({
           title={font ? t("Font service") : initial.id === "default" ? t("Sprite sheet") : initial.id}
           subtitle={initial.url}
           icon={font ? <IconTypography size={20} stroke={1.7} /> : <IconIcons size={19} stroke={1.7} />}
+          meta={font ? <Tag color="blue" size="sm">PBF</Tag> : undefined}
           onOpenDialog={() => changeOpen(true)}
         />
       ) : (

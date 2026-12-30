@@ -145,4 +145,45 @@ describe("Fonts panel", () => {
     screen.getByText("noto-sans-bold")
     expect(screen.queryByText("Roboto Regular")).toBeNull()
   })
+
+  it("adds, displays with type tags, and resets custom fonts alongside the PBF font service", async () => {
+    const onStyleChanged = vi.fn()
+    const mapStyle = { ...style.emptyStyle, glyphs: "https://example.test/fonts/{fontstack}/{range}.pbf" }
+    const { rerender } = render(<FontsPanel mapStyle={mapStyle} onStyleChanged={onStyleChanged} />)
+
+    const serviceCard = await screen.findByRole("button", { name: /Font service/ })
+    within(serviceCard).getByText("PBF")
+
+    fireEvent.click(screen.getByRole("button", { name: "Add font" }))
+    const dialog = within(await screen.findByRole("dialog"))
+    fireEvent.click(dialog.getByRole("tab", { name: "Custom fonts" }))
+    fireEvent.click(dialog.getByRole("button", { name: "Add font" }))
+    fireEvent.change(dialog.getByRole("textbox", { name: "Font name" }), { target: { value: "Brand Sans" } })
+    fireEvent.change(dialog.getByRole("textbox", { name: "Font file URL" }), {
+      target: { value: "https://cdn.example.test/BrandSans.woff2" },
+    })
+    fireEvent.click(dialog.getByRole("button", { name: "Apply" }))
+
+    expect(onStyleChanged).toHaveBeenCalledWith({
+      ...mapStyle,
+      "font-faces": { "Brand Sans": "https://cdn.example.test/BrandSans.woff2" },
+    })
+
+    const withCustomFonts = {
+      ...mapStyle,
+      "font-faces": {
+        "Brand Sans": "https://cdn.example.test/BrandSans.woff2",
+      },
+    }
+    rerender(<FontsPanel mapStyle={withCustomFonts} onStyleChanged={onStyleChanged} />)
+
+    const customCard = await screen.findByRole("button", { name: /Brand Sans/ })
+    within(customCard).getByText("Custom font")
+    within(customCard).getByText("https://cdn.example.test/BrandSans.woff2")
+
+    fireEvent.click(customCard)
+    const editDialog = within(await screen.findByRole("dialog"))
+    fireEvent.click(editDialog.getByRole("button", { name: "Reset" }))
+    expect(onStyleChanged).toHaveBeenLastCalledWith({ ...withCustomFonts, "font-faces": undefined })
+  })
 })

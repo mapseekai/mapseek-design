@@ -2022,7 +2022,6 @@ export class App extends React.Component<AppProps, AppState> {
         case "settings":
           return (
             <SettingsPanel
-              onAISettings={host ? host.cartography?.openSettings?.bind(host.cartography) : () => this.openAI({}, true)}
               mapStyle={mapStyle}
               onUseCurrentView={this.getMapLibreMap() ? this.applyCurrentView : undefined}
               onStyleChanged={this.onStyleChanged}
