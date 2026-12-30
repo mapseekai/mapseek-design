@@ -1,0 +1,150 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Run checks and npm publish --dry-run without publishing"
+        type: boolean
+        default: true
+      dist_tag:
+        description: "Optional npm dist-tag override (defaults to latest, or next for prereleases)"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
+        with:
+          node-version: "22"
+          package-manager-cache: false
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: package.json
+
+      - name: Validate version and resolve dist-tag
+        id: meta
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_DRY_RUN: ${{ inputs.dry_run }}
+          INPUT_DIST_TAG: ${{ inputs.dist_tag }}
+        run: |
+          node <<'EOF'
+          const fs = require("node:fs")
+          const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"))
+          const version = pkg.version
+          const eventName = process.env.EVENT_NAME
+          const refType = process.env.REF_TYPE
+          const refName = process.env.REF_NAME
+          const dryRun = eventName === "workflow_dispatch" && process.env.INPUT_DRY_RUN !== "false"
+          const customTag = (process.env.INPUT_DIST_TAG || "").trim()
+
+          if (!version || typeof version !== "string") {
+            throw new Error("package.json is missing a valid version")
+          }
+          if (pkg.private === true) {
+            throw new Error("package.json must not have private: true for public npm publishing")
+          }
+
+          if (refType === "tag") {
+            const expectedTag = `v${version}`
+            if (refName !== expectedTag) {
+              throw new Error(`Tag ${refName} does not match package.json version (${expectedTag})`)
+            }
+          } else if (!dryRun) {
+            throw new Error("Non-dry-run workflow_dispatch must run on a matching v*.*.* tag")
+          }
+
+          const isPrerelease = version.includes("-")
+          const distTag = customTag || (isPrerelease ? "next" : "latest")
+          if (!/^[a-zA-Z0-9._-]+$/.test(distTag)) {
+            throw new Error(`Invalid npm dist-tag: ${distTag}`)
+          }
+
+          const output = [
+            `version=${version}`,
+            `tag=v${version}`,
+            `dist_tag=${distTag}`,
+            `is_prerelease=${isPrerelease}`,
+            `dry_run=${dryRun}`,
+          ].join("\n") + "\n"
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, output)
+          console.log(output.trim())
+          EOF
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Lint
+        run: bun run lint
+
+      - name: Typecheck
+        run: bun run typecheck
+
+      - name: Test
+        run: bun run test
+
+      - name: Build
+        run: bun run build
+
+      - name: Check tarball contents
+        run: npm pack --ignore-scripts --dry-run
+
+      - name: Ensure npm supports Trusted Publishing (OIDC)
+        if: steps.meta.outputs.dry_run != 'true'
+        run: |
+          npm install -g npm@latest
+          npm --version
+
+      - name: Publish dry-run
+        if: steps.meta.outputs.dry_run == 'true'
+        run: npm publish --ignore-scripts --dry-run --access public --tag "${{ steps.meta.outputs.dist_tag }}"
+
+      - name: Publish to npm
+        if: steps.meta.outputs.dry_run != 'true'
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          if [ -n "${NODE_AUTH_TOKEN:-}" ]; then
+            npm config set //registry.npmjs.org/:_authToken "${NODE_AUTH_TOKEN}"
+          fi
+          npm publish --ignore-scripts --provenance --access public --tag "${{ steps.meta.outputs.dist_tag }}"
+
+      - name: Pack tarball and publish GitHub Release
+        if: steps.meta.outputs.dry_run != 'true' && github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          IS_PRERELEASE: ${{ steps.meta.outputs.is_prerelease }}
+        run: |
+          TARBALL="$(npm pack --ignore-scripts | tail -n 1)"
+          shasum -a 256 "${TARBALL}" > SHA256SUMS
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" "${TARBALL}" SHA256SUMS --clobber
+          else
+            ARGS=(--title "${TAG}" --generate-notes)
+            if [ "${IS_PRERELEASE}" = "true" ]; then
+              ARGS+=(--prerelease)
+            fi
+            gh release create "${TAG}" "${TARBALL}" SHA256SUMS "${ARGS[@]}"
+          fi

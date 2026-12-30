@@ -6,11 +6,30 @@
 
 在线体验：https://mapseekai.github.io/mapseek-design/
 
-在宿主项目中安装任意版本时，从对应 GitHub Release 下载 `mapseekai-mapseek-design-<version>.tgz` 与 `SHA256SUMS` 到项目根目录，校验后安装：
+直接从 npm 官方公共源安装任意版本：
 
 ```sh
-shasum -a 256 -c SHA256SUMS && npm install ./mapseekai-mapseek-design-<version>.tgz
+bun add @mapseekai/mapseek-design@<version>
 ```
+
+每个 GitHub Release 仍同步附带 `mapseekai-mapseek-design-<version>.tgz` 与 `SHA256SUMS` 供离线校验。
+
+## [0.5.1] (2026-12-30)
+
+### 发布与分发
+
+- 配置 `@mapseekai/mapseek-design` 发布到 npm 官方公共源（`https://registry.npmjs.org`），添加 `publishConfig`（`access: "public"`、`provenance: true`）、`prepublishOnly` 检查以及 `homepage`、`bugs` 等公开包元数据。
+- 新增 [.github/workflows/release.yml](.github/workflows/release.yml)，自动校验版本 tag、执行完整检查与构建、通过 npm Trusted Publishing（OIDC）或 `NPM_TOKEN` 自动区分 `latest` / `next` 发布，并同步生成 GitHub Release 归档与校验文件。
+- 更新 [README.md](README.md)、[README.zh-CN.md](README.zh-CN.md)、[docs/host-integration.md](docs/host-integration.md) 与 [docs/host-integration.zh-CN.md](docs/host-integration.zh-CN.md)，补充 npm 安装方式、发版流程及本地跨仓联调说明。
+
+### 工作台界面
+
+- 调整新增数据源弹窗（`ModalSources`）字段标签宽度，避免标签提前换行影响对齐。
+
+### 发布信息
+
+- 通过 `bun add @mapseekai/mapseek-design@0.5.1`（或 `npm install @mapseekai/mapseek-design@0.5.1`）安装。
+- 宿主需使用 Node.js `>=22.13.0`、React 和 React DOM `^19.3.1`、MapLibre GL `6.23.0`。
 
 ## [0.5.0] (2026-12-30)
 

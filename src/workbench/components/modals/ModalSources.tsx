@@ -172,7 +172,7 @@ export const AddSource: React.FC<AddSourceProps> = ({ onAdd, existingSourceIds }
   )
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-4 [&_[data-slot=input-block-label]]:w-32">
       <FieldString
         label={t("Source ID")}
         fieldSpec={{

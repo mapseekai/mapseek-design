@@ -51,15 +51,22 @@ bun run dev
 
 ## 在宿主应用中使用编辑器
 
-### 1. 安装与校验
+### 1. 安装
 
-从 [0.5.0 正式版](https://github.com/mapseekai/mapseek-design/releases/tag/v0.5.0) 下载 `mapseekai-mapseek-design-0.5.0.tgz` 和 `SHA256SUMS`，在宿主项目中校验归档后安装。
+直接从 npm 官方公共源安装 `@mapseekai/mapseek-design`：
 
 ```sh
-shasum -a 256 -c SHA256SUMS && npm install ./mapseekai-mapseek-design-0.5.0.tgz
+bun add @mapseekai/mapseek-design
+# 或指定具体版本 / 预发布版本
+bun add @mapseekai/mapseek-design@0.5.1
 ```
 
-宿主项目需自行提供 `react`、`react-dom` 和 `maplibre-gl`，版本范围见 [package.json](package.json)。
+宿主项目需自行提供 `react`、`react-dom` 和 `maplibre-gl`，版本范围见 [package.json](package.json)。如需离线校验，[GitHub Releases](https://github.com/mapseekai/mapseek-design/releases) 仍同步提供 `mapseekai-mapseek-design-<version>.tgz` 与 `SHA256SUMS`。
+
+本地开发跨仓联调方式：
+
+- **使用 `bun link` 联调**：在本仓库运行 `bun run build && bun link`，再到宿主仓库运行 `bun link @mapseekai/mapseek-design`。联调结束后在宿主仓库执行 `bun unlink @mapseekai/mapseek-design && bun install` 恢复。
+- **使用临时 tarball 联调**：在本仓库运行 `bun run build && npm pack --ignore-scripts` 生成临时 `.tgz`，再到宿主仓库执行 `bun add /path/to/mapseekai-mapseek-design-<version>.tgz`，以验证真实打包文件与 `exports`。
 
 ### 2. 挂载工作台
 
@@ -134,6 +141,36 @@ export default {
 | `bun run build` | 构建 `dist/` 下的组件包入口 |
 | `bun run build:demo` | 构建 `demo-dist/` 独立静态应用 |
 | `bun run preview` | 预览 `demo-dist/` 并验证预压缩协商 |
+
+### 发布到 npm 公共源
+
+发版通过 [.github/workflows/release.yml](.github/workflows/release.yml) 自动将 `@mapseekai/mapseek-design` 发布到 npm 官方公共源（`https://registry.npmjs.org`）。
+
+#### npm 侧一次性配置清单
+
+1. 若尚未创建，先在 npmjs.com 创建 `@mapseekai` 组织（Organization）。
+2. **优先方案（npm Trusted Publishing / OIDC）**：在 npmjs.com 包设置中为 `@mapseekai/mapseek-design` 配置 Trusted Publisher，填写 Owner `mapseekai`、Repository `mapseek-design`、Workflow `release.yml`，无需在 GitHub 保存长期 `NPM_TOKEN`。（首次发包前若包页面尚未存在，可先手动发布首个版本或临时使用 `NPM_TOKEN` 完成初始化。）
+3. **备选方案（`NPM_TOKEN` Secret）**：在 npmjs.com 生成具备 `@mapseekai/mapseek-design` 发布权限的 Granular Access Token，并配置到 GitHub 仓库的 **Settings → Secrets and variables → Actions**，命名为 `NPM_TOKEN`。
+
+#### 发版步骤
+
+1. 更新 [package.json](package.json) 的 `version`（正式版如 `0.5.1`，预发布版如 `0.6.0-rc.1`），并同步更新 [CHANGELOG.md](CHANGELOG.md) 与 [CHANGELOG.zh-CN.md](CHANGELOG.zh-CN.md)。
+2. 本地执行完整检查与打包干跑验证：
+
+```sh
+bun run lint && bun run typecheck && bun run test && bun run build
+npm pack --ignore-scripts --dry-run
+npm publish --ignore-scripts --dry-run --access public
+```
+
+3. 提交代码并推送对应版本的 tag，触发自动发版：
+
+```sh
+git tag v0.5.1
+git push origin main v0.5.1
+```
+
+工作流会自动校验 tag 与 `package.json` 版本号一致，运行 `lint`、`typecheck`、`test`、`build`，并通过 `npm publish --provenance --access public` 发布（正式版使用 `--tag latest`，包含 `-` 预发布标识的版本使用 `--tag next`），同时在 GitHub Release 中附上 `.tgz` 与 `SHA256SUMS`。也可在 GitHub Actions 中使用 `workflow_dispatch`（默认 `dry_run: true`）先进行无发布演练。
 
 ### 静态部署与缓存
 

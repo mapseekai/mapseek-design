@@ -53,15 +53,22 @@ Note: the AI cartography, feature-picking, annotation-history, and version-histo
 
 ## Embed in a host app
 
-### 1. Install and verify
+### 1. Install
 
-Download `mapseekai-mapseek-design-0.5.0.tgz` and `SHA256SUMS` from the [0.5.0 release](https://github.com/mapseekai/mapseek-design/releases/tag/v0.5.0). In the host project, verify the archive before installing it.
+Install `@mapseekai/mapseek-design` from the public npm registry:
 
 ```sh
-shasum -a 256 -c SHA256SUMS && npm install ./mapseekai-mapseek-design-0.5.0.tgz
+bun add @mapseekai/mapseek-design
+# or pin an exact version / prerelease
+bun add @mapseekai/mapseek-design@0.5.1
 ```
 
-Provide `react`, `react-dom`, and `maplibre-gl` matching the peer dependency ranges in [package.json](package.json).
+Provide `react`, `react-dom`, and `maplibre-gl` matching the peer dependency ranges in [package.json](package.json). Release tarballs (`mapseekai-mapseek-design-<version>.tgz`) and `SHA256SUMS` are also attached to [GitHub Releases](https://github.com/mapseekai/mapseek-design/releases) when offline verification is needed.
+
+For local cross-repo development before publishing:
+
+- **Link locally:** run `bun run build && bun link` in this repository, then `bun link @mapseekai/mapseek-design` in the host repository. Run `bun unlink @mapseekai/mapseek-design && bun install` when finished.
+- **Test a local tarball:** run `bun run build && npm pack --ignore-scripts` here, then `bun add /path/to/mapseekai-mapseek-design-<version>.tgz` in the host repository to verify the packaged `exports` and file list.
 
 ### 2. Mount the workbench
 
@@ -136,6 +143,36 @@ When using the built-in browser store, `maputnik:*_access_token` metadata keys f
 | `bun run build` | Build library entry points under `dist/` |
 | `bun run build:demo` | Build the static standalone app into `demo-dist/` |
 | `bun run preview` | Preview `demo-dist/` with precompressed asset negotiation |
+
+### Publishing to npm
+
+Releases publish `@mapseekai/mapseek-design` as a public package on `https://registry.npmjs.org` via [.github/workflows/release.yml](.github/workflows/release.yml).
+
+#### One-time npm setup
+
+1. Create the `@mapseekai` organization on npmjs.com if it does not exist yet.
+2. **Preferred (npm Trusted Publishing / OIDC):** configure a Trusted Publisher for `@mapseekai/mapseek-design` on npmjs.com with owner `mapseekai`, repository `mapseek-design`, and workflow `release.yml`. No long-lived token is needed in GitHub Secrets. (For the very first publish before the package exists on npm, publish once manually or use a temporary `NPM_TOKEN`.)
+3. **Fallback (`NPM_TOKEN`):** generate a Granular Access Token with publish permission for `@mapseekai/mapseek-design` and store it in GitHub repository **Settings → Secrets and variables → Actions** as `NPM_TOKEN`.
+
+#### Release steps
+
+1. Update `version` in [package.json](package.json) (for example `0.5.1` for stable, or `0.6.0-rc.1` for a prerelease) and update [CHANGELOG.md](CHANGELOG.md) and [CHANGELOG.zh-CN.md](CHANGELOG.zh-CN.md).
+2. Run local verification and tarball dry-run:
+
+```sh
+bun run lint && bun run typecheck && bun run test && bun run build
+npm pack --ignore-scripts --dry-run
+npm publish --ignore-scripts --dry-run --access public
+```
+
+3. Commit the changes, push a matching version tag, and let GitHub Actions publish:
+
+```sh
+git tag v0.5.1
+git push origin main v0.5.1
+```
+
+The release workflow validates that the tag matches `package.json`, runs `lint`, `typecheck`, `test`, and `build`, publishes with `--provenance --access public` (`--tag latest` for stable versions, `--tag next` for prerelease versions containing `-`), and attaches the `.tgz` archive and `SHA256SUMS` to the GitHub Release. You can also trigger the workflow manually via `workflow_dispatch` with `dry_run: true` to test the pipeline without publishing.
 
 ### Static deployment and caching
 

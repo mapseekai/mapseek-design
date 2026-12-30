@@ -6,11 +6,30 @@ This file tracks all releases of `@mapseekai/mapseek-design`. English is the def
 
 Live demo: https://mapseekai.github.io/mapseek-design/
 
-To install any release archive in a host project, download `mapseekai-mapseek-design-<version>.tgz` and `SHA256SUMS` from the corresponding GitHub release into your host project root, verify, then install:
+Install any version from the public npm registry:
 
 ```sh
-shasum -a 256 -c SHA256SUMS && npm install ./mapseekai-mapseek-design-<version>.tgz
+bun add @mapseekai/mapseek-design@<version>
 ```
+
+Release tarballs (`mapseekai-mapseek-design-<version>.tgz`) and `SHA256SUMS` are also attached to each GitHub release for offline verification.
+
+## [0.5.1] (2026-12-30)
+
+### Publishing and distribution
+
+- Publish `@mapseekai/mapseek-design` as a public package on `https://registry.npmjs.org` with `publishConfig.access: "public"`, `provenance: true`, `prepublishOnly` checks, and complete package metadata (`homepage`, `bugs`, `repository`).
+- Add [.github/workflows/release.yml](.github/workflows/release.yml) to validate version tags, run `lint`, `typecheck`, `test`, and `build`, publish with npm Trusted Publishing (OIDC) or `NPM_TOKEN` (`latest` for stable releases, `next` for prereleases), and attach `.tgz` + `SHA256SUMS` to GitHub Releases.
+- Update [README.md](README.md), [README.zh-CN.md](README.zh-CN.md), [docs/host-integration.md](docs/host-integration.md), and [docs/host-integration.zh-CN.md](docs/host-integration.zh-CN.md) with npm installation, release steps, and local cross-repo development (`bun link` and temporary tarballs).
+
+### Workbench UI
+
+- Widen field labels in the Add Source dialog (`ModalSources`) so source configuration labels stay aligned without wrapping prematurely.
+
+### Release
+
+- Install with `bun add @mapseekai/mapseek-design@0.5.1` (or `npm install @mapseekai/mapseek-design@0.5.1`).
+- Hosts require Node.js `>=22.13.0`, React and React DOM `^19.3.1`, and MapLibre GL `6.23.0`.
 
 ## [0.5.0] (2026-12-30)
 
