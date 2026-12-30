@@ -28,8 +28,8 @@ function dashLengths(stroke: LineStroke, width: number) {
   if (validDashes(array)) return array.map(v => v * width).join(" ")
 }
 
-export function LineSample({ kind }: { kind: LineStyle }) {
-  const stroke = { strokeColor: "", strokeWidth: 2, lineStyle: kind, dashArray: [5, 2, 1, 2, 1, 2] }
+export function LineSample({ kind, dashArray }: { kind: LineStyle; dashArray: number[] }) {
+  const stroke = { strokeColor: "", strokeWidth: 2, lineStyle: kind, dashArray }
   return (
     <svg aria-hidden="true" className="size-full h-3" viewBox="0 0 66 12" fill="none" stroke="currentColor" strokeWidth={2}>
       <path d={kind === "double" ? "M2 3.5H64M2 8.5H64" : "M2 6H64"}
@@ -54,7 +54,7 @@ export function PresetSwatch({ preset, type, large = false }: {
   const h = large ? 76 : 30
   const frame = {
     viewBox: [0, 0, w, h].join(" "),
-    className: large ? "h-20 w-full" : "size-7 shrink-0",
+    className: large ? "sprite-preview h-20 w-full rounded-md" : "sprite-preview size-7 shrink-0 rounded-sm",
     "aria-hidden": true,
   }
   if (preset.type === "text") {

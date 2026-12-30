@@ -17,6 +17,7 @@ Release tarballs (`mapseekai-mapseek-design-<version>.tgz`) and `SHA256SUMS` are
 ## Unreleased
 
 - Added reusable point, line, area and text styles with layer filtering, basic and advanced controls, and visual stroke choices for lines and polygon borders.
+- The style library now uses the same Mapseek UI fields, sliders, line cap and join controls, and collapsible sections as the layer editor. Custom dashes support pasting a sequence and editing dash and gap pairs.
 - Project selection, custom import, saving and JSON files share one library format. Existing libraries and previously styled circles keep their appearance on load.
 
 ## [0.5.1] (2026-12-30)

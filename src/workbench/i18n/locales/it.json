@@ -1,4 +1,8 @@
 {
+  "Dash length": "Lunghezza tratto",
+  "Gap length": "Lunghezza spazio",
+  "Add dash pair": "Aggiungi coppia tratto-spazio",
+  "Remove dash pair {{index}}": "Rimuovi coppia tratto-spazio {{index}}",
   "Horizontal offset": "Scostamento orizzontale",
   "Vertical offset": "Scostamento verticale",
   "Point style": "Stile punto",

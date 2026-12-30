@@ -1,4 +1,8 @@
 {
+  "Dash length": "אורך מקף",
+  "Gap length": "אורך רווח",
+  "Add dash pair": "הוספת מקף ורווח",
+  "Remove dash pair {{index}}": "הסרת זוג מקף ורווח {{index}}",
   "Horizontal offset": "היסט אופקי",
   "Vertical offset": "היסט אנכי",
   "Point style": "סגנון נקודה",

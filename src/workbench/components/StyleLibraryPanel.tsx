@@ -9,6 +9,7 @@ import {
   StyleEditorPanelCard, StyleEditorPanelContent, StyleEditorPanelEmpty, StyleEditorPanelHeader,
   StyleEditorPanelRoot, StyleEditorPanelSection,
 } from "../ui/blocks/style-editor-panel"
+import { Alert } from "../ui/components/alert"
 import { Button } from "../ui/components/button"
 import { ConfirmDialog } from "../ui/components/confirm-dialog"
 import { Dialog, DialogBody, DialogContent } from "../ui/components/dialog"
@@ -112,7 +113,7 @@ export default function StyleLibraryPanel({ mapStyle, project, libraryImport, st
           </div>
         )}
         {presets.length ? (
-          <Input type="search" placeholder={t("Search styles")} aria-label={t("Search styles")} value={search}
+          <Input controlSize="sm" type="search" placeholder={t("Search styles")} aria-label={t("Search styles")} value={search}
             onChange={event => setSearch(event.target.value)} />
         ) : (
           <StyleEditorPanelEmpty icon={<IconPalette size={28} stroke={1.5} />}
@@ -175,7 +176,7 @@ export default function StyleLibraryPanel({ mapStyle, project, libraryImport, st
           <DialogContent title={title} width={dialog.type === "edit" ? 590 : 510}>
             {dialog.type === "share" ? (
               <DialogBody>
-                {styleLibrarySave?.({ library: dialog.library, close }) ?? t("Project library unavailable.")}
+                {styleLibrarySave?.({ library: dialog.library, close }) ?? <Alert variant="warning" layout="inline">{t("Project library unavailable.")}</Alert>}
               </DialogBody>
             ) : (
               <ResourceAddTabs project={editing ? undefined : project} onAdded={onAdded} inset>

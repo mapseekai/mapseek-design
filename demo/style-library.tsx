@@ -4,7 +4,10 @@ import {
   addStyleLibrary, parseStyleLibrary,
   type StyleLibrary, type StyleLibrarySaveContext, type WorkbenchResourceContext,
 } from "../src/workbench"
-import { PresetSwatch } from "../src/workbench/components/PresetFields"
+import { PresetSwatch } from "../src/workbench/components/PresetSwatch"
+import { Block } from "../src/workbench/ui/blocks/layout"
+import { StyleEditorModalActions, StyleEditorModalAlert } from "../src/workbench/ui/blocks/style-editor-modal"
+import { Alert } from "../src/workbench/ui/components/alert"
 import { Button } from "../src/workbench/ui/components/button"
 import { Input } from "../src/workbench/ui/components/input"
 import { Item, ItemContent, ItemDescription, ItemTitle } from "../src/workbench/ui/components/item"
@@ -70,8 +73,8 @@ export function ProjectStylePicker({ context }: { context: WorkbenchResourceCont
           </Item>
         )
       })}
-      {!saved && <p role="alert">无法读取此浏览器中保存的样式库。</p>}
-      {failed && <p role="alert">地图已变更，请重新打开样式库再试。</p>}
+      {!saved && <StyleEditorModalAlert>无法读取此浏览器中保存的样式库。</StyleEditorModalAlert>}
+      {failed && <StyleEditorModalAlert>地图已变更，请重新打开样式库再试。</StyleEditorModalAlert>}
     </div>
   )
 }
@@ -104,19 +107,24 @@ export function ProjectStyleSave({ library, close }: StyleLibrarySaveContext) {
   return (
     <div className="flex flex-col gap-3">
       <Item variant="outline"><Summary library={library} /></Item>
-      <Select aria-label="目标样式库" value={target} onValueChange={setTarget}>
-        <Select.Item value="">新建样式库</Select.Item>
-        {saved?.map(item => <Select.Item value={item.name} key={item.name}>{item.name}</Select.Item>)}
-      </Select>
-      {!target && <Input aria-label="样式库名称" placeholder="样式库名称" value={name} onChange={e => setName(e.target.value)} />}
-      {conflict && <p role="alert">该名称已使用，请更换名称或选择已有样式库。</p>}
-      {duplicate && <p role="alert">将替换目标库内的同名样式，其他样式保持不变。</p>}
+      <Block wideMode label="目标样式库">
+        <Select aria-label="目标样式库" value={target} onValueChange={setTarget}>
+          <Select.Item value="">新建样式库</Select.Item>
+          {saved?.map(item => <Select.Item value={item.name} key={item.name}>{item.name}</Select.Item>)}
+        </Select>
+      </Block>
+      {!target && (
+        <Block wideMode label="样式库名称" error={conflict ? { message: "该名称已使用，请更换名称或选择已有样式库。" } : undefined}>
+          <Input value={name} onChange={e => setName(e.target.value)} />
+        </Block>
+      )}
+      {duplicate && <Alert role="alert" variant="warning" layout="inline">将替换目标库内的同名样式，其他样式保持不变。</Alert>}
       <p className="text-body-sm text-muted-foreground">演示项目保存在当前浏览器，可在其他地图的「从项目选择」中复用。</p>
-      {(!saved || error) && <p role="alert">{error || "无法读取此浏览器中的样式库。"}</p>}
-      <div className="flex justify-end gap-2">
+      {(!saved || error) && <StyleEditorModalAlert>{error || "无法读取此浏览器中的样式库。"}</StyleEditorModalAlert>}
+      <StyleEditorModalActions>
         <Button variant="outline" onClick={close}>取消</Button>
         <Button disabled={!saved || !destination || conflict} onClick={save}>{duplicate ? "替换同名样式并保存" : "保存到样式库"}</Button>
-      </div>
+      </StyleEditorModalActions>
     </div>
   )
 }

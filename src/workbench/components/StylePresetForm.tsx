@@ -5,6 +5,10 @@ import {
   addStyleLibrary, isStylePreset, parseStyleLibrary, portablePreset,
   type SavedPreset, type StyleLibrary,
 } from "../lib/style-library"
+import { Block } from "../ui/blocks/layout"
+import { StyleEditorModalAlert } from "../ui/blocks/style-editor-modal"
+import { Alert } from "../ui/components/alert"
+import { Item, ItemContent, ItemTitle } from "../ui/components/item"
 import { Button } from "../ui/components/button"
 import { DialogBody, DialogClose, DialogFooter } from "../ui/components/dialog"
 import { Input } from "../ui/components/input"
@@ -57,25 +61,32 @@ function ImportLibrary({ picker, onAdded, onBack }: {
             <IconArrowLeft aria-hidden />{t("Back to style")}
           </Button>
           {slot ?? <>
-            <Input type="file" accept=".json,application/json" aria-label={t("Style library file")}
-              onChange={async event => {
-                const file = event.target.files?.[0]
-                if (!file) return
-                setRejected(false)
-                try { setText(await file.text()); setError(false) }
-                catch { setText(""); setError(true) }
-              }} />
-            <Textarea aria-label={t("Style library JSON")} placeholder={t("Or paste the style library JSON here")}
-              className="max-h-48" value={text} onChange={e => { setRejected(false); setError(false); setText(e.target.value) }} />
-            {library ? (
-              <div className="flex flex-col gap-2">
-                <strong className="truncate">{library.name} · {library.presets.length}</strong>
-                <div className="flex flex-wrap gap-1">
-                  {library.presets.slice(0, 12).map(p => <PresetSwatch key={p.name} preset={p} />)}
-                </div>
-              </div>
-            ) : (error || text) && <p role="alert" className="text-destructive">{t("Invalid style library file.")}</p>}
-            {rejected && <p role="alert" className="text-destructive">{t("No new styles were imported.")}</p>}
+            <Block wideMode label={t("Style library file")}>
+              <Input type="file" accept=".json,application/json"
+                onChange={async event => {
+                  const file = event.target.files?.[0]
+                  if (!file) return
+                  setRejected(false)
+                  try { setText(await file.text()); setError(false) }
+                  catch { setText(""); setError(true) }
+                }} />
+            </Block>
+            <Block wideMode label={t("Style library JSON")} error={(error || text) && !library
+              ? { message: t("Invalid style library file.") } : undefined}>
+              <Textarea font="mono" density="compact" aria-label={t("Style library JSON")} placeholder={t("Or paste the style library JSON here")}
+                className="max-h-48" value={text} onChange={e => { setRejected(false); setError(false); setText(e.target.value) }} />
+            </Block>
+            {library && (
+              <Item variant="outline" size="sm">
+                <ItemContent>
+                  <ItemTitle>{library.name} · {library.presets.length}</ItemTitle>
+                  <div className="flex flex-wrap gap-1">
+                    {library.presets.slice(0, 12).map(p => <PresetSwatch key={p.name} preset={p} />)}
+                  </div>
+                </ItemContent>
+              </Item>
+            )}
+            {rejected && <StyleEditorModalAlert>{t("No new styles were imported.")}</StyleEditorModalAlert>}
           </>}
         </div>
       </DialogBody>
@@ -138,9 +149,9 @@ export default function StylePresetForm({ defaultType, initial, presets, usage, 
       })
     }}>
       <DialogBody>
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <ToggleGroup aria-label={t("Style type")} className="max-w-full flex-wrap" value={[type]} spacing={0}
+            <ToggleGroup aria-label={t("Style type")} size="sm" className="max-w-full flex-wrap" value={[type]} spacing={0}
               onValueChange={([next]) => {
                 const selected = presetTypes.find(item => item === next)
                 if (selected) setType(selected)
@@ -156,22 +167,17 @@ export default function StylePresetForm({ defaultType, initial, presets, usage, 
               </Button>
             )}
           </div>
-          <label className="flex flex-col gap-1.5 text-body-sm-medium">
-            {t("Style name")}
-            <Input placeholder={t(examples[type])} autoComplete="off" value={name}
-              aria-invalid={conflict} onChange={event => setName(event.target.value)} />
-          </label>
-          {conflict && <p role="alert" className="text-body-sm text-destructive">{t("This style name is already in use.")}</p>}
-          <div className="rounded-md border border-border bg-muted/30 p-2">
-            <PresetSwatch preset={draft} large />
-          </div>
+          <Block wideMode label={t("Style name")} error={conflict ? { message: t("This style name is already in use.") } : undefined}>
+            <Input placeholder={t(examples[type])} autoComplete="off" value={name} onChange={event => setName(event.target.value)} />
+          </Block>
+          <PresetSwatch preset={draft} large />
           <PresetOptions key={type} value={value} update={patch => setDrafts(prev => ({
             ...prev, [type]: { ...prev[type], ...patch },
           }))} />
-          {updated > 0 && <p className="text-body-sm text-muted-foreground">{t("Saving updates {{total}} linked layers.", { total: updated })}</p>}
-          {unlinked > 0 && <p role="alert" className="text-body-sm text-destructive">
+          {updated > 0 && <Alert layout="inline">{t("Saving updates {{total}} linked layers.", { total: updated })}</Alert>}
+          {unlinked > 0 && <Alert layout="inline" role="alert" variant="warning">
             {t("Saving unlinks {{total}} incompatible layers and keeps their appearance.", { total: unlinked })}
-          </p>}
+          </Alert>}
         </div>
       </DialogBody>
       <DialogFooter>

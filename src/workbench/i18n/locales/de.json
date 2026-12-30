@@ -1,4 +1,8 @@
 {
+  "Dash length": "Strichlänge",
+  "Gap length": "Lückenlänge",
+  "Add dash pair": "Strich und Lücke hinzufügen",
+  "Remove dash pair {{index}}": "Strich und Lücke {{index}} entfernen",
   "Horizontal offset": "Horizontaler Versatz",
   "Vertical offset": "Vertikaler Versatz",
   "Point style": "Punktstil",

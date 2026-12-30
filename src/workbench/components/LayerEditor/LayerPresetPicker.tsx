@@ -4,6 +4,7 @@ import { useState } from "react"
 import { useTranslation } from "react-i18next"
 import { applyPreset, detachPreset, fillStroke, isPresetColor, presetId, readPresets, setFillStroke, acceptsPreset } from "../../lib/style-library"
 import { useEditorUiApi } from "../../lib/store/editor-ui-store"
+import { Block } from "../../ui/blocks/layout"
 import { Button } from "../../ui/components/button"
 import { Input } from "../../ui/components/input"
 import { PickerTrigger, Popover, PopoverContent } from "../../ui/components/popover"
@@ -26,8 +27,7 @@ function StrokePicker({ layer, onChange }: { layer: FillLayerSpecification; onCh
   const [draft, setDraft] = useState(stroke)
   if (!stroke) return null
   return (
-    <div className="flex items-center gap-2">
-      <span className="w-15 shrink-0 text-body-sm-medium">{t("Border")}</span>
+    <Block inline label={t("Border")}>
       <Popover open={open} onOpenChange={next => {
         if (next) setDraft(stroke)
         setOpen(next)
@@ -55,7 +55,7 @@ function StrokePicker({ layer, onChange }: { layer: FillLayerSpecification; onCh
           </PopoverContent>
         )}
       </Popover>
-    </div>
+    </Block>
   )
 }
 
@@ -78,57 +78,58 @@ export function LayerPresetPicker({ metadata, layer, sourceType, onChange }: Pro
   const unlink = t("Unlink style")
 
   return (
-    <div className="flex flex-col gap-2 border-b border-border bg-card px-4 py-2">
-      <div className="flex items-center gap-2">
-        <span className="w-15 shrink-0 text-body-sm-medium">{t("Style library")}</span>
-        <Popover open={open} onOpenChange={next => { setOpen(next); setSearch("") }}>
-          <PickerTrigger variant="field" aria-label={t("Choose a style")}>
-            {current ? <PresetSwatch type={type} preset={current} /> : <IconPalette className="size-4 shrink-0" />}
-            <span className="min-w-0 flex-1 truncate text-start">{current?.name ?? t("Choose a style")}</span>
-            <IconChevronDown className="size-3.5 shrink-0" />
-          </PickerTrigger>
-          <PopoverContent align="end" aria-label={t("Style library")}>
-            {presets.length > 0 && (
-              <>
-                <Input type="search" aria-label={t("Search styles")} placeholder={t("Search styles")}
-                  value={search} onChange={event => setSearch(event.target.value)} />
-                <p className="text-body-sm text-muted-foreground">
-                  {t("Edits to a preset update its linked layers.")}
-                </p>
-              </>
-            )}
-            <div className="flex max-h-64 flex-col gap-1 overflow-y-auto">
-              {matches.map(preset => (
-                <Button key={preset.id} type="button" variant="menu" size="menu" selected={preset === current}
-                  aria-pressed={preset === current} onClick={() => { onChange(applyPreset(layer, preset)); setOpen(false) }}>
-                  <PresetSwatch type={type} preset={preset} />
-                  <span className="min-w-0 flex-1 truncate text-start">{preset.name}</span>
-                  <span className="text-body-sm tabular-nums text-muted-foreground">{sizeLabel(preset)}</span>
-                  {preset === current && <IconCheck aria-hidden />}
-                </Button>
-              ))}
-              {!matches.length && (
-                <p className="py-2 text-center text-body-sm text-muted-foreground">
-                  {presets.length ? t("No matching styles.") : t(empty[type])}
-                </p>
+    <div className="border-b border-border bg-card px-4 py-1">
+      <Block inline label={t("Style library")}>
+        <div className="flex min-w-0 items-center gap-2">
+          <Popover open={open} onOpenChange={next => { setOpen(next); setSearch("") }}>
+            <PickerTrigger variant="field" aria-label={t("Choose a style")}>
+              {current ? <PresetSwatch type={type} preset={current} /> : <IconPalette className="size-4 shrink-0" />}
+              <span className="min-w-0 flex-1 truncate text-start">{current?.name ?? t("Choose a style")}</span>
+              <IconChevronDown className="size-3.5 shrink-0" />
+            </PickerTrigger>
+            <PopoverContent align="end" aria-label={t("Style library")}>
+              {presets.length > 0 && (
+                <>
+                  <Input controlSize="sm" type="search" aria-label={t("Search styles")} placeholder={t("Search styles")}
+                    value={search} onChange={event => setSearch(event.target.value)} />
+                  <p className="text-body-sm text-muted-foreground">
+                    {t("Edits to a preset update its linked layers.")}
+                  </p>
+                </>
               )}
-            </div>
-            <Button variant="outline" size="sm" onClick={() => {
-              setOpen(false)
-              ui.getState().setActiveSideView("styles")
-            }}>
-              <IconPalette aria-hidden />{t("Open style library")}
-            </Button>
-          </PopoverContent>
-        </Popover>
-        {current && (
-          <Tooltip content={unlink}>
-            <Button size="icon-sm" variant="ghost" aria-label={unlink} onClick={() => onChange(detachPreset(layer))}>
-              <IconLinkOff aria-hidden />
-            </Button>
-          </Tooltip>
-        )}
-      </div>
+              <div className="flex max-h-64 flex-col gap-1 overflow-y-auto">
+                {matches.map(preset => (
+                  <Button key={preset.id} type="button" variant="menu" size="menu" selected={preset === current}
+                    aria-pressed={preset === current} onClick={() => { onChange(applyPreset(layer, preset)); setOpen(false) }}>
+                    <PresetSwatch type={type} preset={preset} />
+                    <span className="min-w-0 flex-1 truncate text-start">{preset.name}</span>
+                    <span className="text-body-sm tabular-nums text-muted-foreground">{sizeLabel(preset)}</span>
+                    {preset === current && <IconCheck aria-hidden />}
+                  </Button>
+                ))}
+                {!matches.length && (
+                  <p className="py-2 text-center text-body-sm text-muted-foreground">
+                    {presets.length ? t("No matching styles.") : t(empty[type])}
+                  </p>
+                )}
+              </div>
+              <Button variant="outline" size="sm" onClick={() => {
+                setOpen(false)
+                ui.getState().setActiveSideView("styles")
+              }}>
+                <IconPalette aria-hidden />{t("Open style library")}
+              </Button>
+            </PopoverContent>
+          </Popover>
+          {current && (
+            <Tooltip content={unlink}>
+              <Button size="icon-sm" variant="ghost" aria-label={unlink} onClick={() => onChange(detachPreset(layer))}>
+                <IconLinkOff aria-hidden />
+              </Button>
+            </Tooltip>
+          )}
+        </div>
+      </Block>
       {layer.type === "fill" && <StrokePicker layer={layer} onChange={onChange} />}
     </div>
   )

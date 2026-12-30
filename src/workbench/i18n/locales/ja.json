@@ -1,4 +1,8 @@
 {
+  "Dash length": "線の長さ",
+  "Gap length": "空白の長さ",
+  "Add dash pair": "線と空白のペアを追加",
+  "Remove dash pair {{index}}": "線と空白のペア {{index}} を削除",
   "Horizontal offset": "水平オフセット",
   "Vertical offset": "垂直オフセット",
   "Point style": "点スタイル",

@@ -1,4 +1,6 @@
 {
+  "Add dash pair": "添加一组线段和间隔",
+  "Remove dash pair {{index}}": "移除第 {{index}} 组线段和间隔",
   "Horizontal offset": "水平偏移",
   "Vertical offset": "垂直偏移",
   "Point style": "点样式",

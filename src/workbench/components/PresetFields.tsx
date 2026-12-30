@@ -1,9 +1,8 @@
 import { useTranslation } from "react-i18next"
 import { isPresetColor, type Stroke } from "../lib/style-preset"
+import { InputNumber } from "../ui/blocks/form-inputs"
+import { Block } from "../ui/blocks/layout"
 import { StyleColorInput } from "../ui/blocks/style-color-input"
-import { InputNumber } from "../ui/components/input-number"
-
-export { PresetSwatch } from "./PresetSwatch"
 
 export function PresetColor({ label, color, onChange }: {
   label: string
@@ -12,11 +11,21 @@ export function PresetColor({ label, color, onChange }: {
 }) {
   const { t } = useTranslation()
   return (
-    <div className="flex min-w-0 flex-col gap-1.5">
-      <span className="text-body-sm-medium">{label}</span>
+    <Block wideMode label={label} error={isPresetColor(color) ? undefined : { message: t("Enter a valid color.") }}>
       <StyleColorInput aria-label={label} emptyColor={!color} value={color} onTextChange={onChange} />
-      {!isPresetColor(color) && <span role="alert" className="text-body-sm text-destructive">{t("Enter a valid color.")}</span>}
-    </div>
+    </Block>
+  )
+}
+
+export function Measure({ label, value, change, min = 0, max, step = 0.5, unit = "px" }: {
+  label: string; value: number; change(value: number): void
+  min?: number; max?: number; step?: number; unit?: string
+}) {
+  return (
+    <Block wideMode label={label}>
+      <InputNumber aria-label={label} min={min} max={max} rangeStep={step} unit={unit} allowRange
+        value={value} onChange={next => change(next ?? min)} />
+    </Block>
   )
 }
 
@@ -26,16 +35,12 @@ export function StrokeFields({ stroke, line, onChange }: {
   onChange(value: Stroke): void
 }) {
   const { t } = useTranslation()
-  const widthLabel = line ? t("Line width") : t("Border width")
   return (
     <>
       <PresetColor label={line ? t("Line color") : t("Border color")} color={stroke.strokeColor}
         onChange={strokeColor => onChange({ ...stroke, strokeColor })} />
-      <div className="flex min-w-0 flex-col gap-1.5">
-        <span className="text-body-sm-medium">{widthLabel}</span>
-        <InputNumber controlSize="sm" min={0} step={0.5} unit="px" aria-label={widthLabel}
-          value={stroke.strokeWidth} onValueChange={width => onChange({ ...stroke, strokeWidth: width ?? 0 })} />
-      </div>
+      <Measure label={line ? t("Line width") : t("Border width")} value={stroke.strokeWidth}
+        change={strokeWidth => onChange({ ...stroke, strokeWidth })} />
     </>
   )
 }

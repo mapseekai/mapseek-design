@@ -1,4 +1,8 @@
 {
+  "Dash length": "Trait",
+  "Gap length": "Espace",
+  "Add dash pair": "Ajouter une paire trait-espace",
+  "Remove dash pair {{index}}": "Supprimer la paire trait-espace {{index}}",
   "Horizontal offset": "Décalage horizontal",
   "Vertical offset": "Décalage vertical",
   "Point style": "Style de point",
