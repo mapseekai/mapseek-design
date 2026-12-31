@@ -16,6 +16,10 @@ Release tarballs (`mapseekai-mapseek-design-<version>.tgz`) and `SHA256SUMS` are
 
 ## Unreleased
 
+## [0.6.0] (2026-12-31)
+
+- Hosts can synchronize the workbench theme and language and offer project resources in the Add source, icon and font dialogs alongside custom input.
+- Added a [reproducible large-map benchmark](https://github.com/mapseekai/mapseek-design/blob/v0.6.0/benchmarks/README.md) covering first load, full validation, batch operations and single-layer edits.
 - Accelerated full validation of large styles and removed a redundant copy when opening a host document. Large visibility and scalar paint edits now update MapLibre in place, and pure reorders move only the necessary layers.
 - Moved style search above the full-width type filter and removed the library download button. Hosts with a save slot can save one style directly from its card or the whole library from the panel header.
 - Reduced repeated work when scrolling long layer lists, previewing and validating individual layer edits, counting source and style usage, and checking note targets.
