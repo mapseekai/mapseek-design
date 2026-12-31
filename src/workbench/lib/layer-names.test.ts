@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, describe, expect, it } from "vitest"
 import i18n from "../i18n"
-import { friendlyGroupName, friendlyLayerName } from "./layer-names"
+import { createLayerSearch, friendlyGroupName, friendlyLayerName } from "./layer-names"
 
 describe("friendlyLayerName", () => {
   beforeAll(async () => {
@@ -9,6 +9,19 @@ describe("friendlyLayerName", () => {
 
   afterEach(async () => {
     await i18n.changeLanguage("en")
+  })
+
+  it("indexes display names and source layers for the active locale", async () => {
+    const fields = [{ id: "waterway_line_label", type: "line", source: "tiles", sourceLayer: "road" }]
+    const en = createLayerSearch(fields, key => i18n.t(key))
+    expect(en(0, "road")).toBe(true)
+    expect(en(0, "道路")).toBe(false)
+    await i18n.changeLanguage("zh")
+    const zh = createLayerSearch(fields, key => i18n.t(key))
+    expect(zh(0, "道路")).toBe(true)
+    expect(zh(0, "河流")).toBe(true)
+    expect(zh(0, "tiles")).toBe(true)
+    expect(zh(0, "tilesroad")).toBe(false)
   })
 
   it("prefers metadata name", () => {

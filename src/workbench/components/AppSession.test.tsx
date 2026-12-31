@@ -133,7 +133,8 @@ it.each([50, 350])("ignores edits to the placeholder during a %i ms load", async
   app.handleStyleNameChange("early")
   await vi.advanceTimersByTimeAsync(500)
   await loading
-  expect(app.revisionStore.revisions).toEqual([style])
+  expect(app.revisionStore.length).toBe(1)
+  expect(app.revisionStore.current).toEqual(style)
   expect(await store.getLatestStyle()).toEqual(style)
   expect(app.state.mapStyle).toEqual(style)
 })
@@ -162,6 +163,9 @@ it("resets chat approvals when a different document is opened", async () => {
   const chat = app["ai"]
   chat.setState({ approval: "full", prompt: "old request" })
   app.openStyle({ ...style, id: "next" })
+  expect(app.revisionStore.length).toBe(1)
+  app.onUndo()
+  expect(app.state.mapStyle.id).toBe("next")
   expect(chat.getState()).toMatchObject({ approval: "ask", prompt: "" })
 })
 
@@ -401,7 +405,7 @@ it("keeps the placeholder read-only when a host resolves storage before deliveri
   expect(store.save).not.toHaveBeenCalled()
   deliver(twoLayers)
   expect(app.state.loaded).toBe(true)
-  expect(app.revisionStore.revisions).toEqual([twoLayers])
+  expect(app.revisionStore.entries.map((_, i) => app.revisionStore.at(i))).toEqual([twoLayers])
 })
 
 it("recomputes dirty status if the user edits back to the old baseline while a host write is pending", async () => {
@@ -428,7 +432,7 @@ it("reports an unusable first document instead of unlocking the placeholder", as
   await app.componentDidMount()
   expect(app.state.loaded).toBe(false)
   expect(app.render().props.children).toBe("Retry")
-  expect(app.revisionStore.revisions).toEqual([])
+  expect(app.revisionStore.length).toBe(0)
 })
 
 const recovered = { ...style, name: "draft" }
@@ -462,7 +466,7 @@ it.each(["saved only", "equal draft", "recovered draft", "legacy draft"])("opens
   expect(app.state.mapStyle).toEqual(dirty ? recovered : style)
   expect(app.state.saveStatus).toBe(dirty ? "idle" : "success")
   expect(app.hasUnsavedChanges()).toBe(dirty)
-  expect(app.revisionStore.revisions).toEqual(dirty ? [style, recovered] : [style])
+  expect(app.revisionStore.entries.map((_, i) => app.revisionStore.at(i))).toEqual(dirty ? [style, recovered] : [style])
   await app.flushPendingDraft()
   expect(store.save).not.toHaveBeenCalled()
   expect(host.save).not.toHaveBeenCalled()
@@ -514,7 +518,7 @@ it.each([{ ...style, id: "other" }, { ...style, layers: [...twoLayers.layers, ..
     context.open({ savedStyle: style, draftStyle })
     expect(app.state.loaded).toBe(false)
     expect(app.render().props.children).toBe("Retry")
-    expect(app.revisionStore.revisions).toEqual([])
+    expect(app.revisionStore.length).toBe(0)
   },
 )
 
@@ -537,5 +541,5 @@ it("aborts host initialization and disposes late storage on unmount", async () =
   task.resolve()
   await loading
   expect(dispose).toHaveBeenCalledOnce()
-  expect(app.revisionStore.revisions).toEqual([])
+  expect(app.revisionStore.length).toBe(0)
 })

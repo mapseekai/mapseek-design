@@ -31,7 +31,8 @@ import {
 } from "../ui/components/timeline"
 import { IconCheck, IconClock, IconEye, IconHistory, IconMessage, IconMapPin, IconFocus2 } from "@tabler/icons-react"
 import type { LayerSpecification } from "@maplibre/maplibre-gl-style-spec"
-import { editableLayers, isPresetOutline } from "../lib/style-library"
+import type { DraftSummary } from "../lib/style-history"
+import { isPresetOutline } from "../lib/style-library"
 import type { StyleSpecificationWithId } from "../lib/definitions"
 import {
   isTextNote,
@@ -73,8 +74,8 @@ export type MapDesignHost = {
   onPickPreview(revision: number, layer?: LayerSpecification): void
   apply(args: Record<string, unknown>): Promise<unknown>
   replace(style: StyleSpecificationWithId, expectedRevision: number, restoring?: boolean): Promise<void>
-  history: StyleSpecificationWithId[]
-  historyTimes?: (number | undefined)[]
+  history: DraftSummary[]
+  previewStyle?: StyleSpecificationWithId
   historyIndex: number
   previewIndex: number | null
   onPreview(index: number | null): void
@@ -97,7 +98,6 @@ type Props = (MapDesignHost | InlineNotes) & Partial<WorkbenchNotes> & {
   onSelection?(context: PickContext | null): void
   actions?: React.ReactNode
   busy: boolean
-  invalidRevisions?: WeakSet<StyleSpecificationWithId>
   canRestore?: boolean
   onError(error: string): void
 }
@@ -122,6 +122,7 @@ export default function MapDesignTools(props: Props) {
   const { t } = useTranslation()
   const { map, busy, tab, ready } = props
   const inline = "onAdd" in props
+  const previewStyle = inline ? undefined : props.previewStyle
   const previewIndex = inline ? null : props.previewIndex
   const previewing = previewIndex !== null
   const panel = useRef<HTMLDivElement>(null)
@@ -990,7 +991,7 @@ export default function MapDesignTools(props: Props) {
           </div>
           <Timeline render={<ol />} value={0} aria-label={t("Versions timeline")}>
             {props.history.map((style, index) => {
-              const invalid = props.invalidRevisions?.has(style)
+              const invalid = style.invalid
               const current = index === props.historyIndex
               const preview = index === previewIndex
               const selected = previewIndex === null ? current : preview
@@ -1021,21 +1022,21 @@ export default function MapDesignTools(props: Props) {
                       {current && <Tag color="green">{t("Current version")}</Tag>}
                       {preview && <Tag color="blue">{t("Previewing")}</Tag>}
                     </div>
-                    <HistoryDate timestamp={props.historyTimes?.[index]} />
+                    <HistoryDate timestamp={style.createdAt} />
                   </TimelineHeader>
                   <TimelineContent>
                     <div className="flex min-w-0 items-center gap-2 py-1">
                       <span className="truncate text-foreground">
                         {typeof style.name === "string" && style.name ? style.name : t("Untitled map")}
                       </span>
-                      <span className="shrink-0">{t("{{count}} layers", { count: editableLayers(style.layers).layers.length })}</span>
+                      <span className="shrink-0">{t("{{count}} layers", { count: style.layerCount })}</span>
                     </div>
                   </TimelineContent>
                 </TimelineItem>
               )
             }).reverse()}
           </Timeline>
-          {previewIndex !== null && (
+          {previewIndex !== null && previewStyle && (
             <div className="sticky bottom-0 z-10 mt-auto flex flex-wrap gap-2 border-t border-border bg-card pt-3">
               <Button size="sm" variant="outline" onClick={() => props.onPreview(null)}>
                 {t("Back to current draft")}
@@ -1044,7 +1045,7 @@ export default function MapDesignTools(props: Props) {
                 size="sm"
                 disabled={busy || props.canRestore === false}
                 onClick={() =>
-                  run(() => props.replace(props.history[previewIndex], props.getSnapshot().revision, true))
+                  run(() => props.replace(previewStyle, props.getSnapshot().revision, true))
                 }
               >
                 {t("Restore as new draft")}

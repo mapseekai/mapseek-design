@@ -54,7 +54,7 @@ describe("spec-alignment", () => {
     cleanup()
     useEditorUiStore.setState(useEditorUiStore.getInitialState(), true)
   })
-  it("switches filter views without modifying conditions and changes only the selected operator", () => {
+  it("switches filter views without modifying conditions and changes only the selected operator", async () => {
     const onChange = vi.fn()
     const layer: LayerSpecification = {
       id: "tram", type: "line", source: "blocks", filter: ["all", ["==", "kind", "tram"]],
@@ -65,7 +65,7 @@ describe("spec-alignment", () => {
     fireEvent.click(screen.getByRole("tab", { name: "JSON" }))
     expect(screen.getByRole("tabpanel", { name: "JSON" })).toBeTruthy()
     fireEvent.click(screen.getByRole("tab", { name: "Visual" }))
-    expect(screen.getByRole("combobox", { name: "Match mode" }).textContent).toContain("Match all")
+    expect((await screen.findByRole("combobox", { name: "Match mode" }, { timeout: 10000 })).textContent).toContain("Match all")
     expect(onChange).not.toHaveBeenCalled()
     chooseOption("Match mode", "Match none")
     expect(onChange).toHaveBeenCalledExactlyOnceWith(null, "filter", ["none", ["==", "kind", "tram"]])

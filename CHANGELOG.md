@@ -16,6 +16,10 @@ Release tarballs (`mapseekai-mapseek-design-<version>.tgz`) and `SHA256SUMS` are
 
 ## Unreleased
 
+- Reduced memory use for long editing sessions on large maps with sparse layer changes and periodic snapshots. Undo depth is unchanged. Opening a different map ID starts a new local history.
+- Reused search terms and folder indices across paint edits. Layer menus build their folder choices when opened.
+- Deferred advanced styling and visual filter editors until first use and consolidated shared demo scripts. See the [performance measurements](benchmarks/editor.md).
+
 ## [0.8.0] (2026-12-31)
 
 - Removed the style information and global variables section from Settings. Existing owner, metadata and global state values are preserved when editing a map. The style library and `global-state` expressions remain available.

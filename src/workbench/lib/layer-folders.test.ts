@@ -1,5 +1,5 @@
 import { assert, expect, it } from "vitest"
-import { createEditorFolderSelector, dropBesideFolder, dropLayer, fileIntoFolder, readFolders, sourceRows, layerStack, moveInto, serializeStack, toggleFolder } from "./layer-folders"
+import { createLayerListSelector, createEditorFolderSelector, dropBesideFolder, dropLayer, fileIntoFolder, readFolders, sourceRows, layerStack, moveInto, serializeStack, toggleFolder } from "./layer-folders"
 
 const layers = ["base", "roads", "labels"].map(id => ({ id, type: "background" as const }))
 const folders = [{ name: "交通", ids: ["roads", "labels"], position: 1 }]
@@ -168,4 +168,20 @@ it("preserves restore order when moving between hidden folders and reopening", (
   expect(saved.folders.map(f => f.restore)).toEqual([["a", "c"], ["d", "b"]])
   const reopened = layerStack(saved.layers, saved.folders)
   expect(reopened.map(toggleFolder).flatMap(e => e.layers.map(l => l.layout?.visibility))).toEqual(Array(4).fill("visible"))
+})
+
+it("reuses the folder and search indices on paint and visibility edits only", () => {
+  const select = createLayerListSelector()
+  const a = { id: "a", type: "line" as const, source: "tiles", "source-layer": "road" }
+  const b = { ...a, id: "b" }
+  const first = select(undefined, [a, b])
+  const next = select(undefined, [{ ...a, paint: { "line-color": "blue" } }, { ...b, layout: { visibility: "none" } }])
+  expect(next.fields).toBe(first.fields)
+  expect(next.rows).toBe(first.rows)
+  expect(next.byId).toBe(first.byId)
+  expect(select(undefined, [b, a]).rows).not.toBe(first.rows)
+  expect(select(undefined, [b, { ...a, source: "other" }]).names).toEqual(["tiles / road", "other / road"])
+  expect(select(undefined, [b, { ...a, "source-layer": "park" }]).fields[1].sourceLayer).toBe("park")
+  expect(select(undefined, [b, { ...a, metadata: { group: "交通" } }]).names).toEqual(["交通"])
+  expect(select(undefined, [b, { ...a, type: "fill" }]).layerTypes).toEqual(["line", "fill"])
 })

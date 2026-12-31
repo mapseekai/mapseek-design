@@ -57,7 +57,6 @@ type EditSession = { session: StorageSession; client: RecordClient<WorkbenchEdit
 
 export class WorkbenchEdits {
   private head?: Head
-  private readonly targets = new WeakMap<StyleSpecificationWithId, Target>()
   private root?: EditRevision
   private pending?: Promise<unknown>
   private conflict = false
@@ -110,7 +109,6 @@ export class WorkbenchEdits {
       parentId: this.head?.revisionId, targetId: target?.revisionId,
     }
     this.head = { kind: "head", ...snapshot, savedRevisionId: this.savedRevisionId, dirty: !isEqual(style, this.baseline) }
-    this.targets.set(style, revision)
     this.storage.session.currentRevisionId = revisionId
     if (source === "open") {
       // Reading an empty document must not create a competing draft on every device.
@@ -120,14 +118,12 @@ export class WorkbenchEdits {
     this.persist({ id: revisionId, value: revision, group: "revisions", expectedVersion: null })
   }
 
-  remember(style: StyleSpecificationWithId) {
+  // The in-memory history can reconstruct a new style object on undo.
+  // Associate the lightweight target with its history entry, not object identity.
+  get currentTarget(): Target | undefined {
     if (!this.head) return
     const { revisionId, association } = this.head
-    this.targets.set(style, { revisionId, association })
-  }
-
-  target(style: StyleSpecificationWithId) {
-    return this.targets.get(style)
+    return { revisionId, association }
   }
 
   saveContext(): WorkbenchSaveContext {

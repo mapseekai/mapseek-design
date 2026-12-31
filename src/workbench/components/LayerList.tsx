@@ -10,7 +10,7 @@ import { AutoScroller, PointerActivationConstraints } from "@dnd-kit/dom"
 import { useLayerDrag, type Drop } from "./use-layer-drag"
 
 import { LayerFolder, FolderName } from "./LayerFolder"
-import { dropBesideFolder, dropLayer, fileIntoFolder, layerStack, readFolders, serializeStack, toggleFolder, type Entry, type Folder } from "../lib/layer-folders"
+import { createLayerListSelector, dropBesideFolder, dropLayer, fileIntoFolder, layerStack, readFolders, serializeStack, toggleFolder, type Entry, type Folder } from "../lib/layer-folders"
 import { isLayerHidden } from "../lib/layer-visibility"
 import LayerListItem from "./LayerListItem"
 import IconLayer from "./IconLayer"
@@ -20,7 +20,7 @@ import { lazyModal } from "./lazy-panel"
 const ModalAdd = lazyModal(() => import("./modals/ModalAdd"))
 
 import type { LayerSpecification, SourceSpecification } from "maplibre-gl"
-import { friendlyGroupName, friendlyLayerName, layerTypeLabelKey } from "../lib/layer-names"
+import { createLayerSearch, layerTypeLabelKey } from "../lib/layer-names"
 import { type WithTranslation, useTranslation, withTranslation } from "react-i18next"
 import { type MappedError, type OnMoveLayerCallback } from "../lib/definitions"
 
@@ -103,15 +103,13 @@ const LayerListContainerInternal: React.FC<LayerListContainerInternalProps> = ({
   }
 
   const [editing, setEditing] = React.useState<string | null>(null)
-  const folders = React.useMemo(() => readFolders(metadata, layers), [metadata, layers])
-  // Paint edits replace layers and inferred folders, but not the menu choices.
-  const [names, setNames] = React.useState(() => folders.map(f => f.name))
-  if (names.length !== folders.length || folders.some((folder, i) => folder.name !== names[i])) {
-    setNames(folders.map(f => f.name))
-  }
-  const stack = React.useMemo(() => layerStack(layers, folders), [layers, folders])
+  const [selectList] = React.useState(createLayerListSelector)
+  const { folders, names, byId, rows, fields, layerTypes } = React.useMemo(
+    () => selectList(metadata, layers), [selectList, metadata, layers],
+  )
+  const getStack = () => layerStack(layers, folders)
   const selectedId = layers[selectedLayerIndex]?.id
-  const selectedFolder = folders.find(f => f.ids.includes(selectedId))?.name
+  const selectedFolder = byId.get(selectedId)
   const [previous, setPrevious] = React.useState({ selectedId, selectedFolder })
   if (selectedFolder !== previous.selectedFolder || selectedId !== previous.selectedId) {
     setPrevious({ selectedId, selectedFolder })
@@ -124,16 +122,9 @@ const LayerListContainerInternal: React.FC<LayerListContainerInternalProps> = ({
     onLayersChange(result.layers, result.folders)
   }
 
-  // Layer selection always uses actual paint indices, including interleaved groups.
-  const rows = React.useMemo(() => {
-    const index = new Map(layers.map((layer, i) => [layer, i]))
-    return stack.map(({ name, layers: members }, position) => ({
-      name, position, indices: members.map(layer => index.get(layer)).filter(i => i !== undefined).reverse(),
-    })).reverse()
-  }, [layers, stack])
   const closeName = (name?: string) => {
     if (name && name !== editing) {
-      const next = stack.slice()
+      const next = getStack()
       if (!editing) next.push({ name, layers: [] })
       else {
         const i = next.findIndex(e => e.name === editing)
@@ -173,8 +164,6 @@ const LayerListContainerInternal: React.FC<LayerListContainerInternalProps> = ({
       observer.disconnect()
     }
   }, [selectedLayerIndex])
-
-  const listItems: LayerRow[] = []
 
   const errorLayerIndices = React.useMemo(() => {
     const set = new Set<number>()
@@ -224,85 +213,81 @@ const LayerListContainerInternal: React.FC<LayerListContainerInternalProps> = ({
   }
 
   // While filtering, show a flat list of matching layers (groups are irrelevant).
-  const layerTypes = React.useMemo(() => [...new Set(layers.map((layer) => layer.type))], [layers])
   const activeType =
     typeFilter && layerTypes.some((layerType) => layerType === typeFilter) ? typeFilter : null
   const filtering = needle.length > 0 || activeType !== null
-  const searching = needle.length > 0
-  const terms = React.useMemo(() => {
-    if (!searching) return null
-    return layers.map(layer => {
-      const source = "source" in layer ? layer.source : ""
-      const sourceLayer = "source-layer" in layer ? layer["source-layer"] ?? "" : ""
-      return [layer.id, friendlyLayerName(layer), layer.type, t(layerTypeLabelKey(layer.type)),
-        source, sourceLayer, friendlyGroupName(sourceLayer)].map(term => term?.toLowerCase() ?? "")
-    })
-  }, [layers, searching, t])
-  if (editing === "") listItems.push({ id: 0, pinned: true, render: aria => <FolderName {...aria} key="create" names={names} onClose={closeName} /> })
-  for (const { name, position, indices } of rows) {
-    const entry = stack[position]
-    const key = name ?? ""
-    const collapsed = !!key && collapsedGroups[key] === true
-    const toggle = () => setCollapsedGroups(prev => ({ ...prev, [key]: !collapsed }))
-    if (!filtering && name) {
-      const hidden = !!indices.length && entry.layers.every(l => isLayerHidden(l.layout?.visibility))
-      listItems.push({
-        id: -position - 1,
-        pinned: editing === name,
-        folder: { last: listItems.length + (collapsed ? 0 : indices.length), empty: !collapsed && !indices.length },
-        render: aria => editing === name
-        ? <FolderName {...aria} key={`edit-${name}`} name={name} names={names} onClose={closeName} />
-        : <LayerFolder {...aria} key={`folder-${name}`} name={name} count={indices.length} position={position}
-            total={stack.length} collapsed={collapsed} hidden={hidden} onCollapse={toggle}
-            icon={entry.icon}
-            onIcon={icon => {
-              const next = stack.slice()
-              next[position] = { ...entry, icon }
-              saveStack(next)
-            }}
-            onRename={() => setEditing(name)}
-            onMove={direction => {
-              const next = stack.slice()
-              next.splice(position, 1)
-              next.splice(position + direction, 0, entry)
-              saveStack(next, entry)
-            }}
-            onVisibility={() => {
-              const next = stack.slice()
-              next[position] = toggleFolder(entry)
-              saveStack(next)
-            }}
-            onDelete={() => {
-              // Remove in a single revision, preserving paint order across interleaved folders.
-              const removed = new Set(entry.layers)
-              const remaining = layers.filter(layer => !removed.has(layer))
-              const next = stack.filter(item => item !== entry)
-              onLayersChange(remaining, serializeStack(next).folders)
-              setCollapsedGroups(prev => ({ ...prev, [name]: false }))
-            }}
-            onUngroup={() => {
-              const next = stack.slice()
-              const members = hidden && entry.restore ? toggleFolder(entry).layers : entry.layers
-              next.splice(position, 1, ...members.map(layer => ({ layers: [layer] })))
-              saveStack(next)
-            }}
-          />,
-      })
-    }
-    if (!filtering && collapsed) continue
-    const folderMatches = searching && name?.toLowerCase().includes(needle)
-    for (const i of indices) {
-      const layer = layers[i]
-      if (filtering) {
-        if (activeType && layer.type !== activeType) continue
-        if (terms && !folderMatches && !terms[i].some(term => term.includes(needle))) continue
+  // Build terms on first text search, share translations within one locale,
+  // and keep them across clears and paint-only edits.
+  const matches = React.useMemo(() => createLayerSearch(fields, t), [fields, t])
+  const listItems = React.useMemo(() => {
+    const items: LayerRow[] = []
+    if (editing === "") items.push({ id: 0, position: -1, pinned: true })
+    for (const { name, position, indices } of rows) {
+      if (!filtering && name) {
+        const collapsed = collapsedGroups[name] === true
+        items.push({
+          id: -position - 1, position, pinned: editing === name,
+          folder: { last: items.length + (collapsed ? 0 : indices.length), empty: !collapsed && !indices.length },
+        })
+        if (collapsed) continue
       }
-      listItems.push({
-        id: layer.id,
-        pinned: i === selectedLayerIndex,
-        render: aria => renderItem(aria, i, position, name, !!key),
-      })
+      const folderMatches = needle && name?.toLowerCase().includes(needle)
+      for (const i of indices) {
+        const field = fields[i]
+        if (activeType && field.type !== activeType) continue
+        if (needle && !folderMatches && !matches(i, needle)) continue
+        items.push({ id: field.id, position, layerIndex: i, pinned: i === selectedLayerIndex })
+      }
     }
+    return items
+  }, [activeType, collapsedGroups, editing, fields, filtering, matches, needle, rows, selectedLayerIndex])
+
+  const renderRow = ({ position, layerIndex }: LayerRow, aria: ListPosition) => {
+    if (position === -1) return <FolderName {...aria} key="create" names={names} onClose={closeName} />
+    const { name, indices, icon } = rows[rows.length - 1 - position]
+    if (layerIndex !== undefined) return renderItem(aria, layerIndex, position, name, !!name)
+    if (!name || editing === name) {
+      return <FolderName {...aria} key={`edit-${name}`} name={name} names={names} onClose={closeName} />
+    }
+    const collapsed = collapsedGroups[name] === true
+    const hidden = !!indices.length && indices.every(i => isLayerHidden(layers[i].layout?.visibility))
+    return (
+      <LayerFolder {...aria} key={`folder-${name}`} name={name} count={indices.length} position={position}
+        total={rows.length} collapsed={collapsed} hidden={hidden} icon={icon}
+        onCollapse={() => setCollapsedGroups(prev => ({ ...prev, [name]: !collapsed }))}
+        onIcon={value => {
+          const next = getStack()
+          next[position] = { ...next[position], icon: value }
+          saveStack(next)
+        }}
+        onRename={() => setEditing(name)}
+        onMove={direction => {
+          const next = getStack()
+          const [entry] = next.splice(position, 1)
+          next.splice(position + direction, 0, entry)
+          saveStack(next, entry)
+        }}
+        onVisibility={() => {
+          const next = getStack()
+          next[position] = toggleFolder(next[position])
+          saveStack(next)
+        }}
+        onDelete={() => {
+          const next = getStack()
+          next.splice(position, 1)
+          const removed = new Set(indices)
+          onLayersChange(layers.filter((_, i) => !removed.has(i)), serializeStack(next).folders)
+          setCollapsedGroups(prev => ({ ...prev, [name]: false }))
+        }}
+        onUngroup={() => {
+          const next = getStack()
+          const entry = next[position]
+          const members = hidden && entry.restore ? toggleFolder(entry).layers : entry.layers
+          next.splice(position, 1, ...members.map(layer => ({ layers: [layer] })))
+          saveStack(next)
+        }}
+      />
+    )
   }
 
   return (
@@ -413,7 +398,7 @@ const LayerListContainerInternal: React.FC<LayerListContainerInternalProps> = ({
         )}
       </div>
       <nav aria-label={t("Layers list")} ref={scrollContainerRef} className="min-h-0 flex-1 overflow-y-auto">
-        <LayerWindow rows={listItems} />
+        <LayerWindow rows={listItems} renderRow={renderRow} />
         {filtering && listItems.length === 0 && (
           <div className="flex flex-col items-center gap-2 p-4 text-center">
             <p>{t("No layers match the current filter")}</p>

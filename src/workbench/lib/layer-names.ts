@@ -93,13 +93,20 @@ const TOKENS: Record<string, string> = {
   dem: "DEM",
 }
 
-function translate(id: string): string | null {
+function translate(id: string, cache?: Map<string, string>): string | null {
   const parts = id
     .toLowerCase()
     .split(/[_\-:.\s]+/)
     .filter(Boolean)
   if (parts.length === 0) return null
-  const translated = parts.map((part) => (TOKENS[part] ? i18n.t(TOKENS[part]) : undefined))
+  const translated = parts.map(part => {
+    const key = TOKENS[part]
+    if (!key) return undefined
+    if (!cache) return i18n.t(key)
+    const label = cache.get(key) ?? i18n.t(key)
+    cache.set(key, label)
+    return label
+  })
   // 第一个片段必须能翻译，否则宁可不翻，避免出现半中半英的名字
   if (!translated[0]) return null
   const known = translated.filter((x): x is string => Boolean(x))
@@ -107,18 +114,18 @@ function translate(id: string): string | null {
 }
 
 /** 图层的可读名称：优先 metadata 中的名称，其次按 id 片段翻译；无法得出时返回 null。 */
-export function friendlyLayerName(layer: Pick<LayerSpecification, "id"> & { metadata?: unknown }) {
+export function friendlyLayerName(layer: Pick<LayerSpecification, "id"> & { metadata?: unknown }, cache?: Map<string, string>) {
   const metadata = (layer.metadata ?? {}) as Record<string, unknown>
   for (const key of ["name", "mapseek:name", "title"]) {
     const value = metadata[key]
     if (typeof value === "string" && value.trim()) return value.trim()
   }
-  return translate(layer.id)
+  return translate(layer.id, cache)
 }
 
 /** 图层分组前缀的可读名称。 */
-export function friendlyGroupName(prefix: string) {
-  return translate(prefix) ?? prefix
+export function friendlyGroupName(prefix: string, cache?: Map<string, string>) {
+  return translate(prefix, cache) ?? prefix
 }
 
 export function layerTypeLabelKey(type: string) {
@@ -126,4 +133,25 @@ export function layerTypeLabelKey(type: string) {
     .split(/[-_\s]+/)
     .map(word => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
     .join(" ")
+}
+
+type SearchField = { id: string; type: string; metadata?: unknown; source: string; sourceLayer: string }
+
+// One index per list structure and language. A type-only filter needs no terms.
+export function createLayerSearch(fields: SearchField[], t: (key: string) => string) {
+  const tokens = new Map<string, string>()
+  const labels = new Map<string, string>()
+  const terms: string[][] = []
+  return (i: number, query: string) => {
+    if (!terms[i]) {
+      const field = fields[i]
+      const label = labels.get(field.type) ?? t(layerTypeLabelKey(field.type))
+      labels.set(field.type, label)
+      terms[i] = [
+        field.id, friendlyLayerName(field, tokens), field.type, label,
+        field.source, field.sourceLayer, friendlyGroupName(field.sourceLayer, tokens),
+      ].map(term => term?.toLowerCase() ?? "")
+    }
+    return terms[i].some(term => term.includes(query))
+  }
 }

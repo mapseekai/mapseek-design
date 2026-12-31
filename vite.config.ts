@@ -74,6 +74,13 @@ export default defineConfig(
                       test: /node_modules[/\\](react|react-dom|scheduler)[/\\]/,
                       priority: 15,
                     },
+                    // Coalesce the editor's static dependencies shared with lazy panels.
+                    // Dynamic imports stay separate and the library remains ungrouped.
+                    {
+                      name: "workbench",
+                      test: /src[/\\]workbench[/\\]index\.tsx$/,
+                      includeDependenciesRecursively: true,
+                    },
                   ],
                 },
               },

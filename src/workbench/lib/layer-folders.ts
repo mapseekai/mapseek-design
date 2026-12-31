@@ -76,17 +76,64 @@ export function readFolders(metadata: unknown, layers: Layer[] = []): Folder[] {
   })
 }
 
+// Compare only fields that affect grouping, type filters or search. Retain the
+// latest array for the reference fast path, never feed old paint to an action.
+function sameFields(layer: Layer, other: Layer) {
+  return layer === other || (layer.id === other.id && layer.type === other.type &&
+    layer.metadata === other.metadata &&
+    ("source" in layer ? layer.source : undefined) === ("source" in other ? other.source : undefined) &&
+    ("source-layer" in layer ? layer["source-layer"] : undefined) ===
+      ("source-layer" in other ? other["source-layer"] : undefined))
+}
+
+function folderIndex(metadata: unknown, layers: Layer[]) {
+  const folders = readFolders(metadata, layers)
+  const byId = new Map<string, string>()
+  for (const folder of folders) {
+    for (const id of folder.ids) if (!byId.has(id)) byId.set(id, folder.name)
+  }
+  return { folders, names: folders.map(folder => folder.name), byId }
+}
+
 export function createEditorFolderSelector() {
-  let cache: { layers: Layer[]; metadata: unknown; names: string[]; byId: Map<string, string> } | undefined
+  let previous: Layer[] = []
+  let root: unknown
+  let cache: ReturnType<typeof folderIndex> | undefined
   return (metadata: unknown, layers: Layer[]) => {
-    if (cache && cache.layers === layers && cache.metadata === metadata) return cache
-    const folders = readFolders(metadata, layers)
-    const byId = new Map<string, string>()
-    for (const folder of folders) {
-      for (const id of folder.ids) if (!byId.has(id)) byId.set(id, folder.name)
+    if (!cache || root !== metadata || (layers !== previous &&
+      (layers.length !== previous.length || !layers.every((layer, i) => sameFields(layer, previous[i]))))) {
+      cache = folderIndex(metadata, layers)
+      root = metadata
     }
-    cache = { layers, metadata, names: folders.map(folder => folder.name), byId }
+    previous = layers
     return cache
+  }
+}
+
+function listStructure(layers: Layer[], folders: Folder[]) {
+  const index = new Map(layers.map((layer, i) => [layer, i]))
+  const rows = layerStack(layers, folders).map(({ name, icon, layers: members }, position) => ({
+    name, icon, position, indices: members.map(layer => index.get(layer)).filter(i => i !== undefined).reverse(),
+  })).reverse()
+  const fields = layers.map(layer => ({
+    id: layer.id, type: layer.type, metadata: layer.metadata,
+    source: "source" in layer ? layer.source : "",
+    sourceLayer: "source-layer" in layer ? layer["source-layer"] ?? "" : "",
+  }))
+  return { rows, fields, layerTypes: [...new Set(fields.map(field => field.type))] }
+}
+
+export function createLayerListSelector() {
+  const select = createEditorFolderSelector()
+  let previous: Folder[] | undefined
+  let structure: ReturnType<typeof listStructure> | undefined
+  return (metadata: unknown, layers: Layer[]) => {
+    const index = select(metadata, layers)
+    if (!structure || previous !== index.folders) {
+      structure = listStructure(layers, index.folders)
+      previous = index.folders
+    }
+    return { ...index, ...structure }
   }
 }
 

@@ -9,13 +9,17 @@ export type LayerRow = {
   id: string | number
   pinned?: boolean
   folder?: { last: number; empty: boolean }
-  render(position: ListPosition): ReactElement
+  position: number
+  layerIndex?: number
 }
 
 // Quantize scroll updates so small wheel movements don't rerender the list.
 const block = 128
 
-export function LayerWindow({ rows }: { rows: LayerRow[] }) {
+export function LayerWindow({ rows, renderRow }: {
+  rows: LayerRow[]
+  renderRow(row: LayerRow, aria: ListPosition): ReactElement
+}) {
   const list = useRef<HTMLUListElement>(null)
   const [viewport, setViewport] = useState({ top: 0, height: 600, rem: 16 })
   const [focused, setFocused] = useState<LayerRow["id"]>()
@@ -61,7 +65,7 @@ export function LayerWindow({ rows }: { rows: LayerRow[] }) {
   const index = useMemo(() => windowed ? indexLayerRows(rows, viewport.rem) : null, [rows, viewport.rem, windowed])
   const items: ReactElement[] = []
   if (!index) {
-    for (const row of rows) items.push(row.render({}))
+    for (const row of rows) items.push(renderRow(row, {}))
   } else {
     const { top, height } = viewport
     const { offsets, visibleRows } = index
@@ -73,7 +77,7 @@ export function LayerWindow({ rows }: { rows: LayerRow[] }) {
           className="pointer-events-none h-(--spacer-height) shrink-0"
           style={{ "--spacer-height": `${offsets[i] - offsets[start] - 1}px` } as CSSProperties} />)
       }
-      items.push(row.render({ "aria-posinset": i + 1, "aria-setsize": rows.length }))
+      items.push(renderRow(row, { "aria-posinset": i + 1, "aria-setsize": rows.length }))
       start = i + 1
     }
   }

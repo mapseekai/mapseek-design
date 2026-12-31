@@ -103,6 +103,7 @@ describe("spec-alignment", () => {
     const trigger = screen.queryByRole("button", { name: "Value options" })
     if (!trigger) return
     fireEvent.click(trigger)
+    await screen.findByRole("button", { name: "Close" }, { timeout: 10000 })
     const exactStart = new RegExp(`^${action.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\$&")}`)
     const modeItem =
       action === "JSON"
@@ -149,7 +150,7 @@ describe("spec-alignment", () => {
     expect(onChange).toHaveBeenLastCalledWith(key, false)
   })
 
-  it("upgrades legacy identity functions and keeps equivalent evaluation", () => {
+  it("upgrades legacy identity functions and keeps equivalent evaluation", async () => {
     const original = {
       type: "identity",
       property: "x",
@@ -174,6 +175,7 @@ describe("spec-alignment", () => {
     render(<Fixture />)
     const summary = screen.getByRole("button", { name: /x/ })
     fireEvent.click(summary)
+    await screen.findByRole("button", { name: "Close" }, { timeout: 10000 })
     const propertyCard = screen.getByRole("button", { pressed: true })
     expect(propertyCard.getAttribute("aria-label")).toBe("Property styling")
     fireEvent.click(screen.getByRole("tab", { name: "JSON" }))
@@ -200,6 +202,7 @@ describe("spec-alignment", () => {
       />,
     )
     fireEvent.click(screen.getByRole("button", { name: "Value options" }))
+    await screen.findByRole("button", { name: "Close" }, { timeout: 10000 })
     fireEvent.click(screen.getByRole("tab", { name: "JSON" }))
     const editor = await waitForJsonEditor()
     expect(JSON.parse(editor.state.doc.toString())).toBe("Road {name}")
@@ -217,6 +220,7 @@ describe("spec-alignment", () => {
     }
     render(<Fixture />)
     fireEvent.click(screen.getByRole("button", { name: /Expression/ }))
+    await screen.findByRole("button", { name: "Close" }, { timeout: 10000 })
     await waitForJsonEditor()
     const tab = (name: string) => fireEvent.click(screen.getByRole("tab", { name }))
     tab("Visual")
@@ -244,6 +248,7 @@ describe("spec-alignment", () => {
     render(<FieldFunction fieldName="circle-radius" fieldType="paint"
       fieldSpec={radius} value={4} onChange={onChange} />)
     fireEvent.click(screen.getByRole("button", { name: "Value options" }))
+    await screen.findByRole("button", { name: "Close" }, { timeout: 10000 })
     fireEvent.click(screen.getByRole("tab", { name: "JSON" }))
     const editor = await waitForJsonEditor()
     const replace = (insert: string) => act(() => {
@@ -276,7 +281,7 @@ describe("spec-alignment", () => {
     expect(onChange).not.toHaveBeenCalled()
   })
 
-  it("accepts valid inline images through the complete field editor", () => {
+  it("accepts valid inline images through the complete field editor", async () => {
     render(
       <FieldFunction
         fieldName="text-field"
@@ -287,6 +292,7 @@ describe("spec-alignment", () => {
       />,
     )
     fireEvent.click(screen.getByRole("button", { name: /Expression/ }))
+    await screen.findByRole("button", { name: "Close" }, { timeout: 10000 })
     expect(Object.values(useEditorUiStore.getState().draftErrors).flat()).toEqual([])
   })
 
@@ -301,6 +307,7 @@ describe("spec-alignment", () => {
       />,
     )
     fireEvent.click(screen.getByRole("button", { name: "Value options" }))
+    await screen.findByRole("button", { name: "Close" }, { timeout: 10000 })
     const view = await waitForJsonEditor()
     expect(view.state.doc.toString()).toContain("heatmap-density")
     expect(Object.values(useEditorUiStore.getState().draftErrors).flat()).toEqual([])
@@ -314,7 +321,7 @@ describe("right styling popover interactions", () => {
     useEditorUiStore.setState(useEditorUiStore.getInitialState(), true)
   })
 
-  it("switches between zoom stops without rewriting the nested rules", () => {
+  it("switches between zoom stops without rewriting the nested rules", async () => {
     const onChange = vi.fn()
     const value = [
       "interpolate", ["exponential", 2], ["zoom"], 3, 0.5, 16,
@@ -325,6 +332,7 @@ describe("right styling popover interactions", () => {
         fieldSpec={latest.paint_line["line-width"]} value={value} onChange={onChange} />,
     )
     fireEvent.click(screen.getByRole("button", { name: "Value options" }))
+    await screen.findByRole("button", { name: "Close" }, { timeout: 10000 })
     fireEvent.click(screen.getByRole("button", { name: "Z16" }))
     expect(screen.getByDisplayValue("river")).toBeTruthy()
     fireEvent.click(screen.getByRole("button", { name: "Z3" }))
@@ -332,7 +340,7 @@ describe("right styling popover interactions", () => {
     expect(onChange).not.toHaveBeenCalled()
   })
 
-  it("supports switching line-width to zoom_property matrix, importing categories, and reverting to fixed", () => {
+  it("supports switching line-width to zoom_property matrix, importing categories, and reverting to fixed", async () => {
     const onChange = vi.fn()
     const layerFields = [
       { name: "class", sampleValues: ["motorway", "primary"], inferredType: "string" as const },
@@ -356,6 +364,7 @@ describe("right styling popover interactions", () => {
 
     render(<Wrapper />)
     fireEvent.click(screen.getByRole("button", { name: "Value options" }))
+    await screen.findByRole("button", { name: "Close" }, { timeout: 10000 })
     const fixed = screen.getByRole("button", { name: "Fixed value", pressed: true })
     expect(fixed.parentElement?.children).toHaveLength(4)
     fireEvent.click(screen.getByRole("button", { name: /Zoom & Property styling/ }))
@@ -376,7 +385,7 @@ describe("right styling popover interactions", () => {
     expect(typeof onChange.mock.calls.at(-1)?.[0]).toBe("number")
   })
 
-  it("edits and disables property transition without rendering reset buttons", () => {
+  it("edits and disables property transition without rendering reset buttons", async () => {
     const onChange = vi.fn()
     const onTransitionChange = vi.fn()
     const { rerender } = render(
@@ -392,6 +401,7 @@ describe("right styling popover interactions", () => {
     )
     expect(screen.queryByRole("button", { name: "Reset property" })).toBeNull()
     fireEvent.click(screen.getByRole("button", { name: "Value options" }))
+    await screen.findByRole("button", { name: "Close" }, { timeout: 10000 })
     expect(screen.queryByRole("button", { name: "Reset property" })).toBeNull()
     fireEvent.click(screen.getByRole("button", { name: "Enable transition" }))
     expect(onTransitionChange).toHaveBeenCalledWith({ duration: 300, delay: 0 })
@@ -461,6 +471,7 @@ describe("right styling popover interactions", () => {
       />,
     )
     fireEvent.click(screen.getByRole("button", { name: "Value options" }))
+    await screen.findByRole("button", { name: "Close" }, { timeout: 10000 })
     expect(screen.queryByRole("tab", { name: "Visual" })).toBeNull()
     const view = await waitForJsonEditor()
     expect(view.state.doc.toString()).toContain("global-state")

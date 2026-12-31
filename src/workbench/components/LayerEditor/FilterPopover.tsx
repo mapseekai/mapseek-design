@@ -5,7 +5,11 @@ import { FilterViewTabs, useFilterSummary } from "../FilterControls"
 import { Button } from "../../ui/components/button"
 import { LayerDataPopover } from "./LayerDataPopover"
 import InputJson from "../InputJson"
-import LayerEditorFilter from "./LayerEditorFilter"
+import { lazyPanel } from "../lazy-panel"
+
+const LayerEditorFilter = lazyPanel(
+  () => import("./LayerEditorFilter"), "Loading panel…", "Could not open panel.",
+)
 
 export function FilterPopover(props: ComponentProps<typeof LayerEditorFilter>) {
   const { t } = useTranslation()

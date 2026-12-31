@@ -384,8 +384,8 @@ it("keeps valid history accessible when an invalid revision has an object name",
   const preview = vi.fn()
   render(<MapDesignTools tab="history" map={null} busy={false} ready
     getSnapshot={() => ({ style: current, revision: 3 })} apply={vi.fn()} onError={vi.fn()}
-    onPickPreview={vi.fn()} history={[first, bad, current]} historyIndex={2} previewIndex={null}
-    invalidRevisions={new WeakSet([bad])} onPreview={preview} replace={vi.fn()} />)
+    onPickPreview={vi.fn()} history={[first, bad, current].map(item => ({ name: item.name, layerCount: item.layers.length, createdAt: 0, invalid: item === bad }))} historyIndex={2} previewIndex={null}
+    onPreview={preview} replace={vi.fn()} />)
   expect(screen.getByText("Untitled map")).toBeTruthy()
   expect(screen.getByRole<HTMLButtonElement>("button", { name: /Draft 2 · Validation failed/ }).disabled).toBe(true)
   fireEvent.click(screen.getByText("Draft 1"))
@@ -461,7 +461,8 @@ it("shows version times newest first and restores the original preview index aft
   const panel = (previewIndex: number | null) => (
     <MapDesignTools tab="history" map={null} busy={false} ready
       getSnapshot={() => ({ style: history[1], revision: 9 })} apply={vi.fn()} onError={vi.fn()}
-      onPickPreview={vi.fn()} history={history} historyTimes={[1000, 2000, 3000]} historyIndex={1}
+      onPickPreview={vi.fn()} history={history.map(({ name }, i) => ({ name, layerCount: 0, createdAt: (i+1)*1000, invalid: false }))}
+      previewStyle={previewIndex === null ? undefined : history[previewIndex]} historyIndex={1}
       previewIndex={previewIndex} onPreview={onPreview} replace={replace} />
   )
   const view = render(panel(null))

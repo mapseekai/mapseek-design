@@ -33,7 +33,7 @@ import type {
   SourceSpecification,
 } from "maplibre-gl"
 import { validateDocument } from "../../style-document"
-import { RevisionStore } from "../../revisions"
+import { StyleHistory } from "../lib/style-history"
 import type { StyleFieldSpec, StyleSpecRoot } from "../../style-spec-types"
 
 import { MapResources, MapResourcesContext } from "../lib/map-resources"
@@ -214,6 +214,7 @@ type AppState = {
   assistantBusy?: boolean
   toolsOpen?: boolean
   editingMode?: "manual" | "tools"
+  historyPreviewIndex?: number
   historyPreview?: StyleSpecificationWithId
   layerPreview?: StyleSpecificationWithId
   loaded: boolean
@@ -297,7 +298,6 @@ type AppProps = {
 }
 
 export class App extends React.Component<AppProps, AppState> {
-  private readonly invalidRevisions = new WeakSet<StyleSpecificationWithId>()
   private readonly renamedLayers = new WeakMap<LayerSpecification, LayerSpecification>()
   storage = createStorageSession(this.props.host?.storage)
   private edits?: WorkbenchEdits
@@ -307,7 +307,7 @@ export class App extends React.Component<AppProps, AppState> {
   private resourceSession = 0
   private renderScope?: string
   private renderGeneration = 0
-  revisionStore: RevisionStore<StyleSpecificationWithId>
+  revisionStore: StyleHistory
   styleStore: StyleStorage | null = null
   layerWatcher: LayerWatcher
   private sourceInputs?: Pick<StyleSpecification, "sources" | "metadata">
@@ -386,7 +386,7 @@ export class App extends React.Component<AppProps, AppState> {
     this.renderScope = props.host?.rendering?.scopeKey?.()
     this.uiStore = props.uiStore ?? (props.host || props.shortcutRoot ? createEditorUiStore() : useEditorUiStore)
 
-    this.revisionStore = new RevisionStore<StyleSpecificationWithId>()
+    this.revisionStore = new StyleHistory()
 
     this.state = {
       mapTool: null,
@@ -815,7 +815,7 @@ export class App extends React.Component<AppProps, AppState> {
       if (draftStyle && !isEqual(savedStyle, draftStyle)) {
         this.onStyleChanged(draftStyle, { save: false, recovering: true })
       }
-      this.edits?.remember(this.getDesignSnapshot().style)
+      if (this.edits) this.revisionStore.target = this.edits.currentTarget
       this.finishLoading()
     }
     const start = () => {
@@ -1178,6 +1178,10 @@ export class App extends React.Component<AppProps, AppState> {
       this.uiStore.getState().setInfos([i18n.t("Names must be non-empty and unique.")])
       return
     }
+    if (newStyle.id !== this.state.mapStyle.id) {
+      this.savedStyle = null
+      this.unsavedCache = null
+    }
     if (opts.initialLoad || newStyle.id !== this.state.mapStyle.id) {
       this.ai.setState({ ...emptyConversation, histories: new globalThis.Map(), settings: false, approval: "ask" })
       if (this.state.mapTool === "ai") this.setMapTool(null)
@@ -1320,11 +1324,11 @@ export class App extends React.Component<AppProps, AppState> {
     }
 
     if (opts.addRevision) {
-      if (errors.length) this.invalidRevisions.add(newStyle)
-      this.revisionStore.addRevision(newStyle)
+      this.revisionStore.addRevision(newStyle, errors.length > 0)
     }
     if (this.edits && !opts.initialLoad && !opts.recovering && (opts.editSource || opts.save || opts.addRevision)) {
       this.edits.record(newStyle, opts.editSource ?? "manual", errors.length ? "invalid" : "valid", opts.editTarget)
+      this.revisionStore.target = this.edits.currentTarget
     } else if (opts.save) {
       this.saveStyle(newStyle, errors.length ? "invalid" : "valid")
     }
@@ -1364,7 +1368,7 @@ export class App extends React.Component<AppProps, AppState> {
     if (this.storage?.edits && !this.storage.isCurrent()) return
     const activeStyle = this.revisionStore.undo()
     if (activeStyle) this.onStyleChanged(activeStyle, {
-      addRevision: false, editSource: "undo", editTarget: this.edits?.target(activeStyle),
+      addRevision: false, editSource: "undo", editTarget: this.revisionStore.target,
     })
   }
 
@@ -1497,18 +1501,20 @@ export class App extends React.Component<AppProps, AppState> {
   }
 
   previewRevision = (index: number | null) => {
-    const revision = index === null ? undefined : this.revisionStore.revisions[index]
-    if (revision && this.invalidRevisions.has(revision)) return
-    this.setState({ historyPreview: revision })
+    if (index !== null && this.revisionStore.entries[index]?.invalid) return
+    this.setState({
+      historyPreview: index === null ? undefined : this.revisionStore.at(index),
+      historyPreviewIndex: index ?? undefined,
+    })
   }
 
   onRedo = () => {
     if (this.state.historyPreview || this.state.assistantBusy) return
-    if (this.revisionStore.currentIdx >= this.revisionStore.revisions.length - 1) return
+    if (this.revisionStore.currentIdx >= this.revisionStore.length - 1) return
     if (this.storage?.edits && !this.storage.isCurrent()) return
     const activeStyle = this.revisionStore.redo()
     if (activeStyle) this.onStyleChanged(activeStyle, {
-      addRevision: false, editSource: "redo", editTarget: this.edits?.target(activeStyle),
+      addRevision: false, editSource: "redo", editTarget: this.revisionStore.target,
     })
   }
 
@@ -1966,7 +1972,7 @@ export class App extends React.Component<AppProps, AppState> {
         {this.state.historyPreview && (
           <div className="absolute top-3 left-1/2 z-10 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-md border border-border bg-popover px-2 py-1 text-body-sm text-popover-foreground shadow-map-float">
             <IconHistory className="size-4 text-primary" />
-            {i18n.t("Read-only preview")} · {this.edits ? i18n.t("History version") : i18n.t("Draft {{number}}", { number: this.revisionStore.revisions.indexOf(this.state.historyPreview) + 1 })}
+            {i18n.t("Read-only preview")} · {this.edits ? i18n.t("History version") : i18n.t("Draft {{number}}", { number: (this.state.historyPreviewIndex ?? 0) + 1 })}
             <Button size="xs" variant="secondary" onClick={() => this.setState({ historyPreview: undefined })}>{i18n.t("Return to current")}</Button>
           </div>
         )}
@@ -2309,7 +2315,7 @@ export class App extends React.Component<AppProps, AppState> {
                   size="icon-sm"
                   aria-label={i18n.t("Redo style change")}
                   disabled={
-                    this.revisionStore.currentIdx >= this.revisionStore.revisions.length - 1 ||
+                    this.revisionStore.currentIdx >= this.revisionStore.length - 1 ||
                     !!this.state.historyPreview || !!this.state.assistantBusy ||
                     uiState.remoteSaving
                   }
@@ -2372,7 +2378,6 @@ export class App extends React.Component<AppProps, AppState> {
                 }))}
                 tab={currentTool[0]}
                 busy={uiState.remoteSaving || !!this.state.assistantBusy}
-                invalidRevisions={this.invalidRevisions}
                 canRestore={this.state.loaded && !uiState.loadFailed && !Object.keys(uiState.draftErrors).length}
                 ready={
                   this.state.loaded &&
@@ -2384,10 +2389,10 @@ export class App extends React.Component<AppProps, AppState> {
                 ensureNoteOwner={this.storage?.notes ? undefined : (document) => this.styleStore?.ensureNoteOwner?.(document)}
                 getSnapshot={this.getDesignSnapshot}
                 map={this.getMapLibreMap()}
-                history={this.revisionStore.revisions}
-                historyTimes={this.revisionStore.createdAt}
+                history={this.revisionStore.entries}
+                previewStyle={this.state.historyPreview}
                 historyIndex={this.revisionStore.currentIdx}
-                previewIndex={this.state.historyPreview ? this.revisionStore.revisions.indexOf(this.state.historyPreview) : null}
+                previewIndex={this.state.historyPreview ? this.state.historyPreviewIndex ?? null : null}
                 onPreview={this.previewRevision}
                 replace={this.replaceCartography}
                 onPickPreview={this.onPickPreview}
