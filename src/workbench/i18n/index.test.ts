@@ -1,7 +1,7 @@
-import { latest } from "@maplibre/maplibre-gl-style-spec"
 import capitalize from "lodash.capitalize"
 import { describe, expect, it } from "vitest"
 
+import latest from "../../style-spec"
 import type { StyleFieldSpec } from "../../style-spec-types"
 import labelFromFieldName from "../lib/label-from-field-name"
 import de from "./locales/de.json"

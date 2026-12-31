@@ -44,7 +44,7 @@ import MapMaplibreGl from "./MapMaplibreGl"
 import LayerList from "./LayerList"
 import LayerEditor from "./LayerEditor"
 import { MapToolLoading } from "./MapToolLoading"
-import { type MapState, type ModalTypes, type SaveStatus, type WorkbenchToolbarMenuItem } from "./AppToolbar"
+import { type SaveStatus, type WorkbenchToolbarMenuItem } from "./AppToolbar"
 import AppToolbar from "./AppToolbar"
 import { exportMapPng } from "../lib/export-style"
 import AppLayout from "./AppLayout"
@@ -96,6 +96,8 @@ import { prepareImport } from "../lib/store/stylestore"
 import { createStyleStore, type StyleStorage } from "../lib/store/style-store-factory"
 import {
   type AppSideView,
+  type MapState,
+  type ModalTypes,
   type SourceWithLayers,
   isModalType,
   createEditorUiStore,
@@ -2240,7 +2242,6 @@ export class App extends React.Component<AppProps, AppState> {
             }
             saveStatus={this.state.saveStatus}
             saveTime={this.state.saveTime}
-            inspectModeEnabled={mapState === "inspect"}
             onToggleModal={this.toggleModal}
           >
             <div className="flex shrink-0 items-center gap-0 @min-[40rem]/workbench:mx-1 @min-[40rem]/workbench:gap-1 @min-[64rem]/workbench:mx-3">

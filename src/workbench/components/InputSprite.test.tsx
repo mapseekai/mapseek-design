@@ -7,11 +7,6 @@ import { downloadSpriteMetadata } from "../lib/metadata"
 import { useEditorUiStore } from "../lib/store/editor-ui-store"
 import InputSprite from "./InputSprite"
 
-vi.mock("../i18n", () => ({
-  default: {
-    t: (key: string) => key,
-  },
-}))
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
     t: (key: string) => key,

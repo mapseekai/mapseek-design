@@ -19,6 +19,14 @@ describe("SettingsPanel", () => {
     const onStyleChanged = vi.fn()
     const mapStyle = {
       ...style.emptyStyle,
+      owner: "legacy",
+      metadata: { "project:source": "imported" },
+      state: { accent: { default: "#3881AA" } },
+      layers: [{
+        id: "background",
+        type: "background" as const,
+        paint: { "background-color": ["global-state", "accent"] as ["global-state", string] },
+      }],
       sources: {
         dem: { type: "raster-dem" as const, tiles: ["https://example.test/{z}/{x}/{y}.png"] },
       },
@@ -32,6 +40,7 @@ describe("SettingsPanel", () => {
     )
 
     expect(screen.queryByRole("button", { name: /AI 模型设置/ })).toBeNull()
+    expect(screen.queryByRole("button", { name: "Style information and variables" })).toBeNull()
     expect(screen.queryByRole("button", { name: "Map service keys" })).toBeNull()
 
     fireEvent.click(screen.getByRole("button", { name: "Lighting, sky and terrain" }))

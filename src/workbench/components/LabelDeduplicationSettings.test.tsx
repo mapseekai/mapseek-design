@@ -7,11 +7,6 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { useEditorUiStore } from "../lib/store/editor-ui-store"
 import LabelDeduplicationSettings from "./LabelDeduplicationSettings"
 
-vi.mock("../i18n", () => ({
-  default: {
-    t: (key: string) => key,
-  },
-}))
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
     t: (key: string) => key,

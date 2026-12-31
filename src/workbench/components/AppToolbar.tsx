@@ -6,7 +6,6 @@ import {
   IconBraces,
   IconCircleCheck,
   IconCircleX,
-  IconClick,
   IconDeviceFloppy,
   IconDots,
   IconFolderOpen,
@@ -17,7 +16,7 @@ import {
   IconRefresh,
 } from "@tabler/icons-react"
 import { ProductLogo } from "../ui/blocks/product-logo/index"
-import { useEditorUiApi, useEditorUiStore } from "../lib/store/editor-ui-store"
+import { type ModalTypes, useEditorUiApi, useEditorUiStore } from "../lib/store/editor-ui-store"
 import { cn } from "../ui/lib/utils"
 import { Button } from "../ui/components/button"
 import {
@@ -31,27 +30,11 @@ import {
 } from "../ui/components/dropdown-menu"
 import { Input } from "../ui/components/input"
 import { Separator } from "../ui/components/separator"
-import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/components/tooltip"
+import { Tooltip } from "../ui/components/tooltip"
 import type { FC, ReactNode } from "react"
 import { type WithTranslation, withTranslation } from "react-i18next"
 import { type StyleSpecificationWithId } from "../lib/definitions"
 
-export type MapState =
-  | "map"
-  | "inspect"
-  | "filter-achromatopsia"
-  | "filter-deuteranopia"
-  | "filter-protanopia"
-  | "filter-tritanopia"
-export type ModalTypes =
-  | "settings"
-  | "sources"
-  | "open"
-  | "shortcuts"
-  | "export"
-  | "debug"
-  | "globalState"
-  | "codeEditor"
 export type SaveStatus = "idle" | "saving" | "success" | "error"
 
 export type WorkbenchToolbarMenuItem = {
@@ -71,17 +54,10 @@ type AppToolbarInternalProps = {
   saveDisabled?: boolean
   saveStatus?: SaveStatus
   saveTime?: string
-  inspectModeEnabled?: boolean
-  onStyleChanged?: (style: StyleSpecificationWithId) => void
-  onStyleOpen?: (style: StyleSpecificationWithId) => void
-  sources?: object
   primaryAction?: ReactNode
   moreActions?: readonly WorkbenchToolbarMenuItem[]
   children?: ReactNode
   onToggleModal?: (modal: ModalTypes) => void
-  setMapState?(mapState: MapState): unknown
-  onSetMapState?(mapState: MapState): unknown
-  mapState?: MapState
   onSave?(): Promise<void>
   onExportJson?(): void
   onExportPng?(): void
@@ -97,8 +73,6 @@ export const AppToolbarInternal: FC<AppToolbarInternalProps> = ({
   onTogglePanels,
   saveDisabled = false,
   saveTime = "",
-  inspectModeEnabled = false,
-  setMapState,
   onSave,
   onExportJson,
   onExportPng,
@@ -193,25 +167,6 @@ export const AppToolbarInternal: FC<AppToolbarInternalProps> = ({
             </Button>
           </Tooltip>
           <Separator orientation="vertical" className="mx-1 hidden h-4 @min-[40rem]/workbench:block" />
-          {setMapState && (
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <Button
-                    size="toolbar"
-                    variant={inspectModeEnabled ? "secondary" : "outline"}
-                    aria-label={t("Inspect features")}
-                    aria-pressed={inspectModeEnabled}
-                    onClick={() => setMapState(inspectModeEnabled ? "map" : "inspect")}
-                  />
-                }
-              >
-                <IconClick data-icon="inline-start" stroke={1.75} />
-                <span className="hidden @min-[80rem]/workbench:inline">{t("Inspect features")}</span>
-              </TooltipTrigger>
-              <TooltipContent side="bottom">{t("Inspect features")}</TooltipContent>
-            </Tooltip>
-          )}
           <Tooltip content={t("Save")} side="bottom">
             <Button
               size="toolbar"

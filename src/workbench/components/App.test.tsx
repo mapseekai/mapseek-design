@@ -29,10 +29,6 @@ vi.mock("./SourcesPanel", () => ({
   default: () => null,
 }))
 
-vi.mock("./GlobalStatePanel", () => ({
-  default: () => null,
-}))
-
 vi.mock("./AppIconRail", () => ({
   default: () => null,
 }))

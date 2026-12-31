@@ -7,11 +7,6 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { acceptsSource, needsSourceLayer } from "./source-compatibility"
 import { useEditorUiStore } from "./store/editor-ui-store"
 
-vi.mock("../i18n", () => ({
-  default: {
-    t: (key: string) => key,
-  },
-}))
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
     t: (key: string) => key,

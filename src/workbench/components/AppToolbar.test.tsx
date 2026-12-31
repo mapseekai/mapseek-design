@@ -18,15 +18,15 @@ afterEach(() => {
   cleanup()
 })
 
-it("previews the map and returns to the same selected layer without modifying the style", () => {
-  const onStyleChanged = vi.fn()
+it("previews the map and returns to the same selected layer without renaming the style", () => {
+  const onStyleNameChange = vi.fn()
   useEditorUiStore.setState({ panelsVisible: true, selectedLayerIndex: 2 })
-  render(<AppToolbarInternal {...props} onStyleChanged={onStyleChanged} />)
+  render(<AppToolbarInternal {...props} onStyleNameChange={onStyleNameChange} />)
   fireEvent.click(screen.getByRole("button", { name: "Show map" }))
   expect(useEditorUiStore.getState().panelsVisible).toBe(false)
   fireEvent.click(screen.getByRole("button", { name: "Show panels" }))
   expect(useEditorUiStore.getState()).toMatchObject({ panelsVisible: true, selectedLayerIndex: 2 })
-  expect(onStyleChanged).not.toHaveBeenCalled()
+  expect(onStyleNameChange).not.toHaveBeenCalled()
 })
 
 it("renders the compact toolbar, open action and map tools", () => {
@@ -81,39 +81,4 @@ it("runs save, primary action, export menu items, and host more actions", async 
   view.rerender(<AppToolbarInternal {...props} onSave={onSave} saveDisabled />)
   fireEvent.click(screen.getByRole("button", { name: "Save" }))
   expect(onSave).toHaveBeenCalledOnce()
-})
-
-it("toggles attribute inspection through the existing map state without changing the style", () => {
-  const setMapState = vi.fn()
-  const onStyleChanged = vi.fn()
-  const view = render(
-    <AppToolbarInternal
-      {...props}
-      setMapState={setMapState}
-      onStyleChanged={onStyleChanged}
-    />,
-  )
-  const button = screen.getByRole("button", { name: "Inspect features" })
-  expect(button.getAttribute("aria-pressed")).toBe("false")
-  fireEvent.click(button)
-  expect(setMapState).toHaveBeenLastCalledWith("inspect")
-  view.rerender(
-    <AppToolbarInternal
-      {...props}
-      setMapState={setMapState}
-      inspectModeEnabled
-      onStyleChanged={onStyleChanged}
-    />,
-  )
-  expect(
-    screen.getByRole("button", { name: "Inspect features" }).getAttribute("aria-pressed"),
-  ).toBe("true")
-  fireEvent.click(screen.getByRole("button", { name: "Inspect features" }))
-  expect(setMapState).toHaveBeenLastCalledWith("map")
-  expect(onStyleChanged).not.toHaveBeenCalled()
-})
-
-it("hides inspection without a map state handler", () => {
-  render(<AppToolbarInternal {...props} />)
-  expect(screen.queryByRole("button", { name: "Inspect features" })).toBeNull()
 })

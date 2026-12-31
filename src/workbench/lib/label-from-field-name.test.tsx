@@ -7,11 +7,6 @@ import { useEditorUiStore } from "./store/editor-ui-store"
 import { maplibreStyleSpec as latest } from "../../index"
 import type { StyleFieldSpec, StyleFieldValueDoc } from "../../style-spec-types"
 
-vi.mock("../i18n", () => ({
-  default: {
-    t: (key: string) => key,
-  },
-}))
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
     t: (key: string) => key,

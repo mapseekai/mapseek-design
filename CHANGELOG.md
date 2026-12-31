@@ -16,6 +16,9 @@ Release tarballs (`mapseekai-mapseek-design-<version>.tgz`) and `SHA256SUMS` are
 
 ## Unreleased
 
+- Removed the style information and global variables section from Settings. Existing owner, metadata and global state values are preserved when editing a map. The style library and `global-state` expressions remain available.
+- Removed obsolete zoom controls, the variable editor, a duplicate inspection button, unused configuration files and outdated translations. Legacy modal parameters are ignored in shared URLs.
+
 ## [0.7.0] (2026-12-31)
 
 - With `host.cartography`, AI cartography uses only host models and supports `isDefault` and manual refresh. The host owns settings and the panel no longer calls `openSettings`. Standalone profiles are unchanged.

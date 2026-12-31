@@ -7,7 +7,14 @@ import { create, type StateCreator, useStore } from "zustand"
 import type { MapOptions, SourceSpecification } from "maplibre-gl"
 import latest from "../../../style-spec"
 import type { MappedError } from "../definitions"
-import type { MapState, ModalTypes } from "../../components/AppToolbar"
+
+export type MapState =
+  | "map"
+  | "inspect"
+  | "filter-achromatopsia"
+  | "filter-deuteranopia"
+  | "filter-protanopia"
+  | "filter-tritanopia"
 
 export type AppSideView = "layers" | "sources" | "fonts" | "icons" | "styles" | "codeEditor" | "settings"
 
@@ -31,16 +38,15 @@ type DebugOptions = Partial<MapOptions> & {
   showOverdrawInspector: boolean
 }
 
-const defaultModalState: Record<ModalTypes, boolean> = {
-  settings: false,
+const defaultModalState = {
   sources: false,
   open: false,
   shortcuts: false,
   export: false,
   debug: false,
-  globalState: false,
-  codeEditor: false,
 }
+
+export type ModalTypes = keyof typeof defaultModalState
 
 export function isModalType(value: string): value is ModalTypes {
   return Object.hasOwn(defaultModalState, value)
@@ -51,10 +57,8 @@ export type EditorUiState = {
   setDraftErrors(id: string, errors: string[]): void
   remoteSaving: boolean
   setRemoteSaving(value: boolean): void
-  documentVersion: number | null
   openFailed: boolean
   loadFailed: boolean
-  setLoadFailed(failed: boolean): void
   recoveryText?: string
   errors: MappedError[]
   infos: string[]
@@ -84,7 +88,6 @@ export type EditorUiState = {
   setMapState: (mapState: MapState) => void
   toggleModal: (modalName: ModalTypes) => void
   setModal: (modalName: ModalTypes, value: boolean) => void
-  setModalState: (modalState: Partial<Record<ModalTypes, boolean>>) => void
   setErrors: (errors: MappedError[]) => void
   setInfos: (infos: string[]) => void
   setSources: (sources: { [key: string]: SourceWithLayers }) => void
@@ -110,10 +113,8 @@ const initialState: StateCreator<EditorUiState> = (set) => ({
     }),
   remoteSaving: false,
   setRemoteSaving: (remoteSaving) => set({ remoteSaving }),
-  documentVersion: null,
   openFailed: false,
   loadFailed: false,
-  setLoadFailed: (loadFailed) => set({ loadFailed }),
   errors: [],
   infos: [],
   selectedLayerIndex: 0,
@@ -173,14 +174,6 @@ const initialState: StateCreator<EditorUiState> = (set) => ({
         [modalName]: value,
       },
     })),
-  setModalState: (modalState) =>
-    set((state) => {
-      const nextState: Record<ModalTypes, boolean> = {
-        ...state.isOpen,
-        ...modalState,
-      }
-      return { isOpen: nextState }
-    }),
   setErrors: (errors) => set({ errors }),
   setInfos: (infos) => set({ infos }),
   setSources: (sources) => set({ sources }),

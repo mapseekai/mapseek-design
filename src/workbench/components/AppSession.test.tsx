@@ -268,10 +268,11 @@ it("restricts deep links to complete indices, matching hashes and known editor s
     expect(ui.getState().mapState).toBe("map")
     expect(ui.getState().isOpen).not.toHaveProperty("foo")
   }
-  history.replaceState({}, "", "/?view=inspect&modal=debug,foo&layer=-~1")
+  history.replaceState({}, "", "/?view=inspect&modal=debug,foo,settings,globalState,codeEditor&layer=-~1")
   app.onStyleChanged(twoLayers, { initialLoad: true, save: false })
   expect(ui.getState()).toMatchObject({ mapState: "inspect", selectedLayerIndex: 1, isOpen: { debug: true } })
   app.setStateInUrl()
+  expect(new URL(location.href).searchParams.get("modal")).toBe("debug")
   ui.getState().clearSelectedLayer()
   app.getInitialStateFromUrl(twoLayers)
   expect(ui.getState().selectedLayerIndex).toBe(1)

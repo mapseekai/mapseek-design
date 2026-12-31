@@ -5,6 +5,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest"
 import i18n from "../i18n"
 import { useEditorUiStore } from "../lib/store/editor-ui-store"
 import style from "../lib/style"
+import { waitForJsonEditor } from "../test/wait-for-json-editor"
 import FontsPanel from "./FontsPanel"
 
 describe("Fonts panel", () => {
@@ -144,6 +145,27 @@ describe("Fonts panel", () => {
     screen.getByText("Noto Sans Bold")
     screen.getByText("noto-sans-bold")
     expect(screen.queryByText("Roboto Regular")).toBeNull()
+  })
+
+  it("preserves font URLs and Unicode ranges across both editors", async () => {
+    const change = vi.fn()
+    const fonts = { Sans: "sans.woff2", Serif: [{ url: "serif.woff2", "unicode-range": ["U+4E00-9FFF"] }] }
+    const mapStyle = { ...style.emptyStyle, "font-faces": fonts }
+    render(<FontsPanel mapStyle={mapStyle} onStyleChanged={change} />)
+    fireEvent.click(screen.getByRole("button", { name: /Sans/ }))
+    const dialog = within(await screen.findByRole("dialog"))
+    const names = dialog.getAllByLabelText("Font name")
+    fireEvent.change(names[0], { target: { value: "Serif" } })
+    expect(dialog.getByRole("button", { name: "Apply" })).toHaveProperty("disabled", true)
+    fireEvent.change(names[0], { target: { value: "Sans" } })
+    fireEvent.change(dialog.getAllByLabelText("Font file URL")[0], { target: { value: "new.woff2" } })
+    fireEvent.click(dialog.getByRole("tab", { name: "JSON" }))
+    const next = { ...fonts, Sans: "new.woff2" }
+    expect(JSON.parse((await waitForJsonEditor()).state.doc.toString())).toEqual(next)
+    fireEvent.click(dialog.getByRole("tab", { name: "Visual" }))
+    expect(change).not.toHaveBeenCalled()
+    fireEvent.click(dialog.getByRole("button", { name: "Apply" }))
+    expect(change).toHaveBeenCalledWith({ ...mapStyle, "font-faces": next })
   })
 
   it("adds, displays with type tags, and resets custom fonts alongside the PBF font service", async () => {

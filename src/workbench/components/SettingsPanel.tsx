@@ -4,7 +4,6 @@ import latest from "../../style-spec"
 import type { StyleSpecification } from "maplibre-gl"
 import {
   IconAdjustmentsHorizontal,
-  IconBraces,
   IconClock,
   IconCloud,
   IconCompass,
@@ -27,7 +26,6 @@ import FieldArray from "./FieldArray"
 import FieldNumber from "./FieldNumber"
 import FieldString from "./FieldString"
 import FieldSelect from "./FieldSelect"
-import GlobalStatePanel from "./GlobalStatePanel"
 import {
   StyleEditorPanelContent,
   StyleEditorPanelHeader,
@@ -135,7 +133,7 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
   const specRecord = latest as StyleSpecRoot
 
   const changeStyleProperty = useCallback(
-    (property: keyof StyleSpecification | "owner", value: unknown) => {
+    (property: keyof StyleSpecification, value: unknown) => {
       const changedStyle: Record<string, unknown> = { ...mapStyle }
       if (value === undefined) {
         delete changedStyle[property]
@@ -314,30 +312,6 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
                       </EffectSettingPopover>
                     )
                   })}
-                </div>
-              ),
-            },
-            {
-              id: "metadata",
-              title: t("Style information and variables"),
-              icon: IconBraces,
-              children: (
-                <div className="flex flex-col gap-2 px-3 py-2">
-                  <FieldString
-                    label={t("Owner")}
-                    fieldSpec={{
-                      doc: t("Owner ID of the style. Used by Mapbox or future style APIs."),
-                    }}
-                    data-wd-key="modal:settings.owner"
-                    value={typeof styleRecord.owner === "string" ? styleRecord.owner : undefined}
-                    onChange={(value) => changeStyleProperty("owner", value)}
-                  />
-                  <SpecObjectEditor
-                    spec={{ metadata: latest.$root.metadata }}
-                    value={{ metadata: mapStyle.metadata }}
-                    onChange={(next) => changeStyleProperty("metadata", next.metadata)}
-                  />
-                  <GlobalStatePanel mapStyle={mapStyle} onStyleChanged={onStyleChanged} embedded />
                 </div>
               ),
             },
