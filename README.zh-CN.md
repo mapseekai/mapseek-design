@@ -59,7 +59,7 @@ bun run dev
 ```sh
 bun add @mapseekai/mapseek-design
 # 或指定具体版本 / 预发布版本
-bun add @mapseekai/mapseek-design@0.7.0
+bun add @mapseekai/mapseek-design@0.8.0
 ```
 
 宿主项目需自行提供 `react`、`react-dom` 和 `maplibre-gl`，版本范围见 [package.json](package.json)。如需离线校验，[GitHub Releases](https://github.com/mapseekai/mapseek-design/releases) 仍同步提供 `mapseekai-mapseek-design-<version>.tgz` 与 `SHA256SUMS`。
@@ -127,7 +127,7 @@ export default {
 
 同源实例默认共享浏览器草稿。宿主可用 `createStore` 提供本地草稿存储，用 `save` 处理显式保存。为文档分配稳定的 `id`，用 `open({ savedStyle, draftStyle })` 一次交付已保存版本和用户确认恢复的草稿。这样用户可以撤销回已保存版本。
 
-运行 `bun run dev` 并在地址末尾加上 `?host=1` 即可试用[内存宿主](demo/host.tsx)。[0.5.0 接入指南](docs/host-integration.zh-CN.md)涵盖修订历史、异步存储、资源面板、批注隔离、渲染请求、AI 配图和旧版迁移。使用 `?host=1&draft=1` 可试用恢复草稿后的撤销。
+运行 `bun run dev` 并在地址末尾加上 `?host=1` 即可试用[内存宿主](demo/host.tsx)。[宿主接入指南](docs/host-integration.zh-CN.md)涵盖修订历史、异步存储、资源面板、批注隔离、渲染请求、AI 配图和旧版迁移。使用 `?host=1&draft=1` 可试用恢复草稿后的撤销。
 
 使用内置浏览器存储时，OpenMapTiles、Thunderforest、Stadia 和 LocationIQ 的 `maputnik:*_access_token` 元数据会从持久草稿和备份中剔除，仅暂存在当前标签页的 `sessionStorage` 中。该机制不覆盖直接写在 URL 中的凭据或宿主自定义存储。
 
@@ -155,7 +155,7 @@ export default {
 
 #### 发版步骤
 
-1. 更新 [package.json](package.json) 的 `version`（正式版如 `0.7.0`，预发布版如 `0.8.0-rc.1`），并同步更新 [CHANGELOG.md](CHANGELOG.md) 与 [CHANGELOG.zh-CN.md](CHANGELOG.zh-CN.md)。
+1. 更新 [package.json](package.json) 的 `version`（正式版如 `0.8.0`，预发布版如 `0.9.0-rc.1`），并同步更新 [CHANGELOG.md](CHANGELOG.md) 与 [CHANGELOG.zh-CN.md](CHANGELOG.zh-CN.md)。
 2. 本地执行完整检查与打包干跑验证：
 
 ```sh
@@ -167,8 +167,8 @@ npm publish --ignore-scripts --dry-run --access public
 3. 提交代码并推送对应版本的 tag，触发自动发版：
 
 ```sh
-git tag v0.7.0
-git push origin main v0.7.0
+git tag v0.8.0
+git push origin main v0.8.0
 ```
 
 工作流会自动校验 tag 与 `package.json` 版本号一致，运行 `lint`、`typecheck`、`test`、`build`，并通过 `npm publish --provenance --access public` 发布（正式版使用 `--tag latest`，包含 `-` 预发布标识的版本使用 `--tag next`），同时在 GitHub Release 中附上 `.tgz` 与 `SHA256SUMS`。也可在 GitHub Actions 中使用 `workflow_dispatch`（默认 `dry_run: true`）先进行无发布演练。

@@ -16,8 +16,11 @@ bun add @mapseekai/mapseek-design@<version>
 
 ## 未发布
 
+## [0.8.0] (2026-12-31)
+
 - 移除设置中的「样式信息与全局变量」分组。编辑地图时保留已有的所有者、元数据和全局状态，样式库和 `global-state` 表达式仍可使用。
 - 清理旧版缩放控件、变量编辑器、重复的要素检查按钮、未使用的配置和过期翻译。打开分享链接时会忽略已移除的弹窗参数。
+- 如果宿主直接引用了内部组件，升级时请移除对 `GlobalStatePanel`、`VariableValueEditor`、`FieldMinZoom` 和 `FieldMaxZoom` 的引用。`MapState` 和 `ModalTypes` 类型已从 `components/AppToolbar` 移至 `lib/store/editor-ui-store`。
 
 ## [0.7.0] (2026-12-31)
 

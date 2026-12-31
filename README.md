@@ -61,7 +61,7 @@ Install `@mapseekai/mapseek-design` from the public npm registry:
 ```sh
 bun add @mapseekai/mapseek-design
 # or pin an exact version / prerelease
-bun add @mapseekai/mapseek-design@0.7.0
+bun add @mapseekai/mapseek-design@0.8.0
 ```
 
 Provide `react`, `react-dom`, and `maplibre-gl` matching the peer dependency ranges in [package.json](package.json). Release tarballs (`mapseekai-mapseek-design-<version>.tgz`) and `SHA256SUMS` are also attached to [GitHub Releases](https://github.com/mapseekai/mapseek-design/releases) when offline verification is needed.
@@ -129,7 +129,7 @@ export default {
 
 Mounted editors share same-origin browser drafts by default. Provide `createStore` for local drafts and `save` for explicit project saves. Assign a stable document `id` and pass the saved version and approved draft together to `open({ savedStyle, draftStyle })`. Users can then undo back to the saved version.
 
-Run `bun run dev` and append `?host=1` to try the [in-memory host](demo/host.tsx). The [0.5.0 integration guide](docs/host-integration.md) covers revision history, async storage, resource panels, note isolation, rendering requests, AI cartography and migration. Add `?host=1&draft=1` to try undo after recovery.
+Run `bun run dev` and append `?host=1` to try the [in-memory host](demo/host.tsx). The [host integration guide](docs/host-integration.md) covers revision history, async storage, resource panels, note isolation, rendering requests, AI cartography and migration. Add `?host=1&draft=1` to try undo after recovery.
 
 When using the built-in browser store, `maputnik:*_access_token` metadata keys for OpenMapTiles, Thunderforest, Stadia, and LocationIQ are stripped from stored drafts and backups and kept only in tab-scoped `sessionStorage`. This protection does not apply to credentials placed directly in URLs or custom host stores.
 
@@ -157,7 +157,7 @@ Releases publish `@mapseekai/mapseek-design` as a public package on `https://reg
 
 #### Release steps
 
-1. Update `version` in [package.json](package.json) (for example `0.7.0` for stable, or `0.8.0-rc.1` for a prerelease) and update [CHANGELOG.md](CHANGELOG.md) and [CHANGELOG.zh-CN.md](CHANGELOG.zh-CN.md).
+1. Update `version` in [package.json](package.json) (for example `0.8.0` for stable, or `0.9.0-rc.1` for a prerelease) and update [CHANGELOG.md](CHANGELOG.md) and [CHANGELOG.zh-CN.md](CHANGELOG.zh-CN.md).
 2. Run local verification and tarball dry-run:
 
 ```sh
@@ -169,8 +169,8 @@ npm publish --ignore-scripts --dry-run --access public
 3. Commit the changes, push a matching version tag, and let GitHub Actions publish:
 
 ```sh
-git tag v0.7.0
-git push origin main v0.7.0
+git tag v0.8.0
+git push origin main v0.8.0
 ```
 
 The release workflow validates that the tag matches `package.json`, runs `lint`, `typecheck`, `test`, and `build`, publishes with `--provenance --access public` (`--tag latest` for stable versions, `--tag next` for prerelease versions containing `-`), and attaches the `.tgz` archive and `SHA256SUMS` to the GitHub Release. You can also trigger the workflow manually via `workflow_dispatch` with `dry_run: true` to test the pipeline without publishing.

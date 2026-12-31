@@ -16,8 +16,11 @@ Release tarballs (`mapseekai-mapseek-design-<version>.tgz`) and `SHA256SUMS` are
 
 ## Unreleased
 
+## [0.8.0] (2026-12-31)
+
 - Removed the style information and global variables section from Settings. Existing owner, metadata and global state values are preserved when editing a map. The style library and `global-state` expressions remain available.
 - Removed obsolete zoom controls, the variable editor, a duplicate inspection button, unused configuration files and outdated translations. Legacy modal parameters are ignored in shared URLs.
+- Hosts that import internal files directly should remove references to `GlobalStatePanel`, `VariableValueEditor`, `FieldMinZoom` and `FieldMaxZoom`. The `MapState` and `ModalTypes` types moved from `components/AppToolbar` to `lib/store/editor-ui-store`.
 
 ## [0.7.0] (2026-12-31)
 
