@@ -60,9 +60,11 @@ function transcript(messages: AIMessage[]) {
   return messages.map(({ references: _references, images: _images, ...message }) => message)
 }
 
-function failure(error: unknown) {
+function failure(error: unknown, hosted: boolean) {
   if (error instanceof TypeError || error instanceof SyntaxError)
-    return i18n.t("Unable to connect to the AI service. Check the endpoint, CORS settings, and response format.")
+    return hosted
+      ? i18n.t("AI service unavailable")
+      : i18n.t("Unable to connect to the AI service. Check the endpoint, CORS settings, and response format.")
   if (error instanceof Error && error.name === "TimeoutError") return i18n.t("Request timed out. Please try again later.")
   return error instanceof Error ? error.message.slice(0, 400) : i18n.t("AI service unavailable")
 }
@@ -106,8 +108,10 @@ export default function AICartographyPanel(props: Props) {
   const latest = useRef(props)
   const controller = useRef<AbortController | null>(null)
   const confirm = useConfirm()
-  const config = profiles[0]
+  // Keep the last choice for retry without letting a stale list authorize requests.
+  const config = models.status === "ready" ? profiles[0] : undefined
   const configured = !!config && (!config.requiresKey || !!config.apiKey)
+  const needsConfiguration = !service && !configured
   useEffect(() => {
     return session.subscribe((next, previous) => {
       if (next.profiles[0] === previous.profiles[0]) return
@@ -149,7 +153,7 @@ export default function AICartographyPanel(props: Props) {
     } catch (e) {
       if (!request.signal.aborted) {
         setStatus("")
-        setError(failure(e))
+        setError(failure(e, !!service))
       }
     } finally {
       if (controller.current === request) {
@@ -281,8 +285,7 @@ export default function AICartographyPanel(props: Props) {
   function send() {
     if (readingReferences || editing || saving || addingNote || models.status !== "ready") return
     if (!configured) {
-      if (service) void models.manage?.()
-      else session.setState({ settings: true })
+      if (needsConfiguration) session.setState({ settings: true })
       return
     }
     const { prompt } = session.getState()
@@ -485,6 +488,7 @@ export default function AICartographyPanel(props: Props) {
     return (
       <StoredCartographyHistory
         chats={chats}
+        profiles={models.status === "ready" ? profiles : []}
         session={session}
         revision={props.getSnapshot().revision}
         onBack={() => setHistory(false)}
@@ -794,15 +798,17 @@ export default function AICartographyPanel(props: Props) {
                 <ApprovalPicker session={session} disabled={busy || addingNote} />
               </PromptInputTools>
               <div className="ms-auto flex min-w-0 max-w-full shrink-0 items-center justify-end gap-1">
-                <ContextMeter session={session} live={liveUsage} disabled={busy || addingNote || !!editing} onCompact={compact} />
+                {models.status === "ready" && (
+                  <ContextMeter session={session} live={liveUsage} disabled={busy || addingNote || !!editing} onCompact={compact} />
+                )}
                 <ModelPicker session={session} models={models} busy={busy || addingNote} />
                 {busy ? (
                   <PromptInputSubmit status="streaming" aria-label={t("Stop")} title={t("Stop")} onStop={() => controller.current?.abort()} />
                 ) : (
                   <SendButton
                     session={session}
-                    configured={configured}
-                    ready={!readingReferences && models.status === "ready" && (ready || !configured) && !editing && !addingNote}
+                    configure={needsConfiguration}
+                    ready={!readingReferences && (needsConfiguration || (configured && ready)) && !editing && !addingNote}
                     onSend={send}
                   />
                 )}
@@ -882,9 +888,9 @@ function PromptInput({
   return <LayerMentionInput {...props} value={prompt} onChange={(prompt) => session.setState({ prompt, layers: referencedLayers(prompt, props.layers) })} />
 }
 
-function SendButton({ session, configured, ready, onSend }: {
+function SendButton({ session, configure, ready, onSend }: {
   session: CartographySession
-  configured: boolean
+  configure: boolean
   ready: boolean
   onSend: () => void
 }) {
@@ -892,9 +898,9 @@ function SendButton({ session, configured, ready, onSend }: {
   const empty = useStore(session, isEmpty)
   return (
     <PromptInputSubmit
-      aria-label={configured ? t("Send") : t("Configure model")}
-      title={configured ? t("Send (Enter)") : t("Configure model")}
-      disabled={!ready || (configured && empty)}
+      aria-label={configure ? t("Configure model") : t("Send")}
+      title={configure ? t("Configure model") : t("Send (Enter)")}
+      disabled={!ready || (!configure && empty)}
       onClick={event => { event.preventDefault(); onSend() }}
     />
   )

@@ -130,8 +130,9 @@ const phases = {
   stopped: "Stopped", done: "Completed", failed: "Failed",
 } as const
 
-export function StoredCartographyHistory({ chats, session, revision, onBack, onSelect }: {
+export function StoredCartographyHistory({ chats, session, profiles, revision, onBack, onSelect }: {
   chats: ChatStorage
+  profiles: ModelProfile[]
   session: CartographySession
   revision: number
   onBack(): void
@@ -147,7 +148,7 @@ export function StoredCartographyHistory({ chats, session, revision, onBack, onS
   const refresh = useStorageRefresh()
   const [generation, setGeneration] = useState(0)
   const sequence = useRef(0)
-  const { profiles, chatId } = session.getState()
+  const { chatId } = session.getState()
   const reload = () => setGeneration(n => n + 1)
   const read = useCallback(async (action: () => Promise<() => void>) => {
     const request = ++sequence.current

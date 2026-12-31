@@ -1,4 +1,4 @@
-import { hostModel } from "../lib/workbench-cartography"
+import { hostProfiles } from "../lib/workbench-cartography"
 import { ModelSelector } from "../ui/ai-elements/model-selector"
 import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
@@ -6,6 +6,7 @@ import { useStore } from "zustand"
 import i18n from "../i18n"
 import {
   IconAdjustments,
+  IconRefresh,
   IconChevronDown,
   IconPlus,
   IconCheck,
@@ -91,40 +92,30 @@ export function useHostModels(session: CartographySession) {
   const { service, lifetime } = session
   const [attempt, setAttempt] = useState(0)
   const [status, setStatus] = useState<"loading" | "failed" | "empty" | "ready">(service ? "loading" : "ready")
-  const retry = () => setAttempt(value => value + 1)
+  const retry = () => {
+    setStatus("loading")
+    setAttempt(value => value + 1)
+  }
   useEffect(() => {
     if (!service || !session.isCurrent()) return
     const request = new AbortController()
     const signal = AbortSignal.any([request.signal, lifetime.signal])
     async function load(host: NonNullable<CartographySession["service"]>) {
-      setStatus("loading")
       try {
         const models = await host.listModels(signal)
         if (signal.aborted || !session.isCurrent()) return
         const { profiles, setProfiles } = session.getState()
-        const active = profiles[0]?.id
-        const next = models.map(model => hostModel(host, model))
-        const selected = next.findIndex(profile => profile.id === active)
-        if (selected > 0) next.unshift(...next.splice(selected, 1))
+        const next = hostProfiles(host, models, profiles[0]?.id)
         setProfiles(next)
         setStatus(next.length ? "ready" : "empty")
       } catch {
-        if (!signal.aborted) setStatus("failed")
+        if (!signal.aborted && session.isCurrent()) setStatus("failed")
       }
     }
     void load(service)
     return () => request.abort()
   }, [session, service, lifetime, attempt])
-  async function manage() {
-    if (!service) return
-    try {
-      await service.openSettings?.()
-      if (!lifetime.signal.aborted) retry()
-    } catch {
-      setStatus("failed")
-    }
-  }
-  return { status, retry, manage: service?.openSettings ? manage : undefined }
+  return { status, retry }
 }
 
 export function ModelPicker({ session, busy, models }: Props & {
@@ -135,16 +126,13 @@ export function ModelPicker({ session, busy, models }: Props & {
   const profiles = useStore(session, (s) => s.profiles)
   const current = profiles[0]
   const status = models?.status ?? "ready"
-  const manage = session.service ? models?.manage : () => session.setState({ settings: true })
+  const manage = session.service ? undefined : () => session.setState({ settings: true })
   if (status === "loading") return <span role="status">{t("Loading models…")}</span>
   if (status !== "ready")
     return (
-      <>
-        <Button variant="ghost" size="sm-compact" disabled={busy} onClick={models?.retry}>
-          {status === "failed" ? t("Failed to load models, retry") : t("No models available, refresh")}
-        </Button>
-        {manage && <Button variant="ghost" size="sm-compact" disabled={busy} onClick={manage}>{t("Manage models")}</Button>}
-      </>
+      <Button variant="ghost" size="sm-compact" disabled={busy} onClick={models?.retry}>
+        {status === "failed" ? t("Failed to load models, retry") : t("No models available, refresh")}
+      </Button>
     )
   if (!current && !manage) return null
   if (!current)
@@ -186,14 +174,17 @@ export function ModelPicker({ session, busy, models }: Props & {
           </DropdownMenuGroup>
         </>
       )}
-      {manage && (
-        <>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem onClick={manage}>
-            <IconAdjustments />
-            {t("Manage models")}
-          </DropdownMenuItem>
-        </>
+      <DropdownMenuSeparator />
+      {manage ? (
+        <DropdownMenuItem onClick={manage}>
+          <IconAdjustments />
+          {t("Manage models")}
+        </DropdownMenuItem>
+      ) : (
+        <DropdownMenuItem onClick={models?.retry}>
+          <IconRefresh />
+          {t("Refresh models")}
+        </DropdownMenuItem>
       )}
     </ModelSelector>
   )

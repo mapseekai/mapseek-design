@@ -42,7 +42,7 @@ Open the local URL printed by Vite. The app loads a built-in street map so you c
 
 ## AI cartography
 
-In standalone mode, use **AI cartography** to configure OpenAI Chat Completions and Anthropic Messages profiles. Supply `host.cartography` to use host models in the same panel. Hosts with an existing custom panel can keep using `host.assistant`.
+In standalone mode, use **AI cartography** to configure OpenAI Chat Completions and Anthropic Messages profiles. With `host.cartography`, the panel offers only host models for selection and refresh. The host manages configuration. Hosts with an existing custom panel can keep using `host.assistant`.
 
 Note: the AI cartography, feature-picking, annotation-history, and version-history panels currently render Chinese labels in the UI (`AI 配图`, `点选要素改样式`, `批注历史`, `版本历史`).
 

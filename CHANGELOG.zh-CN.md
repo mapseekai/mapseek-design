@@ -16,6 +16,8 @@ bun add @mapseekai/mapseek-design@<version>
 
 ## 未发布
 
+- 接入 `host.cartography` 后只使用宿主模型，支持 `isDefault` 和手动刷新。模型管理移到宿主，原 `openSettings` 回调不再触发。独立版保留个人模型配置。
+
 ## [0.6.0] (2026-12-31)
 
 - 宿主可同步工作台主题和语言。接入项目资源插槽后，添加数据源、图标和字体的弹窗中可切换项目选择和自定义输入。

@@ -125,10 +125,14 @@ export function createDemoHost(withDraft = false): WorkbenchHost {
     },
     cartography: {
       textAttachments: true,
-      async listModels() {
-        return [{ id: "local", name: "本地示例", model: "sample", imageInput: false }]
+      async listModels(signal) {
+        signal.throwIfAborted()
+        return [
+          { id: "quick", name: "快速配图示例", model: "quick", imageInput: false },
+          { id: "project", name: "项目配图示例", model: "sample", imageInput: false, isDefault: true },
+        ]
       },
-      async request({ body, signal }) {
+      async request({ model, body, signal }) {
         signal.throwIfAborted()
         // No network or model account. Exercise both completion response formats.
         const plan = { title: "示例方案", summary: "检查码头可读性", steps: [
@@ -137,7 +141,7 @@ export function createDemoHost(withDraft = false): WorkbenchHost {
         if (!("tools" in body)) return Response.json({
           choices: [{ index: 0, message: { role: "assistant", content: JSON.stringify(plan) }, finish_reason: "stop" }],
         })
-        const parts = ["本地示例已收到配图要求。", "在数据源面板添加码头，试试撤销和重做。"]
+        const parts = [`${model.name}已收到配图要求。`, "在数据源面板添加码头，试试撤销和重做。"]
         const events = parts.map((content, index) => {
           const choice = { index: 0, delta: { content }, finish_reason: index === parts.length - 1 ? "stop" : null }
           return "data: " + JSON.stringify({ choices: [choice] }) + "\n\n"

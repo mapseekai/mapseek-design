@@ -60,7 +60,7 @@ async function mount(service: Partial<WorkbenchCartography> = {}) {
   return { ui, open, close, host, change, root, editor }
 }
 
-it("uses one native panel and retries failed or empty lists through the host settings", async () => {
+it("keeps failed and empty host lists selection-only, even with a legacy settings callback", async () => {
   const listModels = vi.fn<WorkbenchCartography["listModels"]>()
     .mockRejectedValueOnce(new Error("offline"))
     .mockResolvedValueOnce([])
@@ -72,11 +72,16 @@ it("uses one native panel and retries failed or empty lists through the host set
   expect(host.assistant).not.toHaveBeenCalled()
   expect(ui.queryByText("旧工具")).toBeNull()
   open()
-  fireEvent.click(await ui.findByText("Failed to load models, retry", {}, { timeout: 8000 }))
-  expect(await ui.findByText("No models available, refresh")).toBeTruthy()
-  fireEvent.click(ui.getByText("Manage models"))
-  expect(openSettings).toHaveBeenCalledOnce()
+  for (const label of ["Failed to load models, retry", "No models available, refresh"]) {
+    const retry = await ui.findByText(label, {}, { timeout: 8000 })
+    expect(ui.queryByText("Manage models")).toBeNull()
+    expect(ui.queryByLabelText("Configure model")).toBeNull()
+    expect(ui.getByLabelText("Send").hasAttribute("disabled")).toBe(true)
+    fireEvent.click(retry)
+  }
   await ui.findByText(model.name)
+  expect(openSettings).not.toHaveBeenCalled()
+  expect(host.cartography?.request).not.toHaveBeenCalled()
   expect(ui.queryByLabelText("Add image")).toBeNull()
   expect(ui.queryByLabelText("Capture map")).toBeNull()
   expect(ui.queryByLabelText("Chat history")).toBeNull()
@@ -87,6 +92,44 @@ it("uses one native panel and retries failed or empty lists through the host set
   expect(ui.getByLabelText("Styling prompt").textContent).toContain("night")
   expect(root.querySelector("[data-host-map]")).toBe(map)
   expect(host.onPrompt).not.toHaveBeenCalled()
+})
+
+it("uses the host default, preserves an available selection and never uses a stale or local model", async () => {
+  const other = { ...model, id: "other", name: "项目默认模型", model: "map-2", isDefault: true }
+  const listModels = vi.fn<WorkbenchCartography["listModels"]>()
+    .mockResolvedValueOnce([model, other])
+    .mockResolvedValueOnce([other, model])
+    .mockRejectedValueOnce(new Error("offline"))
+    .mockResolvedValue([other])
+  const openSettings = vi.fn()
+  const request = vi.fn<WorkbenchCartography["request"]>().mockResolvedValue(
+    Response.json({ choices: [{ message: { content: "完成" }, finish_reason: "stop" }] }),
+  )
+  const { ui, open } = await mount({ listModels, request, openSettings })
+  open()
+  async function menu(name: string) {
+    const trigger = await ui.findByLabelText("Switch model: " + name, {}, { timeout: 8000 })
+    fireEvent.keyDown(trigger, { key: "ArrowDown" })
+    const refresh = await screen.findByRole("menuitem", { name: "Refresh models" })
+    expect(screen.queryByText("Manage models")).toBeNull()
+    return refresh
+  }
+  await menu(other.name)
+  fireEvent.click(screen.getByRole("menuitemradio", { name: model.name }))
+  fireEvent.click(await menu(model.name))
+  await waitFor(() => expect(listModels).toHaveBeenCalledTimes(2))
+  fireEvent.click(ui.getByText("Night basemap"))
+  fireEvent.click(await menu(model.name))
+  const retry = await ui.findByText("Failed to load models, retry")
+  fireEvent.click(ui.getByLabelText("Send"))
+  expect(request).not.toHaveBeenCalled()
+  expect(ui.queryByLabelText("Configure model")).toBeNull()
+  fireEvent.click(retry)
+  await ui.findByLabelText("Switch model: " + other.name)
+  fireEvent.click(ui.getByLabelText("Send"))
+  await waitFor(() => expect(request).toHaveBeenCalledOnce(), { timeout: 5000 })
+  expect(request.mock.calls[0][0]).toMatchObject({ model: other, body: { model: other.model } })
+  expect(openSettings).not.toHaveBeenCalled()
 })
 
 function stream() {

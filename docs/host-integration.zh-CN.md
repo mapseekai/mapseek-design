@@ -260,7 +260,11 @@ function changeOwner(nextKey: string | null) {
 
 ## 原生 AI 配图
 
-本地示例只返回预设文本，不会访问模型。在宿主中添加 `cartography` 即可接入自己的网关。以下示例假定同源服务接收兼容 OpenAI 聊天补全格式的请求，凭据由服务端管理。
+独立运行时，用户仍在工作台内添加模型、设置 API 地址并输入密钥。挂载时传入 `host.cartography` 后，原生配图面板只列出宿主提供的模型，所有模型请求都交给宿主。工作台不会读取或更改个人模型配置，加载失败、列表为空或请求失败时也不会回退到个人模型。旧版 `openSettings` 回调已弃用，面板不再展示管理入口或调用该回调。请在宿主自己的设置页管理模型。
+
+在本仓库运行 `bun run dev`，打开 `?host=1`。示例提供两个模拟模型，默认选中第二个。可切换模型、刷新列表并发送配图要求，回复中会显示所选模型名称。示例只返回预设文本，不需要密钥。
+
+真实接入时，将下列函数的返回值赋给 `host.cartography`。示例假设同源后台根据当前登录账号和项目返回已授权的模型数组，并提供兼容 OpenAI Chat Completions 的请求接口。后台应对每次请求重新校验模型权限，供应商密钥只保存在服务端。
 
 ```ts
 import type { WorkbenchCartography } from "@mapseekai/mapseek-design/workbench"
@@ -269,8 +273,9 @@ function gateway(sessionKey: () => string): WorkbenchCartography {
   return {
     scopeKey: sessionKey,
     async listModels(signal) {
-      signal.throwIfAborted()
-      return [{ id: "project-v1", name: "Project model", model: "cartography", imageInput: false }]
+      const response = await fetch("/api/cartography/models", { signal })
+      if (!response.ok) throw new Error("Cannot load models")
+      return response.json()
     },
     request({ body, signal }) {
       return fetch("/api/cartography/chat/completions", {
@@ -284,7 +289,17 @@ function gateway(sessionKey: () => string): WorkbenchCartography {
 }
 ```
 
-- 每个模型提供稳定唯一的 `id`、显示名 `name` 和服务端模型标识 `model`。不支持图片或文字时，把相应的 `imageInput` 或 `textInput` 设为 `false`。原生选择器支持重新加载。提供 `openSettings` 后才显示管理入口，回调完成后刷新列表。
+`GET /api/cartography/models` 响应示例
+
+```json
+[
+  { "id": "quick-v1", "name": "Quick", "model": "quick", "imageInput": false },
+  { "id": "project-v1", "name": "Project", "model": "cartography", "isDefault": true }
+]
+```
+
+- `id` 是稳定且唯一的标识，`name` 是显示名，`model` 是发送给后台的模型标识。三项均须为非空字符串。模型不支持图片或文字时，将对应的 `imageInput` 或 `textInput` 设为 `false`。
+- 打开配图面板或点击「刷新模型列表」时调用 `listModels`。优先保留当前仍可用的模型，否则选择第一个标有 `isDefault: true` 的模型，再回退到列表首项。只有一个模型时自动选中。列表为空或加载失败时暂停发送，可在面板内重试。
 - `request({ model, body, signal, turn })` 接收当前模型和可序列化的请求体。返回 `Response`，流式响应使用 `text/event-stream`，完整响应使用 `application/json`。计划、专业分析和上下文压缩还需支持非流式请求。完整保留工具调用 ID 和参数。同一轮可能请求多次，可用共享的 `turn` 信号作为 WeakMap 的键保存续接信息。每次请求都应响应其 `signal`。失败时返回非成功 HTTP 状态，或抛出可安全展示的错误。`formatToolError` 可转换平台工具错误。
 - 推荐卡片、`@` 图层引用、授权、修订校验和撤销由工作台处理。关闭面板会停止进行中的任务并保留未发送的输入。已应用的修改仍在草稿中。启用 `textAttachments: true` 后可添加最多 3 个 UTF-8 文本附件，支持 TXT、MD、CSV 和 JSON，单个不超过 32 KiB。写入历史时会排除原始附件，模型回复仍可能引用其内容。
 - 接入宿主模型且未配置 `storage.cartography` 时，默认只在内存中保留会话。需要持久化时，实现同步的 `history.readChats`、`saveChat` 和 `deleteChat`。导出的 `browserCartographyHistory` 按模型 ID 和文档 ID 使用 localStorage，请为模型 ID 加入账号、项目和模型版本信息。切换会话时更新不含凭据的 `cartography.scopeKey()` 并通知订阅者。更换批注键也会清空内存对话和授权。宿主负责持久化历史的隔离。

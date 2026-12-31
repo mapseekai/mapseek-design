@@ -10,6 +10,8 @@ export type WorkbenchCartographyModel = Pick<AIConfig,
   id: string
   name: string
   model: string
+  /** Used when no previously selected model is available. First marked model wins. */
+  isDefault?: boolean
 }
 
 export type WorkbenchCartographyRequest = {
@@ -25,15 +27,38 @@ export type WorkbenchCartography = {
   listModels(signal: AbortSignal): Promise<WorkbenchCartographyModel[]>
   request(input: WorkbenchCartographyRequest): Promise<Response>
   formatToolError?(error: unknown): string | undefined
+  /** @deprecated A hosted model list is selection-only. This callback is ignored. */
   openSettings?(): void | Promise<void>
   history?: typeof browserCartographyHistory
   textAttachments?: boolean
 }
 
+// A refresh may change permissions. Only select from this response, even when
+// the previously selected ID or the configured default no longer exists.
+export function hostProfiles(service: WorkbenchCartography, models: WorkbenchCartographyModel[], active?: string) {
+  const ids = new Set<string>()
+  let selected = -1
+  const profiles = models.map((model, index) => {
+    if (!model.id.trim() || !model.name.trim() || !model.model.trim() || ids.has(model.id))
+      throw new Error("Invalid host model list")
+    ids.add(model.id)
+    if (model.id === active || (selected === -1 && model.isDefault)) selected = index
+    return hostModel(service, model)
+  })
+  if (selected > 0) profiles.unshift(...profiles.splice(selected, 1))
+  return profiles
+}
+
 export function hostModel(service: WorkbenchCartography, model: WorkbenchCartographyModel): ModelProfile {
   const scope = service.scopeKey?.()
   return {
-    ...model,
+    id: model.id,
+    name: model.name,
+    model: model.model,
+    contextWindow: model.contextWindow,
+    maxOutputTokens: model.maxOutputTokens,
+    imageInput: model.imageInput,
+    textInput: model.textInput,
     protocol: "openai",
     endpoint: "https://workbench.invalid/v1",
     requiresKey: false,

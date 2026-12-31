@@ -42,7 +42,7 @@ bun run dev
 
 ## AI 配图
 
-独立版可从顶部 **AI 配图** 进入模型配置，保存多套 OpenAI Chat Completions 与 Anthropic Messages 配置。要在同一面板里使用宿主模型，请提供 `host.cartography`。原有的 `host.assistant` 自定义面板仍可单独使用。
+独立版可从顶部 **AI 配图** 进入模型配置，保存多套 OpenAI Chat Completions 与 Anthropic Messages 配置。提供 `host.cartography` 后，面板只使用宿主模型，保留模型选择与刷新，配置管理由宿主负责。原有的 `host.assistant` 自定义面板仍可单独使用。
 
 - **本地隐私保护。** 模型配置和对话历史按地图与配置保存在当前浏览器中，API Key 只停留在页面内存里，不写入磁盘。图片附件不存入历史。跨域接口需允许浏览器请求。
 - **执行模式。** 可在 **直接执行**（默认，闪电图标）与 **计划模式**（路线图标）之间切换。计划模式先输出最多 12 步、带确切图层 ID 的修改方案，点击 **按计划执行** 后才开放地图工具。

@@ -260,7 +260,11 @@ Cancel work on abort. A new style supersedes the previous resolution. Ordinary p
 
 ## Native AI cartography
 
-The local demo responds with sample text and never contacts a model. To connect your own gateway, add `cartography` to the host. This example assumes a same-origin endpoint that accepts OpenAI-compatible chat completions. The server owns the credentials.
+Standalone users still add models, configure endpoints and enter API keys in the editor. Supply `host.cartography` at mount to have the native panel list only host models and send all model requests through the host. The panel leaves local profiles untouched. An empty list, failed refresh or failed request never switches to a personal model. The legacy `openSettings` callback is deprecated and ignored. Manage models in the host application.
+
+Run `bun run dev` and open `?host=1` to try two simulated models. The second is the default. Switch models, refresh the list and send a prompt to see the selected name in the canned response. No provider credentials are needed.
+
+Assign the return value below to `host.cartography`. This example assumes a same-origin server that lists models authorized for the current account and project and accepts OpenAI-compatible chat completions. Check model access on every request and keep provider credentials on the server.
 
 ```ts
 import type { WorkbenchCartography } from "@mapseekai/mapseek-design/workbench"
@@ -269,8 +273,9 @@ function gateway(sessionKey: () => string): WorkbenchCartography {
   return {
     scopeKey: sessionKey,
     async listModels(signal) {
-      signal.throwIfAborted()
-      return [{ id: "project-v1", name: "Project model", model: "cartography", imageInput: false }]
+      const response = await fetch("/api/cartography/models", { signal })
+      if (!response.ok) throw new Error("Cannot load models")
+      return response.json()
     },
     request({ body, signal }) {
       return fetch("/api/cartography/chat/completions", {
@@ -284,7 +289,17 @@ function gateway(sessionKey: () => string): WorkbenchCartography {
 }
 ```
 
-- Give each model a stable, unique `id`, a display `name` and the provider's `model` identifier. Set `imageInput` or `textInput` to `false` for unsupported inputs. The native picker can retry loading. Supply `openSettings` to show management controls. The list refreshes after the callback resolves.
+Example response for `GET /api/cartography/models`
+
+```json
+[
+  { "id": "quick-v1", "name": "Quick", "model": "quick", "imageInput": false },
+  { "id": "project-v1", "name": "Project", "model": "cartography", "isDefault": true }
+]
+```
+
+- Provide a stable unique `id`, display `name` and server-side `model` identifier. All three must be nonempty strings. Set `imageInput` or `textInput` to `false` for unsupported inputs.
+- The panel calls `listModels` on open and on **Refresh models**. It keeps the current selection if available, otherwise selects the first model marked `isDefault: true` or the first list entry. A single model is selected automatically. Empty or failed lists disable sending and offer a retry.
 - `request({ model, body, signal, turn })` receives the selected model and a JSON-compatible body. Return a `Response` with `text/event-stream` for streaming or `application/json` for a completed reply. Support non-streaming requests for planning, reviews and compression. Keep tool call IDs and arguments intact. One turn can make multiple calls. Use the shared `turn` signal as a WeakMap key for continuation data. Respect each request's `signal`. Throw a user-safe error or return an unsuccessful HTTP response. `formatToolError` can translate platform tool errors.
 - The workbench handles suggestions, `@` mentions, approvals, revision checks and undo. Closing the panel stops active work and retains unsent input. Stop preserves edits already applied to the draft. Set `textAttachments: true` to accept up to three UTF-8 TXT, MD, CSV or JSON files of 32 KiB each. Original attachments are excluded from history writes. Model replies can still quote them.
 - For a hosted model without `storage.cartography`, history defaults to memory. Supply synchronous `history.readChats`, `saveChat` and `deleteChat` to persist it. The exported `browserCartographyHistory` uses localStorage keyed by model ID and document ID. When using it, namespace model IDs by account, project and model version. Change the non-secret `cartography.scopeKey()` and notify on session changes. Changing the note key also clears in-memory conversations and approval. The host owns isolation of stored history.

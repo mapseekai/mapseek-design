@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeAll, expect, it, vi } from "vitest"
 import i18n from "../i18n"
+import { hostProfiles } from "../lib/workbench-cartography"
 import { createCartographySession } from "../lib/store/cartography-session"
 import { ConfirmProvider } from "../ui/components/confirm-dialog"
 import { runCartography } from "../lib/ai-client"
@@ -176,4 +177,44 @@ it("keeps model settings when loading and resaving profiles with retired budget 
   fireEvent.click(screen.getByText("Use this model"))
   expect(JSON.parse(localStorage.getItem(key) ?? "[]")).toEqual([profile])
   localStorage.removeItem(key)
+})
+
+it("leaves the standalone profiles and settings intact across hosted sessions", async () => {
+  const key = "mapseek:ai-profiles-v1"
+  const saved = JSON.stringify([{
+    id: crypto.randomUUID(), name: "Personal", protocol: "openai", model: "personal",
+    endpoint: "https://example.org", requiresKey: true,
+  }])
+  localStorage.setItem(key, saved)
+  try {
+    const service = { listModels: vi.fn(), request: vi.fn() }
+    const hosted = createCartographySession(service)
+    expect(hosted.getState().profiles).toEqual([])
+    const model = { id: "team", name: "Team", model: "team-v1" }
+    hosted.getState().setProfiles(hostProfiles(service, [model]))
+    expect(hosted.getState().profiles.map(p => p.id)).toEqual(["team"])
+    hosted.getState().setProfiles([])
+    expect(hosted.getState().profiles).toEqual([])
+    expect(localStorage.getItem(key)).toBe(saved)
+
+    const standalone = createCartographySession()
+    render(<ModelPicker session={standalone} busy={false} />)
+    fireEvent.keyDown(screen.getByLabelText("Switch model: personal"), { key: "ArrowDown" })
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Manage models" }))
+    expect(standalone.getState().settings).toBe(true)
+    expect(standalone.getState().profiles[0].apiKey).toBe("")
+  } finally {
+    localStorage.removeItem(key)
+  }
+})
+
+it("uses only valid and distinct host IDs and ignores unsupported profile fields", () => {
+  const service = { listModels: vi.fn(), request: vi.fn() }
+  const one = { id: "one", name: "First", model: "one", endpoint: "https://example.org", apiKey: "ignored" }
+  const two = { id: "two", name: "Second", model: "two", isDefault: true }
+  expect(hostProfiles(service, [one, two], "removed")[0].id).toBe("two")
+  expect(hostProfiles(service, [one, two], one.id)[0]).toMatchObject({ id: "one", apiKey: "", requiresKey: false })
+  expect(hostProfiles(service, [one])[0].endpoint).not.toBe(one.endpoint)
+  expect(() => hostProfiles(service, [one, one])).toThrow()
+  expect(() => hostProfiles(service, [{ ...one, model: " " }])).toThrow()
 })
