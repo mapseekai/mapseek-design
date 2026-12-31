@@ -16,6 +16,8 @@ Release tarballs (`mapseekai-mapseek-design-<version>.tgz`) and `SHA256SUMS` are
 
 ## Unreleased
 
+## [0.7.0] (2026-12-31)
+
 - With `host.cartography`, AI cartography uses only host models and supports `isDefault` and manual refresh. The host owns settings and the panel no longer calls `openSettings`. Standalone profiles are unchanged.
 
 ## [0.6.0] (2026-12-31)

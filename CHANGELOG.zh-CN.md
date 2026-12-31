@@ -16,6 +16,8 @@ bun add @mapseekai/mapseek-design@<version>
 
 ## 未发布
 
+## [0.7.0] (2026-12-31)
+
 - 接入 `host.cartography` 后只使用宿主模型，支持 `isDefault` 和手动刷新。模型管理移到宿主，原 `openSettings` 回调不再触发。独立版保留个人模型配置。
 
 ## [0.6.0] (2026-12-31)
