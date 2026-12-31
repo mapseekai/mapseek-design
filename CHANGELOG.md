@@ -16,9 +16,11 @@ Release tarballs (`mapseekai-mapseek-design-<version>.tgz`) and `SHA256SUMS` are
 
 ## Unreleased
 
+## [0.9.0] (2027-01-01)
+
 - Reduced memory use for long editing sessions on large maps with sparse layer changes and periodic snapshots. Undo depth is unchanged. Opening a different map ID starts a new local history.
 - Reused search terms and folder indices across paint edits. Layer menus build their folder choices when opened.
-- Deferred advanced styling and visual filter editors until first use and consolidated shared demo scripts. See the [performance measurements](benchmarks/editor.md).
+- Deferred advanced styling and visual filter editors until first use and consolidated shared demo scripts. See the [performance measurements](https://github.com/mapseekai/mapseek-design/blob/v0.9.0/benchmarks/editor.md).
 
 ## [0.8.0] (2026-12-31)
 

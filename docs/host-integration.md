@@ -2,7 +2,7 @@
 
 English | [简体中文](host-integration.zh-CN.md)
 
-Follow the [build and installation instructions](../README.md#embed-in-a-host-app). Install `@mapseekai/mapseek-design@<version>` directly from the public npm registry (`bun add @mapseekai/mapseek-design@0.8.0`) instead of vendoring offline `.tgz` archives. For local cross-repo development, use `bun run build && bun link` in this repository with `bun link @mapseekai/mapseek-design` in the host, or pack a temporary tarball via `npm pack --ignore-scripts`. Import types and `mountDesignWorkbench` from `@mapseekai/mapseek-design/workbench`. The package ships this entry as source. Supply React, React DOM and MapLibre once per host application.
+Follow the [build and installation instructions](../README.md#embed-in-a-host-app). Install `@mapseekai/mapseek-design@<version>` directly from the public npm registry (`bun add @mapseekai/mapseek-design@0.9.0`) instead of vendoring offline `.tgz` archives. For local cross-repo development, use `bun run build && bun link` in this repository with `bun link @mapseekai/mapseek-design` in the host, or pack a temporary tarball via `npm pack --ignore-scripts`. Import types and `mountDesignWorkbench` from `@mapseekai/mapseek-design/workbench`. The package ships this entry as source. Supply React, React DOM and MapLibre once per host application.
 
 Run `bun run dev` in the repository. Open the URL without a query for the standalone editor, append `?host=1` for the [in-memory host](../demo/host.tsx), or append `?host=1&draft=1` to try recovery. The example keeps documents, revisions, incomplete inputs, notes and conversations in memory until refresh.
 

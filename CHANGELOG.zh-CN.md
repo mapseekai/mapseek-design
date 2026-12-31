@@ -16,9 +16,11 @@ bun add @mapseekai/mapseek-design@<version>
 
 ## 未发布
 
+## [0.9.0] (2027-01-01)
+
 - 大型地图使用图层差量和定期快照，减少长时间编辑的内存占用。撤销深度保持不变，打开不同 ID 的地图时重新开始本地历史。
 - 仅修改颜色等绘制属性时复用搜索词和分组索引，打开图层菜单时再生成分组选项。
-- 首次使用时再加载高级样式和可视化筛选编辑器，合并演示站共用脚本。详见[性能实测](benchmarks/editor.zh-CN.md)。
+- 首次使用时再加载高级样式和可视化筛选编辑器，合并演示站共用脚本。详见[性能实测](https://github.com/mapseekai/mapseek-design/blob/v0.9.0/benchmarks/editor.zh-CN.md)。
 
 ## [0.8.0] (2026-12-31)
 
