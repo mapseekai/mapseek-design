@@ -1178,11 +1178,14 @@ export class App extends React.Component<AppProps, AppState> {
       this.uiStore.getState().setInfos([i18n.t("Names must be non-empty and unique.")])
       return
     }
-    if (newStyle.id !== this.state.mapStyle.id) {
+    // A host can supply a saved map and its draft before React commits either.
+    // The revision store already points to the saved map in that case.
+    const switchingDocument = newStyle.id !== this.getDesignSnapshot().style.id
+    if (switchingDocument) {
       this.savedStyle = null
       this.unsavedCache = null
     }
-    if (opts.initialLoad || newStyle.id !== this.state.mapStyle.id) {
+    if (opts.initialLoad || switchingDocument) {
       this.ai.setState({ ...emptyConversation, histories: new globalThis.Map(), settings: false, approval: "ask" })
       if (this.state.mapTool === "ai") this.setMapTool(null)
     }
