@@ -1,5 +1,6 @@
 import { latest, validateStyleMin } from "@maplibre/maplibre-gl-style-spec"
 import type { StyleSpecification, ValidationError } from "maplibre-gl"
+import { validateDocument } from "../../style-document"
 import { presetGroupEnd } from "./style-library"
 
 // The previous document must already be valid. Only reuse its unchanged parts
@@ -25,7 +26,7 @@ export function validateLayerEdit(
     Object.keys(root).length !== Object.keys(oldRoot).length ||
     Object.entries(root).some(([key, value]) =>
       !Object.hasOwn(oldRoot, key) || oldRoot[key as keyof typeof oldRoot] !== value)
-  ) return validateStyleMin(next)
+  ) return validateDocument(next)
 
   const errors: ValidationError[] = []
   for (let i = index; i < end; i++) {

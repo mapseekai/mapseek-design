@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { validateStyleMin } from "@maplibre/maplibre-gl-style-spec"
+import { validateDocument } from "../../style-document"
 import type { StyleSpecificationWithId } from "../lib/definitions"
 import { readEditStyle, type EditRevision, type WorkbenchEdit } from "../lib/workbench-edits"
 import { type RecordClient, useStorageRefresh } from "../lib/workbench-storage"
@@ -56,7 +56,7 @@ export function WorkbenchHistory({
   function select(revision: EditRevision) {
     try {
       const style = readEditStyle(revision, documentId)
-      if (validateStyleMin(style).length) throw new Error(t("Style failed validation"))
+      if (validateDocument(style).length) throw new Error(t("Style failed validation"))
       setSelected(revision)
       onPreview(style)
     } catch (error) {

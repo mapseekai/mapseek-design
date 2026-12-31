@@ -1,5 +1,5 @@
 import { applyStyleTransaction, type StyleDocument } from "maplibre-style-tools/core"
-import { validateStyleMin } from "@maplibre/maplibre-gl-style-spec"
+import { validateDocument } from "../../style-document"
 import i18n from "../i18n"
 import type { StyleSpecificationWithId } from "./definitions"
 
@@ -49,7 +49,7 @@ export function applyAIStyle(style: StyleSpecificationWithId, transaction: unkno
   )
   if (!result.ok) throw new Error(`${result.error.code}: ${result.error.message}`)
   const next = result.style as unknown as StyleSpecificationWithId
-  const errors = validateStyleMin(next)
+  const errors = validateDocument(next)
   if (errors.length)
     throw new Error(
       `AI_STYLE_INVALID: ${errors

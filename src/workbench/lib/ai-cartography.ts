@@ -1,4 +1,4 @@
-import { validateStyleMin } from "@maplibre/maplibre-gl-style-spec"
+import { validateDocument } from "../../style-document"
 import { buildMapStyleEditPatch, MapStyleEditChangesSchema } from "../../style-edit"
 import i18n from "../i18n"
 import type { MapPlan } from "./ai-run"
@@ -160,7 +160,7 @@ export function cartographyTools(
         if (Object.hasOwn(args, "transaction"))
           result = { valid: true, changedLayers: applyAIStyle(style, args.transaction).changedLayers }
         else {
-          const errors = validateStyleMin(style)
+          const errors = validateDocument(style)
           result = { valid: !errors.length, errors: errors.slice(0, 10).map((e) => e.message) }
         }
         break

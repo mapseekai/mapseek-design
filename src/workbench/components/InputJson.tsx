@@ -3,7 +3,8 @@ import type { JsonEditorProps } from "../ui/blocks/json-editor"
 import type { StyleFieldSpec } from "../../style-spec-types"
 import { useTranslation } from "react-i18next"
 import { type FC, useCallback, useId, useEffect } from "react"
-import { validate, validateStyleMin, latest } from "@maplibre/maplibre-gl-style-spec"
+import { validateDocument } from "../../style-document"
+import { validate, latest } from "@maplibre/maplibre-gl-style-spec"
 import { validateSpecValue } from "../../spec-validation"
 import { useEditorUiApi, useEditorUiStore } from "../lib/store/editor-ui-store"
 import { lazyPanel } from "./lazy-panel"
@@ -82,7 +83,7 @@ const InputJson: FC<InputJsonProps> = ({
     (next: unknown): string[] => {
       try {
         if (lintType === "style")
-          return validateStyleMin(next as Parameters<typeof validateStyleMin>[0]).map(
+          return validateDocument(next as Parameters<typeof validateDocument>[0]).map(
             (error) => error.message,
           )
         if (customValidate) return customValidate(next)

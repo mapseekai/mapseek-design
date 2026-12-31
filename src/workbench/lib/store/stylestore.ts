@@ -1,4 +1,4 @@
-import { validateStyleMin } from "@maplibre/maplibre-gl-style-spec"
+import { validateDocument } from "../../../style-document"
 import type { StyleSpecification } from "maplibre-gl"
 import style, { accessTokenMetadata, parseImportedStyle } from "../style"
 import { loadStyleUrl } from "../url"
@@ -208,7 +208,7 @@ export class StyleStore implements StyleStorage {
   save(mapStyle: StyleSpecificationWithId, validation?: "valid" | "invalid") {
     mapStyle = parseImportedStyle(mapStyle)
     const serialized = JSON.stringify(style.stripAccessTokens(mapStyle))
-    if (validation === "invalid" || (!validation && validateStyleMin(mapStyle).length)) {
+    if (validation === "invalid" || (!validation && validateDocument(mapStyle).length)) {
       // Keep the previous valid style as the reload target. Offer the invalid JSON for recovery.
       window.localStorage.setItem(invalidKey(mapStyle.id), serialized)
       window.localStorage.setItem(storageKeys.invalid, mapStyle.id)

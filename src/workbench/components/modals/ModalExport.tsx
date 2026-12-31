@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { validateStyleMin } from "@maplibre/maplibre-gl-style-spec"
+import { validateDocument } from "../../../style-document"
 import { Alert, AlertDescription } from "../../ui/components/alert"
 import { Button } from "../../ui/components/button"
 import { Dialog, DialogBody, DialogContent, DialogFooter } from "../../ui/components/dialog"
@@ -18,7 +18,7 @@ function ModalExportBody({ mapStyle, onOpenToggle }: ExportOptions) {
   const { t } = useTranslation()
   const [message, setMessage] = useState("")
   const json = useMemo(() => JSON.stringify(mapStyle, null, 2), [mapStyle])
-  const errors = useMemo(() => validateStyleMin(mapStyle), [mapStyle])
+  const errors = useMemo(() => validateDocument(mapStyle), [mapStyle])
   const hasDraftErrors = useEditorUiStore((state) => Object.keys(state.draftErrors).length > 0)
   const invalid = errors.length > 0 || hasDraftErrors
   const baseName = safeFileName(mapStyle.name)

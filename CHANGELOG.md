@@ -16,6 +16,7 @@ Release tarballs (`mapseekai-mapseek-design-<version>.tgz`) and `SHA256SUMS` are
 
 ## Unreleased
 
+- Accelerated full validation of large styles and removed a redundant copy when opening a host document. Large visibility and scalar paint edits now update MapLibre in place, and pure reorders move only the necessary layers.
 - Moved style search above the full-width type filter and removed the library download button. Hosts with a save slot can save one style directly from its card or the whole library from the panel header.
 - Reduced repeated work when scrolling long layer lists, previewing and validating individual layer edits, counting source and style usage, and checking note targets.
 - Reused source lookups and kept the note list cached while typing. Switching languages still updates note actions.

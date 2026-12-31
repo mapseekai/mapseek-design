@@ -184,3 +184,35 @@ it("validates an edited polygon and its outline together and falls back on struc
   expect(errors.map(e => e.parsed?.data.index)).toEqual([2, 3])
   expect(errors.map(e => e.message)).toEqual(validateStyleMin(app.state.mapStyle).map(e => e.message))
 })
+
+it("keeps selection, generated outlines and the last valid preview across large changes", () => {
+  const app = editor()
+  const layers = Array.from({ length: 128 }, (_, i) => setFillStroke(
+    { id: "area-" + i, type: "fill", source: "tiles", "source-layer": "land" },
+    { strokeWidth: 2, strokeColor: "red" },
+  ))
+  app.onStyleChanged({
+    ...app.state.mapStyle,
+    sources: { tiles: { type: "vector", url: "https://example.org/tiles.json" } },
+    layers,
+  }, { save: false })
+  const original = app.state.mapStyle
+  expect(original.layers).toHaveLength(256)
+  useEditorUiStore.getState().setSelectedLayer(0, "area-0")
+  app.onStyleChanged({
+    ...original, layers: [...original.layers.slice(2), ...original.layers.slice(0, 2)],
+  }, { save: false })
+  const valid = app.state.mapStyle
+  expect(useEditorUiStore.getState()).toMatchObject({ selectedLayerIndex: 254, selectedLayerOriginalId: "area-0" })
+  expect(valid.layers.slice(-2)).toEqual(original.layers.slice(0, 2))
+  const invalid = valid.layers.slice()
+  invalid[254] = { ...layers[0], source: "missing" } as typeof invalid[number]
+  app.onStyleChanged({ ...valid, layers: invalid }, { save: false })
+  expect(useEditorUiStore.getState().errors[0].parsed?.data).toMatchObject({ index: 254, key: "source" })
+  expect(app.state.dirtyMapStyle).toBe(valid)
+  app.onStyleChanged(valid, { save: false })
+  expect(app.state.dirtyMapStyle).toBeUndefined()
+  expect(useEditorUiStore.getState().errors).toEqual([])
+  app.onStyleChanged({ ...valid, layers: [...valid.layers, valid.layers[0]] }, { save: false })
+  expect(app.state.mapStyle).toBe(valid)
+})

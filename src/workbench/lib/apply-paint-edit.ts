@@ -1,8 +1,9 @@
 import isEqual from "lodash.isequal"
 import type { Map as MapLibreMap, StyleSpecification } from "maplibre-gl"
 import { labelDeduplication } from "./label-deduplication"
+import { applyLayerBatch } from "./apply-layer-batch"
 
-/** Applies a single paint edit without making MapLibre serialize and diff the entire style. */
+/** Applies supported layer edits without making MapLibre serialize and diff the entire style. */
 export function applyPaintEdit(
   map: MapLibreMap,
   previous: StyleSpecification,
@@ -10,12 +11,12 @@ export function applyPaintEdit(
 ): boolean {
   if (previous.layers.length !== next.layers.length || previous.layers === next.layers) return false
 
-  // The editor preserves all untouched layers by reference. Imported styles,
-  // reorders and group edits should keep using the normal style diff.
+  // Keep the single-slider path cheap. Plan multi-layer changes only for
+  // large styles where serializing the whole map dominates small edits.
   let changed = -1
   for (let i = 0; i < next.layers.length; i++) {
     if (previous.layers[i] === next.layers[i]) continue
-    if (changed !== -1) return false
+    if (changed !== -1) return next.layers.length >= 32 && applyLayerBatch(map, previous, next)
     changed = i
   }
   if (changed === -1) return false

@@ -32,7 +32,7 @@ import type {
   ValidationError,
   SourceSpecification,
 } from "maplibre-gl"
-import { validateStyleMin } from "@maplibre/maplibre-gl-style-spec"
+import { validateDocument } from "../../style-document"
 import { RevisionStore } from "../../revisions"
 import type { StyleFieldSpec, StyleSpecRoot } from "../../style-spec-types"
 
@@ -451,7 +451,7 @@ export class App extends React.Component<AppProps, AppState> {
     if (this.initializing || !this.styleStore || this.saving || this.readOnlyPreview || this.state.assistantBusy || ui.remoteSaving || ui.loadFailed) return
     if (this.storage?.edits && !this.storage.isCurrent()) return
     const snapshot = Object.assign(cloneDeep(this.getDesignSnapshot().style), this.getCurrentCamera())
-    const errors = validateStyleMin(snapshot)
+    const errors = validateDocument(snapshot)
       .map((error) => error.message)
       .concat(Object.values(ui.draftErrors).flat())
     if (errors.length) {
@@ -1134,7 +1134,7 @@ export class App extends React.Component<AppProps, AppState> {
     this.onStyleChanged(changedStyle)
   }
 
-  // InputJson only emits a full document after validateStyleMin succeeds.
+  // InputJson only emits a full document after validateDocument succeeds.
   private onValidatedJsonChange = (value: StyleSpecificationWithId) => {
     // Text edits belong to the open document. Only imports can allocate a new draft.
     const edit = { ...value, id: this.state.mapStyle.id }
@@ -1182,7 +1182,9 @@ export class App extends React.Component<AppProps, AppState> {
     }
     this.draftRevision++
     const submittedStyle = newStyle
-    const normalized = style.ensureStyleValidity(opts.initialLoad ? cloneDeep(newStyle) : newStyle)
+    // initializeStyleStore already copied the incoming document at the host boundary.
+    const copiedByHostStore = this.initializing && this.props.host
+    const normalized = style.ensureStyleValidity(opts.initialLoad && !copiedByHostStore ? cloneDeep(newStyle) : newStyle)
     const editedIndex = normalized === submittedStyle ? opts.editedLayerIndex : undefined
     newStyle = editedIndex !== undefined
       ? syncEditedLayer(this.state.mapStyle, normalized, editedIndex)
@@ -1254,7 +1256,7 @@ export class App extends React.Component<AppProps, AppState> {
       ? []
       : previousValid && editedIndex !== undefined
         ? validateLayerEdit(this.state.mapStyle, newStyle, editedIndex)
-        : validateStyleMin(newStyle)
+        : validateDocument(newStyle)
     this.validatedDraft = errors.length ? undefined : newStyle
     const mappedErrors: MappedError[] = errors.map((error) => {
       // Special case: Invalid source
@@ -1299,7 +1301,7 @@ export class App extends React.Component<AppProps, AppState> {
     // Keep the last valid preview while preserving every invalid value for correction.
     const dirtyMapStyle = errors.length
       ? (this.state.dirtyMapStyle ??
-        (!previousValid && validateStyleMin(this.state.mapStyle).length ? style.emptyStyle : this.state.mapStyle))
+        (!previousValid && validateDocument(this.state.mapStyle).length ? style.emptyStyle : this.state.mapStyle))
       : undefined
 
     // Recovery can deliver two revisions before React commits the first one.
@@ -1391,7 +1393,7 @@ export class App extends React.Component<AppProps, AppState> {
         let edit: StyleSpecificationWithId
         try {
           edit = parseImportedStyle(cloneDeep(next))
-          if (validateStyleMin(edit).length || isEqual(edit, current)) return false
+          if (validateDocument(edit).length || isEqual(edit, current)) return false
         } catch {
           return false
         }
@@ -1471,7 +1473,7 @@ export class App extends React.Component<AppProps, AppState> {
   ) => {
     // Reuse the same revision/readiness guard before accepting a manual code edit or restore.
     this.assertCartographyRevision(expectedRevision, restoring)
-    if (validateStyleMin(value).length || JSON.stringify(value).length > 4 * 1024 * 1024)
+    if (validateDocument(value).length || JSON.stringify(value).length > 4 * 1024 * 1024)
       throw new Error(i18n.t("AI_STYLE_INVALID: Style failed validation."))
     if (restoring) {
       const preview = this.state.historyPreview
