@@ -2,7 +2,7 @@
 
 English | [简体中文](host-integration.zh-CN.md)
 
-These examples target this branch. Published 0.11.0 uses the previous API. Run `bun run build && bun link` here and `bun link @mapseekai/mapseek-design` in the host. Import types and the mount function from `@mapseekai/mapseek-design/workbench`. Share React, React DOM and MapLibre with the host.
+Install `bun add @mapseekai/mapseek-design@0.12.0`. For local development, run `bun run build && bun link` here and `bun link @mapseekai/mapseek-design` in the host. Import types and the mount function from `@mapseekai/mapseek-design/workbench`. Share React, React DOM and MapLibre with the host.
 
 Run `bun run dev` in the repository. Open the URL without a query for the standalone editor, append `?host=1` for the [in-memory host](../demo/host.tsx), or append `?host=1&draft=1` to try recovery. The example keeps documents, revisions, incomplete inputs, notes and conversations in memory until refresh. Search for “Pier” in the hosted demo to try project place search.
 

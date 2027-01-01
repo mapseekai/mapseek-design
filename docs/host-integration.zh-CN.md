@@ -2,7 +2,7 @@
 
 [English](host-integration.md) | 简体中文
 
-以下示例适用于本分支，已发布的 0.11.0 仍使用旧接口。联调时在本仓库运行 `bun run build && bun link`，在宿主运行 `bun link @mapseekai/mapseek-design`。从 `@mapseekai/mapseek-design/workbench` 导入挂载函数及类型，宿主和工作台共用 React、React DOM 和 MapLibre。
+使用 `bun add @mapseekai/mapseek-design@0.12.0` 安装。联调时在本仓库运行 `bun run build && bun link`，在宿主运行 `bun link @mapseekai/mapseek-design`。从 `@mapseekai/mapseek-design/workbench` 导入挂载函数及类型，宿主和工作台共用 React、React DOM 和 MapLibre。
 
 在仓库运行 `bun run dev`，直接打开开发地址即可进入独立版。加上 `?host=1` 可打开[内存宿主](../demo/host.tsx)，加上 `?host=1&draft=1` 可试用草稿恢复。示例的文档、修订、未完成的输入、批注和会话都只保留到页面刷新。 在宿主示例中搜索「码头」或「Pier」即可试用项目地点搜索。
 

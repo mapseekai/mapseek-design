@@ -16,6 +16,8 @@ bun add @mapseekai/mapseek-design@<version>
 
 ## 未发布
 
+## [0.12.0] (2027-01-01)
+
 - 破坏性变更：工作台改用可独立接入的分组插槽，统一资源鉴权和服务接管规则。请参阅[迁移指南](docs/host-integration.zh-CN.md#从-0110-迁移)。
 
 ## [0.11.0] (2027-01-01)

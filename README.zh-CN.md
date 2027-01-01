@@ -71,7 +71,7 @@ bun run dev
 ```sh
 bun add @mapseekai/mapseek-design
 # 或指定具体版本 / 预发布版本
-bun add @mapseekai/mapseek-design@0.11.0
+bun add @mapseekai/mapseek-design@0.12.0
 ```
 
 宿主项目需自行提供 `react`、`react-dom` 和 `maplibre-gl`，版本范围见 [package.json](package.json)。如需离线校验，[GitHub Releases](https://github.com/mapseekai/mapseek-design/releases) 仍同步提供 `mapseekai-mapseek-design-<version>.tgz` 与 `SHA256SUMS`。
@@ -167,7 +167,7 @@ export default {
 
 #### 发版步骤
 
-1. 更新 [package.json](package.json) 的 `version`（正式版如 `0.11.0`，预发布版如 `0.11.0-rc.1`），并同步更新 [CHANGELOG.md](CHANGELOG.md) 与 [CHANGELOG.zh-CN.md](CHANGELOG.zh-CN.md)。
+1. 更新 [package.json](package.json) 的 `version`（正式版如 `0.12.0`，预发布版如 `0.12.0-rc.1`），并同步更新 [CHANGELOG.md](CHANGELOG.md) 与 [CHANGELOG.zh-CN.md](CHANGELOG.zh-CN.md)。
 2. 本地执行完整检查与打包干跑验证：
 
 ```sh
@@ -179,8 +179,8 @@ npm publish --ignore-scripts --dry-run --access public
 3. 提交代码并推送对应版本的 tag，触发自动发版：
 
 ```sh
-git tag v0.11.0
-git push origin main v0.11.0
+git tag v0.12.0
+git push origin main v0.12.0
 ```
 
 工作流会自动校验 tag 与 `package.json` 版本号一致，运行 `lint`、`typecheck`、`test`、`build`，并通过 `npm publish --provenance --access public` 发布（正式版使用 `--tag latest`，包含 `-` 预发布标识的版本使用 `--tag next`），同时在 GitHub Release 中附上 `.tgz` 与 `SHA256SUMS`。也可在 GitHub Actions 中使用 `workflow_dispatch`（默认 `dry_run: true`）先进行无发布演练。
