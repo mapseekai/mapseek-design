@@ -1,6 +1,6 @@
 {
   "name": "@mapseekai/mapseek-design",
-  "version": "0.12.0",
+  "version": "0.12.1",
   "description": "MapLibre style editing and preview for Mapseek Design",
   "type": "module",
   "license": "SEE LICENSE IN LICENSE",

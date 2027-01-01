@@ -2,7 +2,7 @@
 
 [English](host-integration.md) | 简体中文
 
-使用 `bun add @mapseekai/mapseek-design@0.12.0` 安装。联调时在本仓库运行 `bun run build && bun link`，在宿主运行 `bun link @mapseekai/mapseek-design`。从 `@mapseekai/mapseek-design/workbench` 导入挂载函数及类型，宿主和工作台共用 React、React DOM 和 MapLibre。
+使用 `bun add @mapseekai/mapseek-design@0.12.1` 安装。联调时在本仓库运行 `bun run build && bun link`，在宿主运行 `bun link @mapseekai/mapseek-design`。从 `@mapseekai/mapseek-design/workbench` 导入挂载函数及类型，宿主和工作台共用 React、React DOM 和 MapLibre。
 
 运行 `bun run dev`。不带参数时打开独立版。进入 [示例宿主](../demo/host.tsx) 后点击顶部插头按钮「插槽测试」，可切换明暗和中英文、更新渲染、搜索及 AI 的作用域、定位码头、校验文件读写、手动同步和预览 AI 工具错误。每个场景可在新标签页独立打开。
 

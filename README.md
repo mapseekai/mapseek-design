@@ -73,7 +73,7 @@ Install `@mapseekai/mapseek-design` from the public npm registry:
 ```sh
 bun add @mapseekai/mapseek-design
 # or pin an exact version / prerelease
-bun add @mapseekai/mapseek-design@0.12.0
+bun add @mapseekai/mapseek-design@0.12.1
 ```
 
 Provide `react`, `react-dom`, and `maplibre-gl` matching the peer dependency ranges in [package.json](package.json). Release tarballs (`mapseekai-mapseek-design-<version>.tgz`) and `SHA256SUMS` are also attached to [GitHub Releases](https://github.com/mapseekai/mapseek-design/releases) when offline verification is needed.
@@ -169,7 +169,7 @@ Releases publish `@mapseekai/mapseek-design` as a public package on `https://reg
 
 #### Release steps
 
-1. Update `version` in [package.json](package.json) (for example `0.12.0` for stable, or `0.12.0-rc.1` for a prerelease) and update [CHANGELOG.md](CHANGELOG.md) and [CHANGELOG.zh-CN.md](CHANGELOG.zh-CN.md).
+1. Update `version` in [package.json](package.json) (for example `0.12.1` for stable, or `0.12.1-rc.1` for a prerelease) and update [CHANGELOG.md](CHANGELOG.md) and [CHANGELOG.zh-CN.md](CHANGELOG.zh-CN.md).
 2. Run local verification and tarball dry-run:
 
 ```sh
@@ -181,8 +181,8 @@ npm publish --ignore-scripts --dry-run --access public
 3. Commit the changes, push a matching version tag, and let GitHub Actions publish:
 
 ```sh
-git tag v0.12.0
-git push origin main v0.12.0
+git tag v0.12.1
+git push origin main v0.12.1
 ```
 
 The release workflow validates that the tag matches `package.json`, runs `lint`, `typecheck`, `test`, and `build`, publishes with `--provenance --access public` (`--tag latest` for stable versions, `--tag next` for prerelease versions containing `-`), and attaches the `.tgz` archive and `SHA256SUMS` to the GitHub Release. You can also trigger the workflow manually via `workflow_dispatch` with `dry_run: true` to test the pipeline without publishing.

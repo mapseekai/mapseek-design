@@ -16,6 +16,8 @@ Release tarballs (`mapseekai-mapseek-design-<version>.tgz`) and `SHA256SUMS` are
 
 ## Unreleased
 
+## [0.12.1] (2027-01-01)
+
 - Add host demo controls for all seven integration groups and alternative scenarios.
 
 ## [0.12.0] (2027-01-01)

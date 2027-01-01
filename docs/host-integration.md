@@ -2,7 +2,7 @@
 
 English | [简体中文](host-integration.zh-CN.md)
 
-Install `bun add @mapseekai/mapseek-design@0.12.0`. For local development, run `bun run build && bun link` here and `bun link @mapseekai/mapseek-design` in the host. Import types and the mount function from `@mapseekai/mapseek-design/workbench`. Share React, React DOM and MapLibre with the host.
+Install `bun add @mapseekai/mapseek-design@0.12.1`. For local development, run `bun run build && bun link` here and `bun link @mapseekai/mapseek-design` in the host. Import types and the mount function from `@mapseekai/mapseek-design/workbench`. Share React, React DOM and MapLibre with the host.
 
 Run `bun run dev`. The default route opens the standalone editor. In the [host demo](../demo/host.tsx), use the plug button (插槽测试) to switch theme and language, refresh map/search/AI scopes, locate the pier, verify file round trips, flush pending writes and preview a formatted AI tool error. Each scenario opens in a separate tab.
 
