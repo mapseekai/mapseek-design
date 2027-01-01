@@ -16,8 +16,11 @@ bun add @mapseekai/mapseek-design@<version>
 
 ## 未发布
 
+## [0.9.1] (2027-01-01)
+
 - 缩短首次打开高级样式和可视化筛选的等待时间，保留按需加载和失败重试。
-- 虚拟图层列表共享操作菜单和右键菜单，减少折叠、展开大分组时的挂载开销。详见[交互性能实测](benchmarks/interactions.zh-CN.md)。
+- 虚拟图层列表共享操作菜单和右键菜单，减少折叠、展开大分组时的挂载开销。详见[交互性能实测](https://github.com/mapseekai/mapseek-design/blob/v0.9.1/benchmarks/interactions.zh-CN.md)。
+- 修复展开分组后，拖放控件覆盖当前图层无障碍选中标记的问题。
 
 ## [0.9.0] (2027-01-01)
 

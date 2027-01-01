@@ -16,8 +16,11 @@ Release tarballs (`mapseekai-mapseek-design-<version>.tgz`) and `SHA256SUMS` are
 
 ## Unreleased
 
+## [0.9.1] (2027-01-01)
+
 - Reduced first-open latency for advanced styling and visual filters while retaining on-demand loading and retry.
-- Shared action and context menus across virtualized layer rows to reduce mount work when toggling large groups. See the [interaction benchmarks](benchmarks/interactions.md).
+- Shared action and context menus across virtualized layer rows to reduce mount work when toggling large groups. See the [interaction benchmarks](https://github.com/mapseekai/mapseek-design/blob/v0.9.1/benchmarks/interactions.md).
+- Preserved the current layer’s accessible selection state when expanding a group remounts a draggable row.
 
 ## [0.9.0] (2027-01-01)
 
