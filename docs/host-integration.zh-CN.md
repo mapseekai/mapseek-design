@@ -2,7 +2,7 @@
 
 [English](host-integration.md) | 简体中文
 
-先按[安装与构建说明](../README.zh-CN.md#在宿主应用中使用编辑器)准备宿主项目。推荐直接从 npm 官方公共源安装（`bun add @mapseekai/mapseek-design@0.9.1`），无需再在宿主仓库维护离线 `vendor/*.tgz`。本地跨仓联调时，可在本仓库执行 `bun run build && bun link` 并在宿主中 `bun link @mapseekai/mapseek-design`，或通过 `npm pack --ignore-scripts` 生成临时 tarball 安装验证。从 `@mapseekai/mapseek-design/workbench` 导入类型和 `mountDesignWorkbench`。这个入口随包分发源码。请让宿主与工作台共用 React、React DOM 和 MapLibre。
+先按[安装与构建说明](../README.zh-CN.md#在宿主应用中使用编辑器)准备宿主项目。推荐直接从 npm 官方公共源安装（`bun add @mapseekai/mapseek-design@0.10.0`），无需再在宿主仓库维护离线 `vendor/*.tgz`。本地跨仓联调时，可在本仓库执行 `bun run build && bun link` 并在宿主中 `bun link @mapseekai/mapseek-design`，或通过 `npm pack --ignore-scripts` 生成临时 tarball 安装验证。从 `@mapseekai/mapseek-design/workbench` 导入类型和 `mountDesignWorkbench`。这个入口随包分发源码。请让宿主与工作台共用 React、React DOM 和 MapLibre。
 
 在仓库运行 `bun run dev`，直接打开开发地址即可进入独立版。加上 `?host=1` 可打开[内存宿主](../demo/host.tsx)，加上 `?host=1&draft=1` 可试用草稿恢复。示例的文档、修订、未完成的输入、批注和会话都只保留到页面刷新。
 
