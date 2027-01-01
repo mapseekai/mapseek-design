@@ -17,10 +17,11 @@ type LayerDataPopoverProps = {
   }
   children: ReactNode
   footer?: ReactNode
+  onOpen?(): void
 }
 
 export function LayerDataPopover({
-  icon: RowIcon, label, title, summary, tabs, children, footer,
+  icon: RowIcon, label, title, summary, tabs, children, footer, onOpen,
 }: LayerDataPopoverProps) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
@@ -34,7 +35,10 @@ export function LayerDataPopover({
     </div>
   )
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover open={open} onOpenChange={next => {
+      if (next) onOpen?.()
+      setOpen(next)
+    }}>
       <PickerTrigger variant="row">
         <RowIcon size={14} stroke={1.75} className="shrink-0 text-muted-foreground" />
         <span className="shrink-0">{label}</span>

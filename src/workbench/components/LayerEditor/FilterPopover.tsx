@@ -22,6 +22,7 @@ export function FilterPopover(props: ComponentProps<typeof LayerEditorFilter>) {
   return (
     <LayerDataPopover
       icon={IconFilter}
+      onOpen={json ? undefined : LayerEditorFilter.preload}
       label={t("Filter")}
       title={t("Filter settings")}
       summary={summary}

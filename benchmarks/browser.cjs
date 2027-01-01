@@ -28,11 +28,73 @@ function serve(root) {
 }
 
 async function layers(page, url, count) {
-  await page.goto(url + "/benchmarks/layers.html?count=" + count)
+  await page.goto(url + "/benchmarks/layers.html?count=" + count + (mode === "groups" ? "&groups" : ""))
   await page.waitForFunction(() => window.results || document.querySelector("pre")?.textContent, null, { timeout: 120000 })
   const data = await page.evaluate(() => window.results ?? document.body.innerText.slice(-300))
   if (!Array.isArray(data)) throw Error(data)
   return { count, data }
+}
+
+// Outside the timed interval, exercise real keyboard and pointer input on the same rows.
+async function verifyGroups(page) {
+  const group = page.locator('[data-wd-key="layer-list-group:区域19"]')
+  const first = page.locator('[data-layer-id="road-9999"] button:is([aria-pressed],[aria-current])')
+  const next = page.locator('[data-layer-id="road-9979"] button:is([aria-pressed],[aria-current])')
+  // v0.9.0 also used aria-pressed for selection. The drag sensor overwrites
+  // that attribute on remount, so verify the highlight on both versions.
+  const current = await first.evaluate(node => node.hasAttribute("aria-current"))
+  await first.click()
+  const selected = page.locator('[data-layer-id="road-9999"].bg-selection-bg')
+  await selected.waitFor()
+  await group.focus()
+  for (const expanded of ["false", "true"]) {
+    await page.keyboard.press("Enter")
+    await page.waitForFunction(value => {
+      const button = document.activeElement
+      return button?.getAttribute("data-wd-key") === "layer-list-group:区域19" &&
+        button.getAttribute("aria-expanded") === value
+    }, expanded)
+  }
+  await selected.waitFor()
+  if (current && await first.getAttribute("aria-current") !== "true") throw Error("Lost selection")
+  const a = await first.boundingBox()
+  const b = await next.boundingBox()
+  const x = a.x + a.width / 2
+  await page.mouse.move(x, a.y + a.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(x, b.y + b.height * 0.8, { steps: 8 })
+  await page.locator('[data-layer-id="road-9979"][data-drop="below"]').waitFor()
+  await page.mouse.up()
+  await page.waitForFunction(() => window.order)
+  const valid = await page.evaluate(() => window.order.length === 10000 &&
+    window.order.every((id, i) => id === "road-" + (i === 9979 ? 9999 : i === 9999 ? 9979 : i)))
+  if (!valid) throw Error("Drag changed interleaved paint slots")
+}
+
+async function measurePanel(trigger, name) {
+  return trigger.evaluate((button, panel) => new Promise((resolve, reject) => {
+    performance.clearMarks()
+    const timeout = setTimeout(() => reject(Error("Timed out opening " + panel)), 15000)
+    const observer = new MutationObserver(() => {
+      const content = document.querySelector('[data-slot="popover-content"]')
+      if (!(panel === "Styling" ? content?.querySelector("h4") : content?.textContent.includes("Match mode"))) return
+      const end = performance.now()
+      observer.disconnect()
+      clearTimeout(timeout)
+      const render = performance.getEntriesByName(panel, "mark")[0]?.startTime
+      const loaded = performance.getEntriesByName("module", "mark")[0]?.startTime
+      const js = performance.getEntriesByType("resource").filter(r => r.startTime >= start && r.name.endsWith(".js"))
+      if (!render) return reject(Error("Missing render mark for " + panel))
+      resolve({
+        ms: end - start, module: loaded ? loaded - start : 0,
+        network: js.length ? Math.max(...js.map(r => r.responseEnd)) - Math.min(...js.map(r => r.startTime)) : 0,
+        mount: end - render, requests: js.length,
+      })
+    })
+    observer.observe(document.body, { childList: true, subtree: true })
+    const start = performance.now()
+    button.click()
+  }), name)
 }
 
 async function startup(page, url, hosted) {
@@ -73,11 +135,19 @@ async function startup(page, url, hosted) {
   if (mode === "hosted") return result
   await page.waitForTimeout(800)
   // Both panels are tied to a selected non-background layer in the demo.
-  await page.locator('[data-layer-id="主干道"] button[aria-pressed]').click()
+  await page.locator('[data-layer-id="主干道"] button:is([aria-pressed],[aria-current])').click()
   const editor = page.locator('[data-wd-key="layer-editor"]')
   const popover = page.locator('[data-slot="popover-content"]')
   const panels = {}
   async function openPanel(name, trigger, ready) {
+    if (mode === "panels") {
+      for (const key of [name, name + "Warm"]) {
+        panels[key] = await measurePanel(trigger, name)
+        await popover.getByRole("button", { name: "Close", exact: true }).click()
+        await popover.waitFor({ state: "hidden" })
+      }
+      return
+    }
     const start = await trigger.evaluate(button => {
       const now = performance.now()
       button.click()
@@ -91,6 +161,8 @@ async function startup(page, url, hosted) {
   await openPanel("Styling", editor.locator('button[aria-label="Value options"]').first(), popover.locator("h4"))
   await editor.getByRole("tab", { name: "Data", exact: true }).click()
   await openPanel("Filter", editor.getByRole("button", { name: /^Filter/ }), popover.getByText("Match mode", { exact: true }))
+
+  if (mode === "panels") return { ...result, panels }
 
   for (const [button, ready] of [
     ["Settings", "Advanced camera"], ["Styles", "Add style"], ["Fonts", "Add font"],
@@ -116,7 +188,9 @@ async function startup(page, url, hosted) {
 }
 
 async function main() {
-  if (!["layers", "startup", "hosted"].includes(mode) || !roots.length) throw Error("Expected layers|startup|hosted and build directories")
+  const list = mode === "layers" || mode === "groups"
+  if ((!list && !["startup", "hosted", "panels"].includes(mode)) || !roots.length) throw Error("Expected layers|groups|startup|hosted|panels and build directories")
+  const variants = { groups: [10000], layers: [2000, 10000], hosted: [true] }
   const browser = await chromium.launch({
     executablePath: process.env.CHROMIUM,
     args: ["--enable-unsafe-swiftshader", "--use-angle=swiftshader"],
@@ -128,13 +202,14 @@ async function main() {
         await new Promise(resolve => server.listen(0, "127.0.0.1", resolve))
         const url = "http://127.0.0.1:" + server.address().port
         try {
-          for (const variant of mode === "layers" ? [2000, 10000] : mode === "hosted" ? [true] : [false, true]) {
-            const page = await browser.newPage({ locale: "en-US", viewport: mode === "layers"
+          for (const variant of variants[mode] ?? [false, true]) {
+            const page = await browser.newPage({ locale: "en-US", viewport: list
               ? { width: 1000, height: 640 } : { width: 1280, height: 760 } })
             page.setDefaultTimeout(60000)
             const errors = []
             page.on("pageerror", error => errors.push(error.message))
-            const result = await (mode === "layers" ? layers : startup)(page, url, variant)
+            const result = await (list ? layers : startup)(page, url, variant)
+            if (mode === "groups" && !i) await verifyGroups(page)
             console.log(JSON.stringify({ name, i, browser: browser.version(), ...result, errors }))
             await page.close()
             if (errors.length) throw Error(errors.join("\n"))

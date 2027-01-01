@@ -7,6 +7,7 @@ import "../src/workbench/ui/styles/globals.css"
 import "../src/workbench/styles/editor-overrides.css"
 
 window.calls = { render: 0, model: 0, groups: 0, index: 0 }
+const groupsOnly = new URLSearchParams(location.search).has("groups")
 const count = Number(new URLSearchParams(location.search).get("count") || 2000)
 const noop = () => {}
 const groups = Array.from({ length: 20 }, (_, i) => ({ name: "区域" + i, position: i, ids: [] }))
@@ -18,6 +19,13 @@ let layers = Array.from({ length: count }, (_, i) => {
 })
 const props = { metadata: { "mapseek:layer-folders": groups }, sources: {}, errors: [], selectedLayerIndex: -1,
   onLayerFile: noop, onLayersChange: noop, onLayerSelect: noop, onLayerCopy: noop, onLayerVisibilityToggle: noop, onMoveLayer: noop }
+if (groupsOnly) {
+  props.onLayersChange = next => { window.order = next.map(layer => layer.id) }
+  props.onLayerSelect = index => {
+    props.selectedLayerIndex = index
+    render()
+  }
+}
 const root = createRoot(document.querySelector("main"))
 const render = () => root.render(<TooltipProvider><ConfirmProvider><LayerList {...props} layers={layers} /></ConfirmProvider></TooltipProvider>)
 const frame = () => new Promise(resolve => requestAnimationFrame(resolve))
@@ -33,12 +41,22 @@ const input = () => get('input[aria-label="Search layers"]')
 const results = []
 async function step(label, run, done) {
   await frame()
+  const rows = () => document.querySelectorAll("li[data-layer-id]")
+  const previous = groupsOnly && new Set(rows())
   const before = { ...window.calls }
   const start = performance.now()
   run()
   await wait(done)
   const ms = performance.now() - start
-  results.push({ label, ms, model: window.calls.model - before.model, renders: window.calls.render - before.render, groups: window.calls.groups - before.groups,
+  const details = {}
+  if (groupsOnly) {
+    document.body.getBoundingClientRect()
+    details.layout = performance.now() - start - ms
+    details.mounted = [...rows()].filter(row => !previous.has(row)).length
+    await frame()
+    details.nextFrame = performance.now() - start
+  }
+  results.push({ label, ms, ...details, model: window.calls.model - before.model, renders: window.calls.render - before.render, groups: window.calls.groups - before.groups,
     index: window.calls.index - before.index })
 }
 async function main() {
@@ -46,10 +64,21 @@ async function main() {
   render()
   await wait(() => input() && get("[data-layer-id]"))
   const group = () => get('[data-wd-key="layer-list-group:区域19"]')
+  const toggle = async () => {
+    await step("collapse", () => group().click(), () => group()?.getAttribute("aria-expanded") === "false")
+    await step("expand", () => group().click(), () => group()?.getAttribute("aria-expanded") === "true")
+  }
   const change = (text, expected) => step(text || "clear", () => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input(), text)
     input().dispatchEvent(new Event("input", { bubbles: true }))
   }, () => text ? document.body.textContent.includes(expected + " / " + count) : group())
+  if (groupsOnly) {
+    input().focus()
+    await toggle()
+    results.length = 0
+    for (let pass = 0; pass < 6; pass++) await toggle()
+    return
+  }
   for (let pass = 0; pass < 4; pass++) {
     input().focus()
     await change("道", count * 2 / 5)
@@ -62,8 +91,7 @@ async function main() {
     const filter = get('fieldset button[aria-label]')
     await step("type", () => filter.click(), () => document.body.textContent.includes(count / 2 + " / " + count))
     await step("all", () => filter.click(), group)
-    await step("collapse", () => group().click(), () => group()?.getAttribute("aria-expanded") === "false")
-    await step("expand", () => group().click(), () => group()?.getAttribute("aria-expanded") === "true")
+    await toggle()
     const previous = window.calls.render
     await step("paint", () => {
       layers = layers.slice()
@@ -72,7 +100,8 @@ async function main() {
     }, () => window.calls.render > previous)
     if (!pass) results.length = 0
   }
+}
+main().then(() => {
   window.results = results
   get("pre").textContent = JSON.stringify(results)
-}
-main().catch(e => { document.querySelector("pre").textContent = e.message; throw e })
+}).catch(e => { document.querySelector("pre").textContent = e.message; throw e })

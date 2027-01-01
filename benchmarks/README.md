@@ -2,7 +2,7 @@
 
 English | [简体中文](README.zh-CN.md)
 
-[Editor history, startup and layer search](editor.md)
+[Editor history, startup and layer search](editor.md) · [Layer panels and large groups](interactions.md)
 
 This benchmark compares the editor at `eede699` with the MAP-976 and MAP-978 changes. The page mounts the production workbench with a local GeoJSON polygon and no network tiles. The viewport is 1,000 × 640 with a 960 × 600 editor. Each fill has one zoom interval out of 20, so zoom 2 displays 100 of 2,000 fills and their 100 outlines when enabled. All 4,000 style layers participate in validation and editing.
 

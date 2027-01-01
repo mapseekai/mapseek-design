@@ -16,6 +16,9 @@ Release tarballs (`mapseekai-mapseek-design-<version>.tgz`) and `SHA256SUMS` are
 
 ## Unreleased
 
+- Reduced first-open latency for advanced styling and visual filters while retaining on-demand loading and retry.
+- Shared action and context menus across virtualized layer rows to reduce mount work when toggling large groups. See the [interaction benchmarks](benchmarks/interactions.md).
+
 ## [0.9.0] (2027-01-01)
 
 - Reduced memory use for long editing sessions on large maps with sparse layer changes and periodic snapshots. Undo depth is unchanged. Opening a different map ID starts a new local history.

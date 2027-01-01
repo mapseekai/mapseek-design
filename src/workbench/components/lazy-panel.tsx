@@ -1,5 +1,5 @@
 import { IconLoader2 } from "@tabler/icons-react"
-import { Component, lazy, Suspense, type ComponentType } from "react"
+import { Component, Suspense, type ComponentType } from "react"
 import { useTranslation } from "react-i18next"
 import Modal from "./modals/Modal"
 import { Button } from "../ui/components/button"
@@ -41,7 +41,6 @@ export function lazyPanel<Props extends object>(
       throw error
     })
   }
-  let current = lazy(loadOnce)
   return class LazyPanel extends Component<Props> {
     static preload() {
       void loadOnce().catch(() => {
@@ -49,19 +48,31 @@ export function lazyPanel<Props extends object>(
       })
     }
 
-    state = { failed: false, Panel: ready ?? current }
+    state = { failed: false, Panel: ready }
+
+    // Commit the loaded panel immediately, without waiting for React's
+    // Suspense retry throttle after showing the loading indicator.
+    componentDidMount() {
+      if (!this.state.Panel) this.open()
+    }
+
+    open = () => {
+      void loadOnce().then(
+        ({ default: Panel }) => this.setState({ Panel }),
+        () => this.setState({ failed: true }),
+      )
+    }
 
     static getDerivedStateFromError() {
       return { failed: true }
     }
 
     retry = () => {
-      if (current === this.state.Panel || ready === this.state.Panel) {
+      if (ready && ready === this.state.Panel) {
         pending = undefined
         ready = undefined
-        current = lazy(loadOnce)
       }
-      this.setState({ failed: false, Panel: current })
+      this.setState({ failed: false, Panel: undefined }, this.open)
     }
 
     render() {
@@ -72,6 +83,7 @@ export function lazyPanel<Props extends object>(
           : <Failure {...this.props} retry={this.retry} />
       }
       const fallback = Fallback ? <Fallback {...this.props} /> : loading && <PanelMessage message={loading} />
+      if (!Panel) return fallback
       return (
         <Suspense fallback={fallback}>
           <Panel {...this.props} />

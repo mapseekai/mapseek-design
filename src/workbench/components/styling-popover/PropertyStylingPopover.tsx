@@ -131,6 +131,7 @@ export const PropertyStylingPopover: React.FC<PropertyStylingPopoverProps> = ({
           popoverDetails.cancel?.()
           return
         }
+        if (nextOpen) PropertyStylingPopoverBody.preload()
         setOpen(nextOpen)
       }}
     >

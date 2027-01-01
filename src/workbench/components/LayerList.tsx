@@ -12,6 +12,7 @@ import { useLayerDrag, type Drop } from "./use-layer-drag"
 import { LayerFolder, FolderName } from "./LayerFolder"
 import { createLayerListSelector, dropBesideFolder, dropLayer, fileIntoFolder, layerStack, readFolders, serializeStack, toggleFolder, type Entry, type Folder } from "../lib/layer-folders"
 import { isLayerHidden } from "../lib/layer-visibility"
+import { LayerListMenus } from "./LayerActionsMenu"
 import LayerListItem from "./LayerListItem"
 import IconLayer from "./IconLayer"
 
@@ -189,13 +190,8 @@ const LayerListContainerInternal: React.FC<LayerListContainerInternalProps> = ({
         hasError={hasError}
         key={`layer-${layer.id}`}
         id={`layers-list-${currentIdx}`}
-        onMoveLayer={onMoveLayer}
-        isFirstLayer={currentIdx === 0}
-        isLastLayer={currentIdx === layers.length - 1}
-        folders={names}
         folder={folder}
         indent={grouped && !filtering}
-        onFile={fileLayer}
         layerId={layer.id}
         paint={layer.paint}
         layerIndex={currentIdx}
@@ -204,8 +200,6 @@ const LayerListContainerInternal: React.FC<LayerListContainerInternalProps> = ({
         visibility={layer.layout?.visibility}
         isSelected={currentIdx === selectedLayerIndex}
         onLayerSelect={onLayerSelect}
-        onLayerDestroy={onLayerDestroy}
-        onLayerCopy={onLayerCopy}
         onLayerVisibilityToggle={onLayerVisibilityToggle}
         ref={currentIdx === selectedLayerIndex ? selectedItemRef : undefined}
       />
@@ -398,7 +392,18 @@ const LayerListContainerInternal: React.FC<LayerListContainerInternalProps> = ({
         )}
       </div>
       <nav aria-label={t("Layers list")} ref={scrollContainerRef} className="min-h-0 flex-1 overflow-y-auto">
-        <LayerWindow rows={listItems} renderRow={renderRow} />
+        <LayerListMenus actions={rowId => {
+          const layerIndex = layers.findIndex(layer => layer.id === rowId)
+          if (layerIndex < 0) return
+          return {
+            rowId, layerIndex, hidden: isLayerHidden(layers[layerIndex].layout?.visibility),
+            folder: byId.get(rowId), folders: names, onFile: fileLayer, onMoveLayer,
+            isFirstLayer: layerIndex === 0, isLastLayer: layerIndex === layers.length - 1,
+            onLayerCopy, onLayerDestroy: index => onLayerDestroy?.(index), onLayerVisibilityToggle,
+          }
+        }}>
+          <LayerWindow rows={listItems} renderRow={renderRow} />
+        </LayerListMenus>
         {filtering && listItems.length === 0 && (
           <div className="flex flex-col items-center gap-2 p-4 text-center">
             <p>{t("No layers match the current filter")}</p>

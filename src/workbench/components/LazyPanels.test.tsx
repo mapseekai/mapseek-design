@@ -44,6 +44,24 @@ it("shows an error inside the tools panel when its module cannot load", async ()
   expect(screen.getByRole("button", { name: "Retry" })).toBeTruthy()
 })
 
+it("shares an in-flight preload and mounts the latest draft after reopening", async () => {
+  function Content({ draft }: { draft: string }) {
+    return <p>{draft}</p>
+  }
+  const load = vi.fn(async () => ({ default: Content }))
+  const Panel = lazyPanel(load, "Loading panel…", "Could not open panel.")
+  Panel.preload()
+  const view = render(<Panel draft="Old" />)
+  view.rerender(null)
+  view.rerender(<Panel draft="First" />)
+  view.rerender(<Panel draft="Unsaved" />)
+  expect(await screen.findByText("Unsaved")).toBeTruthy()
+  view.rerender(null)
+  view.rerender(<Panel draft="Reopened" />)
+  expect(screen.getByText("Reopened")).toBeTruthy()
+  expect(load).toHaveBeenCalledTimes(1)
+})
+
 it("retries a failed module with the latest props", async () => {
   function Content({ name }: { name: string }) {
     return <p>{name}</p>

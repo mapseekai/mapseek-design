@@ -179,7 +179,7 @@ describe("LayerList selected item scroll and IntersectionObserver cleanup", () =
     }
   })
 
-  it("skips unchanged row renders on paint edits, and refreshes changed folder names", () => {
+  it("keeps row renders stable and shows the latest folders in the shared menu", async () => {
     const readColor = vi.fn(() => "red")
     const a = { id: "a", type: "background" as const, paint: { get "background-color"() { return readColor() } } }
     const b = { id: "b", type: "background" as const }
@@ -194,7 +194,36 @@ describe("LayerList selected item scroll and IntersectionObserver cleanup", () =
     expect(readColor).not.toHaveBeenCalled()
     view.rerender(<LayerList {...props} layers={[a, b]}
       metadata={{ "mapseek:layer-folders": [{ name: "New", ids: [], position: 2 }] }} />)
-    expect(readColor).toHaveBeenCalled()
+    expect(readColor).not.toHaveBeenCalled()
+    const trigger = view.container.querySelector('[data-wd-key="layer-list-item:a:more"]')
+    if (!trigger) throw Error("Missing layer menu")
+    fireEvent.click(trigger)
+    expect(await view.findByText("Move to group")).toBeTruthy()
+    fireEvent.click(view.getByText("Duplicate layer"))
+    expect(props.onLayerCopy).toHaveBeenCalledExactlyOnceWith(0)
+  })
+
+  it("targets the current layer after collapsing a group and reordering interleaved rows", async () => {
+    const layers = Array.from({ length: 120 }, (_, i) => ({ id: "layer-" + i, type: "background" as const }))
+    const props = {
+      selectedLayerIndex: 119, onLayerFile: vi.fn(), onLayersChange: vi.fn(), onLayerSelect: vi.fn(),
+      onLayerCopy: vi.fn(), onLayerDestroy: vi.fn(), onLayerVisibilityToggle: vi.fn(), onMoveLayer: vi.fn(),
+      sources: {}, errors: [],
+      metadata: { "mapseek:layer-folders": [
+        { name: "Odd", ids: layers.filter((_, i) => i % 2).map(l => l.id), position: 1 },
+      ] },
+    }
+    const view = render(<LayerList {...props} layers={layers} />)
+    fireEvent.click(view.getByText("Odd"))
+    expect(view.queryByText("layer-119")).toBeNull()
+    fireEvent.contextMenu(view.getByText("layer-118"))
+    await view.findByText("Delete layer")
+    const reordered = [...layers.slice(1), layers[0]]
+    view.rerender(<LayerList {...props} layers={reordered} selectedLayerIndex={118} />)
+    fireEvent.click(view.getByText("Delete layer"))
+    expect(props.onLayerDestroy).toHaveBeenCalledExactlyOnceWith(117)
+    expect(props.onLayersChange).not.toHaveBeenCalled()
+    expect(props.onLayerSelect).not.toHaveBeenCalled()
   })
 
   it("does not scroll to the bottom when the initial style replaces an empty list", () => {
@@ -261,6 +290,7 @@ describe("LayerList selected item scroll and IntersectionObserver cleanup", () =
     expect(view.queryByText("item-72")).toBeNull()
     view.rerender(<LayerList {...props} selectedLayerIndex={40} />)
     const selected = view.getByText("item-40").closest("li")
+    expect(selected?.querySelector('button[aria-current="true"]')).toBeTruthy()
     expect(selected?.getAttribute("aria-setsize")).toBe("141")
     expect(selected?.getAttribute("aria-posinset")).toBe("101")
     expect(observe).toHaveBeenLastCalledWith(selected)
