@@ -42,7 +42,7 @@ Open the local URL printed by Vite. The app loads a built-in street map so you c
 
 ## Place search
 
-Set `host.placeSearch` to hide place search settings and route all searches and retries exclusively through the host. [Integration example](docs/host-integration.md#place-search)
+Set `host.services.placeSearch` to hide place search settings and route all searches and retries exclusively through the host. [Integration example](docs/host-integration.md#place-search)
 
 Choose a service under **Settings → Place search**. Enter at least two characters and press Enter or click Search for up to five matches. The default public OpenStreetMap Nominatim service is limited to one request per second. Follow its [usage policy](https://operations.osmfoundation.org/policies/nominatim/).
 
@@ -54,7 +54,7 @@ Custom GeoJSON endpoints receive GET parameters `q`, `limit=5` and `format=geojs
 
 ## AI cartography
 
-In standalone mode, use **AI cartography** to configure OpenAI Chat Completions and Anthropic Messages profiles. With `host.cartography`, the panel offers only host models for selection and refresh. The host manages configuration. Hosts with an existing custom panel can keep using `host.assistant`.
+In standalone mode, use **AI cartography** to configure OpenAI Chat Completions and Anthropic Messages profiles. With `host.services.cartography`, the panel offers only host models for selection and refresh. The host manages configuration. Hosts with an existing custom panel can keep using `host.assistant`.
 
 Note: the AI cartography, feature-picking, annotation-history, and version-history panels currently render Chinese labels in the UI (`AI 配图`, `点选要素改样式`, `批注历史`, `版本历史`).
 
@@ -99,7 +99,7 @@ const unmount = mountDesignWorkbench(document.getElementById("editor")!)
 | Argument | Purpose |
 |---|---|
 | `container` | Host `HTMLElement` that owns the mounted workbench. |
-| `initialStyle` | Seed style for the built-in browser store (when no readable recent draft exists on the same origin), the sample style in the Open dialog, and the third argument forwarded to `host.createStore`. |
+| `initialStyle` | Seed style for the built-in browser store (when no readable recent draft exists on the same origin), the sample style in the Open dialog, and the third argument forwarded to `host.document.open`. |
 | `host` | [`WorkbenchHost`](src/workbench/components/App.tsx) implementation for custom storage, resource requests, map view, assistant, and panels. |
 | `options` | `{ themeStorageKey?: string, standalone?: boolean }`. Embedded mode defaults to `mapseek-design:embedded:theme`. Set `standalone: true` only when the editor owns the full page (`mapseek-design:theme`, global shortcuts, and `?style=` URL loading). |
 
@@ -139,7 +139,7 @@ export default {
 
 ### 4. Isolate projects and drafts
 
-Mounted editors share same-origin browser drafts by default. Provide `createStore` for local drafts and `save` for explicit project saves. Assign a stable document `id` and pass the saved version and approved draft together to `open({ savedStyle, draftStyle })`. Users can then undo back to the saved version.
+Mounted editors share same-origin browser drafts by default. Provide `document.open` for local drafts and `document.save` for explicit project saves. Assign a stable document `id` and pass the saved version and approved draft together to `open({ savedStyle, draftStyle })`. Users can then undo back to the saved version.
 
 Run `bun run dev` and append `?host=1` to try the [in-memory host](demo/host.tsx). The [host integration guide](docs/host-integration.md) covers revision history, async storage, resource panels, note isolation, rendering requests, AI cartography and migration. Add `?host=1&draft=1` to try undo after recovery.
 

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, waitFor } from "@testing-library/react"
 import { expect, expectTypeOf, it, vi } from "vitest"
-import { mountDesignWorkbench, type WorkbenchHost } from "./index"
+import { mountDesignWorkbench, type WorkbenchDocumentHost, type WorkbenchHost } from "./index"
 import { MAX_IMAGES, readMapImage, type MapImage } from "./lib/ai-map-runtime"
 import { useEditorUiStore } from "./lib/store/editor-ui-store"
 
@@ -12,16 +12,15 @@ it("can use built-in panels with only storage and reports a failed open without 
   document.body.append(root)
   const unsubscribe = vi.fn()
   const host: WorkbenchHost = {
-    subscribe: () => unsubscribe,
-    async createStore() { throw new Error("Project unavailable") },
-    save: vi.fn(),
+    environment: { subscribe: () => unsubscribe },
+    document: { async open() { throw new Error("Project unavailable") }, save: vi.fn() },
   }
   let unmount!: () => void
   try {
     await act(async () => { unmount = mountDesignWorkbench(root, undefined, host) })
     expect(root.querySelector('[role="alert"]')?.textContent).toContain("Project unavailable")
     expect(root.querySelector(".mapseek-workbench")).toBeNull()
-    expect(host.save).not.toHaveBeenCalled()
+    expect(host.document?.save).not.toHaveBeenCalled()
   } finally {
     act(() => unmount())
     root.remove()
@@ -41,23 +40,25 @@ it("mounts with host storage and map, saves through the host and releases the st
   const style = { version: 8 as const, id: "muse", sources: {}, layers: [] }
   const store = { save: vi.fn(), dispose: vi.fn(), getLatestStyle: async () => style }
   const host: WorkbenchHost = {
-    toolsLabel: "Muse",
-    createStore: vi.fn(async (changed, _confirm, initial) => {
-      expect(initial).toBe(style)
-      changed(style, { initialLoad: true, save: false })
-      return store
-    }),
-    save: vi.fn(async () => {}),
-    saved: vi.fn(),
-    request: url => ({ url }),
-    fonts: async () => undefined,
-    MapView: () => <div data-host-map="" />,
-    toolbarActions: {
-      primary: ({ editor }) => <button type="button" onClick={editor.handleSaveStyle}>Host save</button>,
+    ui: {
+      toolsLabel: "Muse",
+      toolbar: {
+        primary: ({ editor }) => <button type="button" onClick={editor.handleSaveStyle}>Host save</button>,
+      },
+      assistant: () => <div />,
+      loadError: () => <div />,
     },
-    resources: (_, panel) => panel,
-    assistant: () => <div />,
-    loadError: () => <div />,
+    document: {
+      open: vi.fn(async (changed, _confirm, initial) => {
+        expect(initial).toBe(style)
+        changed(style, { initialLoad: true, save: false })
+        return store
+      }),
+      save: vi.fn(async () => {}),
+      onSaved: vi.fn(),
+    },
+    rendering: { transformRequest: url => ({ url }), MapView: () => <div data-host-map="" /> },
+    resources: { fonts: { labels: async () => undefined } },
   }
   let unmount: (() => void) | undefined
   try {
@@ -67,8 +68,8 @@ it("mounts with host storage and map, saves through the host and releases the st
     const save = Array.from(container.querySelectorAll("button")).find(b => b.textContent === "Host save")
     expect(save).toBeDefined()
     await act(async () => { save?.click() })
-    expect(host.save).toHaveBeenCalledWith(expect.objectContaining({ id: "muse" }), null)
-    expect(host.saved).toHaveBeenCalledOnce()
+    expect(host.document?.save).toHaveBeenCalledWith(expect.objectContaining({ id: "muse" }), null)
+    expect(host.document?.onSaved).toHaveBeenCalledOnce()
     expect(store.save).not.toHaveBeenCalled()
   } finally {
     act(() => unmount?.())
@@ -88,20 +89,27 @@ it("isolates selection, dialogs, and pending saves across two roots", async () =
     const index = useEditorUiStore(s => s.selectedLayerIndex)
     return <output data-selection={index} />
   }
-  async function mount(save: WorkbenchHost["save"]) {
+  async function mount(save: NonNullable<WorkbenchDocumentHost["save"]>) {
     let editor!: Editor
     const root = document.createElement("div")
     document.body.append(root)
     const host: WorkbenchHost = {
-      toolsLabel: "Tools",
-      createStore: async changed => {
-        changed(style)
-        return { save: vi.fn(), getLatestStyle: async () => style }
+      ui: {
+        toolsLabel: "Tools",
+        toolbar: { primary: ({ editor: app }) => { editor = app; return <State /> } },
+        assistant: () => <div />,
+        loadError: () => <div />,
       },
-      save, saved: vi.fn(), request: url => ({ url }), fonts: async () => undefined,
-      MapView: () => null, resources: (_, panel) => panel,
-      toolbarActions: { primary: ({ editor: app }) => { editor = app; return <State /> } },
-      assistant: () => <div />, loadError: () => <div />,
+      document: {
+        open: async changed => {
+          changed(style)
+          return { save: vi.fn(), getLatestStyle: async () => style }
+        },
+        save,
+        onSaved: vi.fn(),
+      },
+      rendering: { transformRequest: url => ({ url }), MapView: () => null },
+      resources: { fonts: { labels: async () => undefined } },
     }
     let unmount!: () => void
     await act(async () => { unmount = mountDesignWorkbench(root, style, host) })
@@ -161,14 +169,22 @@ it("contains the embedded layout, map events and shortcuts in an RTL host throug
   const style = { version: 8 as const, id: "test", sources: {}, layers: [{ type: "background" as const, id: "a" }] }
   let instance!: import("./components/App").App
   const host: WorkbenchHost = {
-    toolsLabel: "Host",
-    createStore: async changed => {
-      changed(style)
-      return { save: vi.fn(), getLatestStyle: async () => style }
+    ui: {
+      toolsLabel: "Host",
+      toolbar: { primary: ({ editor: app }) => { instance = app; return null } },
+      assistant: () => <div />,
+      loadError: () => <div />,
     },
-    save: vi.fn(), saved: vi.fn(), request: url => ({ url }), fonts: async () => undefined,
-    MapView: () => null, toolbarActions: { primary: ({ editor: app }) => { instance = app; return null } },
-    resources: (_, panel) => panel, assistant: () => <div />, loadError: () => <div />,
+    document: {
+      open: async changed => {
+        changed(style)
+        return { save: vi.fn(), getLatestStyle: async () => style }
+      },
+      save: vi.fn(),
+      onSaved: vi.fn(),
+    },
+    rendering: { transformRequest: url => ({ url }), MapView: () => null },
+    resources: { fonts: { labels: async () => undefined } },
   }
   let stop: (() => void) | undefined
   try {
@@ -208,23 +224,30 @@ it.each(["open", "legacy"])("protects the draft from %s until undo, even after a
   let editor!: import("./components/App").App
   let late!: () => void
   const host: WorkbenchHost = {
-    toolsLabel: "Tools",
-    async createStore(changed, _confirm, _initial, { open }) {
-      if (mode === "open") {
-        open({ savedStyle, draftStyle })
-        late = () => open({ savedStyle })
-      } else {
-        changed(savedStyle, { initialLoad: true, save: false })
-        await Promise.resolve()
-        changed(draftStyle, { save: false })
-        late = () => changed(draftStyle, { save: false })
-      }
-      return store
+    ui: {
+      toolsLabel: "Tools",
+      toolbar: { primary: ({ editor: app }) => { editor = app; return <button type="button" onClick={app.onUndo}>Revert draft</button> } },
+      assistant: () => <div />,
+      loadError: () => <div />,
     },
-    save: vi.fn(), saved: vi.fn(), request: url => ({ url }), fonts: async () => undefined,
-    MapView: () => null, resources: (_, panel) => panel,
-    toolbarActions: { primary: ({ editor: app }) => { editor = app; return <button type="button" onClick={app.onUndo}>Revert draft</button> } },
-    assistant: () => <div />, loadError: () => <div />,
+    document: {
+      async open(changed, _confirm, _initial, { open }) {
+        if (mode === "open") {
+          open({ savedStyle, draftStyle })
+          late = () => open({ savedStyle })
+        } else {
+          changed(savedStyle, { initialLoad: true, save: false })
+          await Promise.resolve()
+          changed(draftStyle, { save: false })
+          late = () => changed(draftStyle, { save: false })
+        }
+        return store
+      },
+      save: vi.fn(),
+      onSaved: vi.fn(),
+    },
+    rendering: { transformRequest: url => ({ url }), MapView: () => null },
+    resources: { fonts: { labels: async () => undefined } },
   }
   let unmount!: () => void
   try {
@@ -233,7 +256,7 @@ it.each(["open", "legacy"])("protects the draft from %s until undo, even after a
     const leave = new Event("beforeunload", { cancelable: true })
     window.dispatchEvent(leave)
     expect(leave.defaultPrevented).toBe(true)
-    expect(host.save).not.toHaveBeenCalled()
+    expect(host.document?.save).not.toHaveBeenCalled()
     expect(store.save).not.toHaveBeenCalled()
     const undo = Array.from(root.querySelectorAll("button")).find(button => button.textContent === "Revert draft")
     act(() => undo?.click())
@@ -259,12 +282,16 @@ it("keeps metadata from the saved style out of a recovered draft that removed it
   const fonts = new Promise<Record<string, string>>(done => { resolve = done })
   let editor!: import("./components/App").App
   const host: WorkbenchHost = {
-    async createStore(_changed, _confirm, _seed, { open }) {
-      open({ savedStyle, draftStyle })
-      return { save: vi.fn(), getLatestStyle: async () => draftStyle }
+    document: {
+      async open(_changed, _confirm, _seed, { open }) {
+        open({ savedStyle, draftStyle })
+        return { save: vi.fn(), getLatestStyle: async () => draftStyle }
+      },
+      save: vi.fn(),
     },
-    fonts: () => fonts, save: vi.fn(), MapView: () => null,
-    toolbarActions: { primary: ({ editor: app }) => { editor = app; return null } },
+    resources: { fonts: { labels: () => fonts } },
+    rendering: { MapView: () => null },
+    ui: { toolbar: { primary: ({ editor: app }) => { editor = app; return null } } },
   }
   let stop!: () => void
   try {

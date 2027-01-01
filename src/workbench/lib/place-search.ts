@@ -49,6 +49,7 @@ export type Place = {
 }
 
 export type WorkbenchPlaceSearch = {
+  scopeKey?(): string
   attribution?: string
   /** Return WGS84 longitude/latitude pairs and optional [west, south, east, north] bounds. */
   search(request: { query: string; limit: number; signal: AbortSignal }): Promise<readonly Place[]>

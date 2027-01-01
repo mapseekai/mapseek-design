@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, fireEvent, waitFor, within } from "@testing-library/react"
 import { expect, it, vi } from "vitest"
-import { mountDesignWorkbench, type WorkbenchHost } from "./index"
+import { mountDesignWorkbench, type WorkbenchDocumentHost, type WorkbenchHost } from "./index"
 import type { WorkbenchEdit } from "./lib/workbench-edits"
 import { createMemoryRecords } from "./lib/memory-records"
 
@@ -15,17 +15,23 @@ async function open(edits: ReturnType<typeof createMemoryRecords<WorkbenchEdit>>
   document.body.append(root)
   const local = vi.fn()
   const host: WorkbenchHost = {
-    storage: { label: "测试", scopeKey: () => "user/project/map/doc", edits },
-    createStore: async (_change, _confirm, _style, context) => {
-      context.open({ savedStyle: initial, savedVersion: "v1" })
-      return { save: local, getLatestStyle: async () => initial }
-    },
-    save: vi.fn(async () => {}),
-    toolbarActions: {
-      primary: ({ editor }) => { app = editor; return null },
-    },
-    MapView: () => null,
     ...options,
+    storage: options.storage ?? { label: "测试", scopeKey: () => "user/project/map/doc", edits },
+    document: {
+      open: async (_change, _confirm, _style, context) => {
+        context.open({ savedStyle: initial, savedVersion: "v1" })
+        return { save: local, getLatestStyle: async () => initial }
+      },
+      save: vi.fn(async () => {}),
+      ...options.document,
+    },
+    ui: {
+      ...options.ui,
+      toolbar: {
+        primary: ({ editor }) => { app = editor; return null },
+      },
+    },
+    rendering: { MapView: () => null }
   }
   let unmount!: () => void
   await act(async () => { unmount = mountDesignWorkbench(root, undefined, host) })
@@ -55,7 +61,7 @@ it("records each action atomically, reopens the dirty branch and restores a prev
       ...Array.from({ length: 5 }, () => ["revision", "head"]),
     ])
     expect(first.local).not.toHaveBeenCalled()
-    expect(first.host.save).not.toHaveBeenCalled()
+    expect(first.host.document?.save).not.toHaveBeenCalled()
   } finally {
     first.dispose()
   }
@@ -79,7 +85,7 @@ it("records each action atomically, reopens the dirty branch and restores a prev
     await waitFor(() => expect(second.app.state.mapStyle.name).toBe("C"))
     await second.flush()
     expect(write.mock.calls.at(-1)?.[0].changes[0].value).toMatchObject({ kind: "revision", source: "restore" })
-    expect(second.host.save).not.toHaveBeenCalled()
+    expect(second.host.document?.save).not.toHaveBeenCalled()
   } finally {
     second.dispose()
   }
@@ -89,8 +95,8 @@ it("publishing C acknowledges that revision only, even when D syncs first", asyn
   const edits = createMemoryRecords<WorkbenchEdit>()
   let publish!: (result: { version: string }) => void
   const publication = new Promise<{ version: string }>(resolve => { publish = resolve })
-  const save = vi.fn<WorkbenchHost["save"]>(() => publication)
-  const first = await open(edits, { save })
+  const save = vi.fn<NonNullable<WorkbenchDocumentHost["save"]>>(() => publication)
+  const first = await open(edits, { document: { save } })
   try {
     first.change("C")
     await first.flush()
@@ -130,7 +136,7 @@ it("keeps both local and remote drafts after competing writes and rejects a stal
     await act(async () => { await expect(second.app.storage?.retry()).rejects.toThrow() })
     expect(second.app.storage?.getSnapshot().phase).toBe("conflict")
     await act(async () => second.app.handleSaveStyle())
-    expect(second.host.save).not.toHaveBeenCalled()
+    expect(second.host.document?.save).not.toHaveBeenCalled()
     expect(second.app.state.mapStyle.name).toBe("local")
     expect((await first.app.storage?.edits?.read("head"))?.value).toMatchObject({ style: { name: "remote" } })
   } finally {
@@ -158,7 +164,7 @@ it("waits for the draft after a read failure and retries the original batch with
     await first.flush()
     expect(write.mock.calls[0][0].operationId).toBe(write.mock.calls[1][0].operationId)
     expect((await first.app.storage?.edits?.list({ group: "revisions" }))?.items).toHaveLength(3)
-    expect(first.host.save).not.toHaveBeenCalled()
+    expect(first.host.document?.save).not.toHaveBeenCalled()
   } finally {
     first.dispose()
   }
@@ -168,7 +174,7 @@ it("ignores a delayed acknowledgement when the editor is revoked", async () => {
   const edits = createMemoryRecords<WorkbenchEdit>()
   let release!: () => void
   const pending = new Promise<void>(resolve => { release = resolve })
-  const first = await open(edits, { save: () => pending, saved: vi.fn() })
+  const first = await open(edits, { document: { save: () => pending, onSaved: vi.fn() } })
   try {
     first.change("B")
     await first.flush()
@@ -177,7 +183,7 @@ it("ignores a delayed acknowledgement when the editor is revoked", async () => {
     act(() => first.app.storage?.dispose())
     release()
     await act(async () => saving)
-    expect(first.host.saved).not.toHaveBeenCalled()
+    expect(first.host.document?.onSaved).not.toHaveBeenCalled()
     expect(first.app.hasUnsavedChanges()).toBe(true)
   } finally {
     first.dispose()
@@ -208,11 +214,11 @@ it("pages through remote history and can load an immutable revision by ID", asyn
 it("restores associations on recovery and undo without persisting the host object", async () => {
   const edits = createMemoryRecords<WorkbenchEdit>()
   const restore = vi.fn()
-  const editAssociation: WorkbenchHost["editAssociation"] = {
+  const editAssociation: NonNullable<WorkbenchDocumentHost["editAssociation"]> = {
     capture: style => ({ link: "dataset-" + style.name }),
     restore,
   }
-  const first = await open(edits, { editAssociation })
+  const first = await open(edits, { document: { editAssociation } })
   try {
     first.change("B")
     first.change("C")
@@ -223,7 +229,7 @@ it("restores associations on recovery and undo without persisting the host objec
     first.dispose()
   }
   restore.mockClear()
-  const second = await open(edits, { editAssociation })
+  const second = await open(edits, { document: { editAssociation } })
   try {
     expect(restore).toHaveBeenCalledWith({ link: "dataset-B" })
     expect(second.app.state.mapStyle.name).toBe("B")
@@ -240,15 +246,15 @@ it("keeps an explicit save separate from a rejected batch and queued edits", asy
     first.change("B")
     first.change("C")
     await act(async () => first.app.handleSaveStyle())
-    expect(first.host.save).not.toHaveBeenCalled()
+    expect(first.host.document?.save).not.toHaveBeenCalled()
     expect(first.app.savedStyle?.name).toBe("A")
     expect(first.app.state.mapStyle.name).toBe("C")
     await act(async () => first.app.storage?.retry())
     await first.flush()
-    expect(first.host.save).not.toHaveBeenCalled()
+    expect(first.host.document?.save).not.toHaveBeenCalled()
     await act(async () => first.app.handleSaveStyle())
     await first.flush()
-    expect(first.host.save).toHaveBeenCalledOnce()
+    expect(first.host.document?.save).toHaveBeenCalledOnce()
     expect(first.app.hasUnsavedChanges()).toBe(false)
   } finally {
     first.dispose()
@@ -259,10 +265,11 @@ it("keeps an explicit save separate from a rejected batch and queued edits", asy
 it("rejects an unavailable managed edit scope before loading the document or a local draft", async () => {
   const edits = createMemoryRecords<WorkbenchEdit>()
   const read = vi.spyOn(edits, "read")
-  const createStore = vi.fn<WorkbenchHost["createStore"]>()
+  const createStore = vi.fn<NonNullable<WorkbenchDocumentHost["open"]>>()
   const editor = await open(edits, {
-    createStore, storage: { label: "失效", scopeKey: () => null, edits },
-    loadError: () => <div>需要重新打开文档</div>,
+    document: { open: createStore },
+    storage: { label: "失效", scopeKey: () => null, edits },
+    ui: { loadError: () => <div>需要重新打开文档</div> },
   })
   try {
     expect(createStore).not.toHaveBeenCalled()

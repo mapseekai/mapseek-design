@@ -6,6 +6,7 @@ export type WorkbenchRenderContext = {
 }
 
 export type WorkbenchRendering = {
+  MapView?: typeof import("../components/MapMaplibreGl").default
   scopeKey?(): string
   resolveStyle?(style: StyleSpecification, context: WorkbenchRenderContext): StyleSpecification | Promise<StyleSpecification>
   transformRequest?(

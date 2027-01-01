@@ -16,6 +16,8 @@ Release tarballs (`mapseekai-mapseek-design-<version>.tgz`) and `SHA256SUMS` are
 
 ## Unreleased
 
+- Breaking change. Workbench integrations use optional grouped slots with shared resource authentication and service overrides. See the [migration guide](docs/host-integration.md#migration-from-0110).
+
 ## [0.11.0] (2027-01-01)
 
 - Set `host.placeSearch` to hide place search settings and route all searches and retries exclusively through the host.

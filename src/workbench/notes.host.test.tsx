@@ -23,21 +23,29 @@ async function mount(key: string | null, readNotes?: () => MapNote[]) {
   document.body.append(root)
   let notify!: () => void
   const host: WorkbenchHost = {
-    toolsLabel: "Tools",
-    createStore: async changed => {
-      changed(style)
-      return { save: vi.fn(), getLatestStyle: async () => style }
+    ui: {
+      toolsLabel: "Tools",
+      onPrompt: vi.fn(),
+      toolbar: {
+        primary: ({ editor: app }) => <button type="button" onClick={() => app.setMapTool("notes")}>Notes</button>,
+      },
     },
-    save: vi.fn(), saved: vi.fn(), request: url => ({ url }), fonts: async () => undefined,
-    MapView: () => null, resources: (_, panel) => panel,
-    notes: { noteKey: () => key, readNotes },
-    subscribe(listener) {
-      notify = listener
-      return vi.fn()
+    document: {
+      open: async changed => {
+        changed(style)
+        return { save: vi.fn(), getLatestStyle: async () => style }
+      },
+      save: vi.fn(),
+      onSaved: vi.fn(),
+      notes: { noteKey: () => key, readNotes },
     },
-    onPrompt: vi.fn(),
-    toolbarActions: {
-      primary: ({ editor: app }) => <button type="button" onClick={() => app.setMapTool("notes")}>Notes</button>,
+    rendering: { transformRequest: url => ({ url }), MapView: () => null },
+    resources: { fonts: { labels: async () => undefined } },
+    environment: {
+      subscribe(listener) {
+        notify = listener
+        return vi.fn()
+      },
     },
   }
   let unmount!: () => void

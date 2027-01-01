@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from "vitest"
 import { fireEvent, waitFor } from "@testing-library/react"
-import { App, type WorkbenchHost, type WorkbenchStoreContext } from "./App"
+import { App, type WorkbenchDocumentHost, type WorkbenchHost, type WorkbenchStoreContext } from "./App"
 import { StyleStore } from "../lib/store/stylestore"
 import { useEditorUiStore } from "../lib/store/editor-ui-store"
 
@@ -12,21 +12,23 @@ const apps: App[] = []
 
 function makeHost(overrides: Partial<WorkbenchHost> = {}): WorkbenchHost {
   return {
-    toolsLabel: "Tools",
-    createStore: async changed => {
-      changed(style)
-      return new StyleStore()
-    },
-    save: vi.fn(async () => {}),
-    saved: vi.fn(),
-    request: url => ({ url }),
-    fonts: async () => undefined,
-    MapView: () => null,
-    toolbarActions: { primary: () => <div /> },
-    assistant: () => <div />,
-    resources: (_, panel) => panel,
-    loadError: () => <button>Retry</button>,
     ...overrides,
+    ui: {
+      toolsLabel: "Tools",
+      toolbar: { primary: () => <div /> },
+      assistant: () => <div />,
+      loadError: () => <button>Retry</button>,
+    },
+    document: {
+      open: async changed => {
+        changed(style)
+        return new StyleStore()
+      },
+      save: vi.fn(async () => {}),
+      onSaved: vi.fn(),
+      ...overrides.document,
+    },
+    rendering: { MapView: () => null, ...overrides.rendering },
   }
 }
 
@@ -45,13 +47,12 @@ it("refreshes editor metadata for unchanged URLs only when the host changes rend
     sprite: "https://example.test/sprite",
     sources: { roads: { type: "vector" as const, url: "https://example.test/roads" } },
   }
-  const request = vi.fn((url: string) => ({ url, headers: { "x-scope": scope } }))
+  const request = vi.fn(async (url: string, _type: string, _signal: AbortSignal) => ({ url, headers: { "x-scope": scope } }))
   const host = makeHost({
-    rendering: { scopeKey: () => scope },
-    subscribe(fn) { notify = fn; return () => {} },
-    createStore: async changed => { changed(documentStyle); return new StyleStore() },
-    fonts: async () => ({ [scope]: scope }),
-    request,
+    rendering: { scopeKey: () => scope, transformRequest: request },
+    environment: { subscribe(fn) { notify = fn; return () => {} } },
+    document: { open: async changed => { changed(documentStyle); return new StyleStore() } },
+    resources: { fonts: { labels: async () => ({ [scope]: scope }) } },
   })
   vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => {
     const key = new Headers(init.headers).get("x-scope") ?? "missing"
@@ -73,6 +74,8 @@ it("refreshes editor metadata for unchanged URLs only when the host changes rend
       })
     }
     await verify("one")
+    expect(request.mock.calls.map(call => call[1])).toEqual(expect.arrayContaining(["Source", "SpriteJSON", "SpriteImage"]))
+    const firstScope = request.mock.calls[0][2]
     const sample = () => {
       const resolved = { type: "vector" as const, tiles: ["https://example.test/{z}/{x}/{y}.pbf"] }
       app.mapRenderer().props.children[0].props.onSourcesResolved({ roads: resolved })
@@ -90,8 +93,10 @@ it("refreshes editor metadata for unchanged URLs only when the host changes rend
     notify()
     await verify("one")
     expect(request).not.toHaveBeenCalled()
+    expect(firstScope.aborted).toBe(false)
     scope = "two"
     notify()
+    expect(firstScope.aborted).toBe(true)
     expect(app.uiStore.getState().vectorLayers).toEqual({})
     await verify("two")
     sample()
@@ -123,12 +128,12 @@ it.each([50, 350])("ignores edits to the placeholder during a %i ms load", async
   vi.useFakeTimers()
   const store = new StyleStore()
   store.save(style)
-  const createStore: WorkbenchHost["createStore"] = async changed => {
+  const createStore: NonNullable<WorkbenchDocumentHost["open"]> = async changed => {
     await new Promise(resolve => setTimeout(resolve, delay))
     changed(style, { initialLoad: true, save: false })
     return store
   }
-  const app = editor({ host: makeHost({ createStore }) })
+  const app = editor({ host: makeHost({ document: { open: createStore } }) })
   const loading = app.componentDidMount()
   app.handleStyleNameChange("early")
   await vi.advanceTimersByTimeAsync(500)
@@ -186,7 +191,7 @@ const twoLayers = { ...style, layers: ["a", "b"].map(id => ({ id, type: "backgro
 
 it("shows the host error on load failure and ignores rejections after unmount", async () => {
   for (const unmount of [false, true]) {
-    const host = makeHost({ createStore: async () => { throw Error("load failure") } })
+    const host = makeHost({ document: { open: async () => { throw Error("load failure") } } })
     const app = editor({ host })
     const loading = app.componentDidMount()
     if (unmount) app.componentWillUnmount()
@@ -316,7 +321,7 @@ it("skips invalid previews and confirms restoring a valid version over an invali
 
 it("clears recovered draft errors but keeps newer failures over a late explicit host result", async () => {
   const explicit = deferredSave()
-  const host = makeHost({ save: () => explicit.promise })
+  const host = makeHost({ document: { save: () => explicit.promise } })
   const app = editor({ host })
   app.onStyleChanged(style, { initialLoad: true, save: false })
   const save = vi.fn().mockRejectedValueOnce(Error("old")).mockResolvedValueOnce(style).mockRejectedValueOnce(Error("latest"))
@@ -334,12 +339,16 @@ it("clears recovered draft errors but keeps newer failures over a late explicit 
   await pending
   expect(app.state.saveStatus).toBe("error")
   expect(app.uiStore.getState().infos.join()).toContain("latest")
-  expect(host.saved).not.toHaveBeenCalled()
+  expect(host.document?.onSaved).not.toHaveBeenCalled()
 })
 
 it("finishes a host retry when a newer background draft succeeds first", async () => {
   const retry = deferredSave()
-  const host = makeHost({ save: vi.fn().mockRejectedValueOnce(Error("offline")).mockReturnValueOnce(retry.promise) })
+  const host = makeHost({
+    document: {
+      save: vi.fn().mockRejectedValueOnce(Error("offline")).mockReturnValueOnce(retry.promise),
+    },
+  })
   const app = editor({ host })
   app.onStyleChanged(style, { initialLoad: true, save: false })
   app.styleStore = { save: value => value, getLatestStyle: async () => style }
@@ -371,7 +380,7 @@ it("does not cache the previous document's camera while a newly opened style is 
 it.each([true, false])("retains explicit failures without hiding later draft failures (draft succeeds %s)", async ok => {
   let reject!: (error: Error) => void
   const pending = new Promise<void>((_, fail) => { reject = fail })
-  const host = makeHost({ save: () => pending })
+  const host = makeHost({ document: { save: () => pending } })
   const app = editor({ host })
   app.onStyleChanged(style, { initialLoad: true, save: false })
   app.styleStore = {
@@ -391,17 +400,17 @@ it.each([true, false])("retains explicit failures without hiding later draft fai
 })
 
 it("keeps the placeholder read-only when a host resolves storage before delivering its document", async () => {
-  let deliver!: Parameters<WorkbenchHost["createStore"]>[0]
+  let deliver!: Parameters<NonNullable<WorkbenchDocumentHost["open"]>>[0]
   const store = { save: vi.fn(), getLatestStyle: async () => style }
-  const createStore: WorkbenchHost["createStore"] = async changed => { deliver = changed; return store }
-  const host = makeHost({ createStore })
+  const createStore: NonNullable<WorkbenchDocumentHost["open"]> = async changed => { deliver = changed; return store }
+  const host = makeHost({ document: { open: createStore } })
   const app = editor({ host })
   await app.componentDidMount()
   expect(app.state.loaded).toBe(false)
   app.handleStyleNameChange("early")
   await app.handleSaveStyle()
   await app.flushPendingDraft()
-  expect(host.save).not.toHaveBeenCalled()
+  expect(host.document?.save).not.toHaveBeenCalled()
   expect(store.save).not.toHaveBeenCalled()
   deliver(twoLayers)
   expect(app.state.loaded).toBe(true)
@@ -410,7 +419,7 @@ it("keeps the placeholder read-only when a host resolves storage before deliveri
 
 it("recomputes dirty status if the user edits back to the old baseline while a host write is pending", async () => {
   const task = deferredSave()
-  const app = editor({ host: makeHost({ save: () => task.promise }) })
+  const app = editor({ host: makeHost({ document: { save: () => task.promise } }) })
   app.onStyleChanged(style, { initialLoad: true, save: false })
   app.styleStore = { save: value => value, getLatestStyle: async () => style }
   app.handleStyleNameChange("first")
@@ -424,11 +433,11 @@ it("recomputes dirty status if the user edits back to the old baseline while a h
 })
 
 it("reports an unusable first document instead of unlocking the placeholder", async () => {
-  const createStore: WorkbenchHost["createStore"] = async changed => {
+  const createStore: NonNullable<WorkbenchDocumentHost["open"]> = async changed => {
     changed({ ...style, layers: [twoLayers.layers[0], twoLayers.layers[0]] })
     return new StyleStore()
   }
-  const app = editor({ host: makeHost({ createStore }) })
+  const app = editor({ host: makeHost({ document: { open: createStore } }) })
   await app.componentDidMount()
   expect(app.state.loaded).toBe(false)
   expect(app.render().props.children).toBe("Retry")
@@ -441,17 +450,19 @@ it.each(["saved only", "equal draft", "recovered draft", "legacy draft"])("opens
   const task = deferredSave()
   const store = { save: vi.fn(), getLatestStyle: async () => style }
   const host = makeHost({
-    async createStore(changed, _confirm, _initial, { open }) {
-      if (mode === "legacy draft") {
-        changed(style, { initialLoad: true, save: false })
-        await Promise.resolve()
-        changed(recovered, { save: false })
-      } else {
-        const draftStyle = mode === "saved only" ? undefined : mode === "equal draft" ? { ...style } : recovered
-        open({ savedStyle: style, draftStyle })
-      }
-      await task.promise
-      return store
+    document: {
+      async open(changed, _confirm, _initial, { open }) {
+        if (mode === "legacy draft") {
+          changed(style, { initialLoad: true, save: false })
+          await Promise.resolve()
+          changed(recovered, { save: false })
+        } else {
+          const draftStyle = mode === "saved only" ? undefined : mode === "equal draft" ? { ...style } : recovered
+          open({ savedStyle: style, draftStyle })
+        }
+        await task.promise
+        return store
+      },
     },
   })
   const app = editor({ host })
@@ -469,8 +480,8 @@ it.each(["saved only", "equal draft", "recovered draft", "legacy draft"])("opens
   expect(app.revisionStore.entries.map((_, i) => app.revisionStore.at(i))).toEqual(dirty ? [style, recovered] : [style])
   await app.flushPendingDraft()
   expect(store.save).not.toHaveBeenCalled()
-  expect(host.save).not.toHaveBeenCalled()
-  expect(host.saved).not.toHaveBeenCalled()
+  expect(host.document?.save).not.toHaveBeenCalled()
+  expect(host.document?.onSaved).not.toHaveBeenCalled()
   app.onUndo()
   expect(app.state.mapStyle).toEqual(style)
   expect(app.hasUnsavedChanges()).toBe(false)
@@ -479,11 +490,13 @@ it.each(["saved only", "equal draft", "recovered draft", "legacy draft"])("opens
 it("accepts one delayed open and advances its baseline only on a successful host save", async () => {
   let context!: WorkbenchStoreContext
   const host = makeHost({
-    async createStore(_changed, _confirm, _initial, current) {
-      context = current
-      return { save: value => value, getLatestStyle: async () => style }
+    document: {
+      async open(_changed, _confirm, _initial, current) {
+        context = current
+        return { save: value => value, getLatestStyle: async () => style }
+      },
+      save: vi.fn().mockRejectedValueOnce(Error("offline")).mockResolvedValueOnce(undefined),
     },
-    save: vi.fn().mockRejectedValueOnce(Error("offline")).mockResolvedValueOnce(undefined),
   })
   const app = editor({ host })
   await app.componentDidMount()
@@ -493,11 +506,11 @@ it("accepts one delayed open and advances its baseline only on a successful host
   await app.handleSaveStyle()
   expect(app.savedStyle).toEqual(style)
   expect(app.hasUnsavedChanges()).toBe(true)
-  expect(host.saved).not.toHaveBeenCalled()
+  expect(host.document?.onSaved).not.toHaveBeenCalled()
   await app.handleSaveStyle()
   expect(app.savedStyle).toEqual(recovered)
   expect(app.hasUnsavedChanges()).toBe(false)
-  expect(host.saved).toHaveBeenCalledOnce()
+  expect(host.document?.onSaved).toHaveBeenCalledOnce()
   app.onUndo()
   expect(app.hasUnsavedChanges()).toBe(true)
   context.open({ savedStyle: recovered })
@@ -509,9 +522,11 @@ it.each([{ ...style, id: "other" }, { ...style, layers: [...twoLayers.layers, ..
   async draftStyle => {
     let context!: WorkbenchStoreContext
     const app = editor({ host: makeHost({
-      async createStore(_changed, _confirm, _initial, current) {
-        context = current
-        return new StyleStore()
+      document: {
+        async open(_changed, _confirm, _initial, current) {
+          context = current
+          return new StyleStore()
+        },
       },
     }) })
     await app.componentDidMount()
@@ -527,11 +542,13 @@ it("aborts host initialization and disposes late storage on unmount", async () =
   const dispose = vi.fn()
   let context!: WorkbenchStoreContext
   const app = editor({ host: makeHost({
-    async createStore(_changed, _confirm, _initial, current) {
-      context = current
-      await task.promise
-      current.open({ savedStyle: style, draftStyle: recovered })
-      return { save: value => value, getLatestStyle: async () => style, dispose }
+    document: {
+      async open(_changed, _confirm, _initial, current) {
+        context = current
+        await task.promise
+        current.open({ savedStyle: style, draftStyle: recovered })
+        return { save: value => value, getLatestStyle: async () => style, dispose }
+      },
     },
   }) })
   const loading = app.componentDidMount()
@@ -542,4 +559,28 @@ it("aborts host initialization and disposes late storage on unmount", async () =
   await loading
   expect(dispose).toHaveBeenCalledOnce()
   expect(app.revisionStore.length).toBe(0)
+})
+
+it("accepts a save-only host with the built-in document store", async () => {
+  const save = vi.fn()
+  const app = editor({ host: { document: { save } } })
+  await app.componentDidMount()
+  expect(app.styleStore).toBeInstanceOf(StyleStore)
+  app.handleStyleNameChange("Save only")
+  await app.handleSaveStyle()
+  expect(save).toHaveBeenCalledWith(expect.objectContaining({ name: "Save only" }), null)
+})
+
+it("uses the supplied store for explicit saves when only open is provided", async () => {
+  const save = vi.fn()
+  const app = editor({ host: { document: {
+    async open(_change, _confirm, _seed, context) {
+      context.open({ savedStyle: style })
+      return { save, getLatestStyle: async () => style }
+    },
+  } } })
+  await app.componentDidMount()
+  app.handleStyleNameChange("Open only")
+  await app.handleSaveStyle()
+  expect(save).toHaveBeenCalledWith(expect.objectContaining({ name: "Open only" }), "valid")
 })

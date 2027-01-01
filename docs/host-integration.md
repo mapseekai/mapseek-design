@@ -2,13 +2,13 @@
 
 English | [简体中文](host-integration.zh-CN.md)
 
-Follow the [build and installation instructions](../README.md#embed-in-a-host-app). Install `@mapseekai/mapseek-design@<version>` directly from the public npm registry (`bun add @mapseekai/mapseek-design@0.11.0`) instead of vendoring offline `.tgz` archives. For local cross-repo development, use `bun run build && bun link` in this repository with `bun link @mapseekai/mapseek-design` in the host, or pack a temporary tarball via `npm pack --ignore-scripts`. Import types and `mountDesignWorkbench` from `@mapseekai/mapseek-design/workbench`. The package ships this entry as source. Supply React, React DOM and MapLibre once per host application.
+These examples target this branch. Published 0.11.0 uses the previous API. Run `bun run build && bun link` here and `bun link @mapseekai/mapseek-design` in the host. Import types and the mount function from `@mapseekai/mapseek-design/workbench`. Share React, React DOM and MapLibre with the host.
 
-Run `bun run dev` in the repository. Open the URL without a query for the standalone editor, append `?host=1` for the [in-memory host](../demo/host.tsx), or append `?host=1&draft=1` to try recovery. The example keeps documents, revisions, incomplete inputs, notes and conversations in memory until refresh.
+Run `bun run dev` in the repository. Open the URL without a query for the standalone editor, append `?host=1` for the [in-memory host](../demo/host.tsx), or append `?host=1&draft=1` to try recovery. The example keeps documents, revisions, incomplete inputs, notes and conversations in memory until refresh. Search for “Pier” in the hosted demo to try project place search.
 
 ## Load and save one document
 
-Only `createStore` and `save` are required. Here the caller supplies a server snapshot, an optional local draft, and an async save operation. Connect the draft store to your persistence layer for recovery after refresh.
+Every group is optional. Omitted slots retain their built-in behavior. This example overrides document loading and explicit saving together. Either can be supplied alone.
 
 ```ts
 import {
@@ -24,32 +24,34 @@ function attach(
   saveRemote: (style: StyleSpecificationWithId) => Promise<void>,
 ) {
   const host: WorkbenchHost = {
-    async createStore(_changed, confirm, _initial, { open, signal }) {
-      const recover = draft && await confirm({ title: "Restore your local changes?" })
-      signal.throwIfAborted()
-      if (!recover) draft = undefined
-      open({ savedStyle, draftStyle: draft })
-      return {
-        getLatestStyle: async () => structuredClone(draft ?? savedStyle),
-        save(style) {
-          draft = structuredClone(style)
-          return style
-        },
-      }
+    document: {
+      async open(_changed, confirm, _initial, { open, signal }) {
+        const recover = draft && await confirm({ title: "Restore your local changes?" })
+        signal.throwIfAborted()
+        if (!recover) draft = undefined
+        open({ savedStyle, draftStyle: draft })
+        return {
+          getLatestStyle: async () => structuredClone(draft ?? savedStyle),
+          save(style) {
+            draft = structuredClone(style)
+            return style
+          },
+        }
+      },
+      async save(style) {
+        await saveRemote(style)
+        savedStyle = structuredClone(style)
+      },
+      onSaved() { draft = undefined },
     },
-    async save(style) {
-      await saveRemote(style)
-      savedStyle = structuredClone(style)
-    },
-    saved() { draft = undefined },
   }
   return mountDesignWorkbench(container, undefined, host)
 }
 ```
 
-1. Load the saved version and ask the user about recovery. Pass the same stable, nonempty document `id` on both version 8 styles. Use the supplied signal for pending work. Reject the store promise on failure. `loadError` can supply a custom retry view.
+1. Load the saved version and ask the user about recovery. Pass the same stable, nonempty document `id` on both version 8 styles. Use the supplied signal for pending work. Reject the store promise on failure. `ui.loadError` can supply a custom retry view.
 2. Call `open` once. The store and the document may arrive in either order. Editing stays disabled until both arrive. A different draft adds one undo step and enables the unsaved-changes warning. Declining recovery or passing an identical draft opens a clean document. Opening does not save either version.
-3. The store's `save` receives debounced local edits and an optional validation status. The toolbar calls `host.save(style, map)` for an explicit save. Reject on failure or a version conflict. A successful save advances the saved checkpoint. `host.saved?.()` runs only if that acknowledgement still covers the latest revision. Serialize writes per document so a late local write cannot resurrect a cleared draft.
+3. The store's `save` receives debounced local edits and an optional validation status. The toolbar calls `host.document.save(style, map)` for an explicit save. Reject on failure or a version conflict. A successful save advances the saved checkpoint. `host.document.onSaved?.()` runs only if that acknowledgement still covers the latest revision. Serialize writes per document so a late local write cannot resurrect a cleared draft.
 4. Call the returned cleanup function before replacing a project or removing the container. This aborts the load and releases the map, store and subscriptions. Supply a separate host object for each mounted editor.
 
 ## Async drafts, annotations and conversations
@@ -92,23 +94,23 @@ Call `leave` before navigating. On rejection, keep the editor open and let the u
 | `notes` | Groups `draft` and `note` keep unfinished text separate from submitted document, revision or map annotations. Confirmation links the draft ID to the note and removes the draft in one write. Both panels use these records, including the note version an AI turn referenced. A managed collection takes precedence over the browser key. |
 | `cartography` | Group `chats` lists conversations. Each chat ID groups its composer, messages and runs. The native history panel can recover unsent text or show interrupted runs without repeating a request. Old decisions confer no permissions. Give models version-specific IDs. This collection takes precedence over synchronous history. |
 
-With `edits`, explicit save calls `host.save(style, map, { revisionId, savedVersion, signal })`. Check the base version before saving. Return `{ version: "v2" }` on success. The workbench records the acknowledgement in `saves`. A newer working revision stays dirty. Keep business data outside the style with `host.editAssociation.capture(style)` and `restore(data)`. Stage new associations before calling `commit` so the snapshot includes them. Roll back that staging when it returns `false`.
+With `edits`, explicit save calls `host.document.save(style, map, { revisionId, savedVersion, signal })`. Check the base version before saving. Return `{ version: "v2" }` on success. The workbench records the acknowledgement in `saves`. A newer working revision stays dirty. Keep business data outside the style with `host.document.editAssociation.capture(style)` and `restore(data)`. Stage new associations before calling `commit` so the snapshot includes them. Roll back that staging when it returns `false`.
 
 ### Implement a persistent adapter
 
 - Implement `WorkbenchRecords<T>` with `read`, `list`, `history` and `write` for each collection. Use the public `WorkbenchEdit`, `WorkbenchBuffer`, `WorkbenchAnnotation` and `WorkbenchChat` types. Every request carries `scope`, `schemaVersion: 1` and an abort signal. Return `{ id, version, updatedAt, value }` or `null` for missing records. List newest first with `{ items, next? }` and accept the cursor on the next request. Keep previous versions available through `history`.
 - Apply each write atomically. Check each `expectedVersion` against the current record, using `null` for absence. A null value deletes the record. Store the receipt by scope, collection and `operationId`. Return the original ordered results on replay, including `null` for deletions. Throw `new StorageConflict(latest)` on a stale version. Retry resends failed storage operations without rerunning a model or tool. For a draft conflict, copy local changes before reopening the remote head.
-- Derive the scope from the account, project and document. Return `null` when access ends. Call the `host.subscribe` listener to refresh remote data or revoke a scope. Remount for a different document or a changed edit or buffer scope. Never include credentials in keys, snapshots or chat records.
+- Derive the scope from the account, project and document. Return `null` when access ends. Call the `host.environment.subscribe` listener to refresh remote data or revoke a scope. Remount for a different document or a changed edit or buffer scope. Never include credentials in keys, snapshots or chat records.
 - Optional `storage.files.upload` accepts a named Blob and returns a controlled reference. `download` checks access and returns the Blob. Keep authorization and expiration on the server. Unavailable attachments are flagged. Reattach files when continuing a sent conversation.
 
 ## Theme and locale sync
 
-The embedded workbench does not render its own theme or language switchers. Provide `host.theme` (`"light" | "dark" | "system"`) and `host.locale` (such as `"en"`, `"zh"`, `"zh-CN"`), then call your `host.subscribe` listeners whenever the host changes theme or language. Theme classes apply only to the mounted container and its portals, leaving `document.documentElement` untouched. You can also pass initial `{ theme, locale }` in the fourth argument of `mountDesignWorkbench`, or call `setWorkbenchLocale(locale)` directly.
+The embedded workbench does not render its own theme or language switchers. Provide `host.environment.theme` (`"light" | "dark" | "system"`) and `host.environment.locale` (such as `"en"`, `"zh"`, `"zh-CN"`), then call your `host.environment.subscribe` listeners whenever the host changes theme or language. Theme classes apply only to the mounted container and its portals, leaving `document.documentElement` untouched. You can also pass initial `{ theme, locale }` in the fourth argument of `mountDesignWorkbench`, or call `setWorkbenchLocale(locale)` directly.
 
 ```ts
 let theme: "light" | "dark" = "light"
 let locale = "zh-CN"
-const hostThemeLocale = {
+const environment = {
   theme: () => theme,
   locale: () => locale,
   subscribe(notify: () => void) {
@@ -120,12 +122,12 @@ const hostThemeLocale = {
 
 ## Toolbar actions
 
-The top toolbar reserves one slot right after **Save** (`toolbarActions.primary`, typically for a **Publish** button) and places export (**Style JSON** and **Map image (PNG)**) plus any extra host actions (`toolbarActions.more`) inside the **More actions** (`⋯`) dropdown menu. The legacy `host.actions` slot has been removed.
+The top toolbar reserves one slot right after **Save** (`ui.toolbar.primary`, typically for a **Publish** button) and places export (**Style JSON** and **Map image (PNG)**) plus any extra host actions (`ui.toolbar.more`) inside the **More actions** (`⋯`) dropdown menu. The legacy `host.actions` slot has been removed.
 
 ```tsx
 import type { WorkbenchToolbarActions } from "@mapseekai/mapseek-design/workbench"
 
-const toolbarActions: WorkbenchToolbarActions = {
+const toolbar: WorkbenchToolbarActions = {
   primary: ({ style, canEdit }) => (
     <button type="button" disabled={!canEdit} onClick={() => publishStyle(style)}>
       Publish
@@ -139,7 +141,7 @@ const toolbarActions: WorkbenchToolbarActions = {
 
 ## Project resources
 
-Each resource panel has its own Add dialog. Provide `resourceActions.sources`, `.fonts`, `.icons` or `.styles` independently. Return a React element to show it on the **From project** tab, selected by default. Render the picker directly in the tab or return a button that opens a host picker. The host manages the catalog, permissions and association records. **Add manually** keeps the native form and preserves input across tab switches. Omit an action or return `null` to show the native form without tabs. Editing an existing resource always opens the native editor.
+Each resource panel has its own Add dialog. Provide `resources.sources.select`, `resources.fonts.select`, `resources.icons.select` or `resources.styles.select` independently. Return a React element to show it on the **From project** tab, selected by default. Render the picker directly in the tab or return a button that opens a host picker. The host manages the catalog, permissions and association records. **Add manually** keeps the native form and preserves input across tab switches. Omit an action or return `null` to show the native form without tabs. Editing an existing resource always opens the native editor.
 
 ```tsx
 import type { WorkbenchResourceContext } from "@mapseekai/mapseek-design/workbench"
@@ -159,13 +161,13 @@ function addSites({ style, canEdit, commit }: WorkbenchResourceContext) {
 
 Keep the context captured when the picker opens. Its `style` is a detached snapshot. A successful `commit` closes the dialog and adds one undo step, even for a whole batch. Leaving the project tab or closing the dialog invalidates pending selections. A stale revision, a closed picker or panel, an invalid or unchanged edit, or a read-only state returns `false`. Ask the user to review a fresh selection in that case. For an external font catalog, call `setFontLabels` with the matching glyph URL and labels. After success, optionally call `fitBounds([west, south, east, north], options)`. Recompute associations from current sources on save and undo.
 
-`sourceLabels` accepts an ID-to-label map or a function of the current sources. The native row shows both label and ID. Legacy `sourceNames` entries normally hide externally managed rows. An explicit `sourceLabels` entry keeps that row visible. Each configured action takes precedence over the legacy `resources` wrapper for its panel.
+`resources.sources.labels` accepts an ID-to-label map or a function of the current sources. The native row shows both label and ID. Legacy `sourceNames` entries normally hide externally managed rows. An explicit `resources.sources.labels` entry keeps that row visible.
 
 ### Reusable layer styles
 
 Open **Styles → Add style**. **From project** uses the same optional picker mechanism as fonts, icons and data sources. **Add manually** opens the native form, which appears directly when both project slots are empty. Choose a point, line, area or text tab, name the style and edit **Basic style**. Click the stroke previews to compare patterns. Expand **Advanced style** for additional controls. Choose a compatible style from the layer’s **Style** tab.
 
-The project picker (`resourceActions.styles`), custom import (`styleLibraryImport`), save slot (`styleLibrarySave`) and JSON files all use the same `StyleLibrary`. A single library can mix all four types. The picker and custom importer share the **From project** tab. Try the [riverfront library](examples/riverfront.styles.json) with the demo map.
+The project picker (`resources.styles.select`), custom import (`resources.styles.import`), save slot (`resources.styles.save`) and JSON files all use the same `StyleLibrary`. A single library can mix all four types. The picker and custom importer share the **From project** tab. Try the [riverfront library](examples/riverfront.styles.json) with the demo map.
 
 ```json
 {
@@ -201,26 +203,29 @@ The host provides the components below. Install any of these slots independently
 ```tsx
 import { addStyleLibrary, parseStyleLibrary, type WorkbenchHost } from "@mapseekai/mapseek-design/workbench"
 
-const slots: Pick<WorkbenchHost, "resourceActions" | "styleLibraryImport" | "styleLibrarySave"> = {
-  resourceActions: {
-    styles: ctx => <ProjectLibraries
-      disabled={!ctx.canEdit}
-      onSelect={(data: unknown) => {
-        const library = parseStyleLibrary(data)
-        return !!library && ctx.commit(addStyleLibrary(ctx.style, library))
-      }}
-    />,
+const slots: WorkbenchHost = {
+  resources: {
+    styles: {
+      select: ctx => <ProjectLibraries
+        disabled={!ctx.canEdit}
+        onSelect={(data: unknown) => {
+          const library = parseStyleLibrary(data)
+          return !!library && ctx.commit(addStyleLibrary(ctx.style, library))
+        }}
+      />,
+
+      import: ({ canEdit, commit }) =>
+        <ImportLibrary disabled={!canEdit} onImport={commit} />,
+      save: ({ library, close }) =>
+        <SaveLibrary library={library} onSuccess={close} />,
+    },
   },
-  styleLibraryImport: ({ canEdit, commit }) =>
-    <ImportLibrary disabled={!canEdit} onImport={commit} />,
-  styleLibrarySave: ({ library, close }) =>
-    <SaveLibrary library={library} onSuccess={close} />,
 }
 ```
 
-`resourceActions.styles` receives the standard project resource context. Its `commit` accepts the updated map. Supply `styleLibraryImport` alone or alongside the project picker. Its `commit` accepts a `StyleLibrary` and returns `true` after a successful import. The editor validates and merges the library as one undoable change. Invalid, duplicate or stale submissions return `false`. Leaving the project tab or closing the dialog invalidates pending imports.
+`resources.styles.select` receives the standard project resource context. Its `commit` accepts the updated map. Supply `resources.styles.import` alone or alongside the project picker. Its `commit` accepts a `StyleLibrary` and returns `true` after a successful import. The editor validates and merges the library as one undoable change. Invalid, duplicate or stale submissions return `false`. Leaving the project tab or closing the dialog invalidates pending imports.
 
-With `styleLibrarySave` connected, **Save to project** in the panel header sends the entire library. The upload button on a style card sends only that style. Both controls are hidden when the slot is absent. The save slot receives just the portable library and a close callback. Choose the destination in the host, check access, handle conflicts and call `close()` after persistence succeeds. Show any errors inside the slot. The [demo host](../demo/style-library.tsx) uses browser storage at `?host=1`. Connect your own shared storage for use across devices or accounts.
+With `resources.styles.save` connected, **Save to project** in the panel header sends the entire library. The upload button on a style card sends only that style. Both controls are hidden when the slot is absent. The save slot receives just the portable library and a close callback. Choose the destination in the host, check access, handle conflicts and call `close()` after persistence succeeds. Show any errors inside the slot. The [demo host](../demo/style-library.tsx) uses browser storage at `?host=1`. Connect your own shared storage for use across devices or accounts.
 
 ## Notes and changes of scope
 
@@ -228,10 +233,12 @@ With `styleLibrarySave` connected, **Save to project** in the panel header sends
 let key: string | null = "notes:user-17:project-3:map-8"
 const listeners = new Set<() => void>()
 const scope = {
-  notes: { noteKey: () => key },
-  subscribe(notify: () => void) {
-    listeners.add(notify)
-    return () => listeners.delete(notify)
+  document: { notes: { noteKey: () => key } },
+  environment: {
+    subscribe(notify: () => void) {
+      listeners.add(notify)
+      return () => listeners.delete(notify)
+    },
   },
 }
 function changeOwner(nextKey: string | null) {
@@ -250,17 +257,17 @@ The editor keeps the original style for editing, undo, save and JSON export. Onl
 
 | Consumer | Request order |
 | --- | --- |
-| Editor metadata | The synchronous `host.request(url)` supplies a URL and fetch options for vector TileJSON and sprite JSON/PNG. A `pmtiles://` source reads the archive directly using the original address. `host.fonts(glyphs)` can return font names mapped to labels. Returning `undefined` uses the built-in font metadata lookup. |
+| Editor metadata | Share the async `rendering.transformRequest(url, type, signal)` hook with the map for `Source`, `SpriteJSON`, `SpriteImage` and `Glyphs`. Direct `pmtiles://` archives retain their original addresses. Return a label map from `resources.fonts.labels(glyphs)` or return `undefined` for built-in lookup. |
 | Render style | After token substitution the workbench gives `rendering.resolveStyle` a detached style. Return a version 8 style, synchronously or asynchronously. The workbench then applies its label handling, style diff and camera rules. No resolver is required for ordinary MapLibre styles. |
 | MapLibre requests | The map's existing `options.transformRequest` runs first. `rendering.transformRequest(url, type, signal)` can then return new request parameters or `undefined` to keep them. Include `url` in an override. Later headers take precedence regardless of case. The internal resource handler runs last for eligible HTTP GETs for known TileJSON sources, `SpriteJSON` and `SpriteImage`. Tiles, glyphs and other resources continue with the transformed request. An omitted resource type defaults to `Unknown`. |
 
-`context.transformRequest` inside a resolver runs the first two transformations without the internal protocol wrapper. Pass the request parameters and `context.signal` to fetch. Match only your catalog URLs before adding authorization. The editor metadata and map pipelines are independent. Wire both if they share a protected service. The [demo resolver](../demo/host.tsx) expands a specific source and leaves the other sources alone.
+`context.transformRequest` inside a resolver runs the first two transformations without the internal protocol wrapper. Pass the request parameters and `context.signal` to fetch. Match only your catalog URLs before adding authorization. The [demo resolver](../demo/host.tsx) expands a specific source and leaves the other sources alone.
 
-Cancel work on abort. A new style supersedes the previous resolution. Ordinary paint edits can reuse tile requests. Change `rendering.scopeKey()` and notify subscribers to invalidate old requests and cached metadata, even for identical URLs. Use an opaque generation number encoded as a string. A resolver error offers a retry on the map. `rendering.onMap(map)` can install listeners and return a cleanup function. Leave `MapView` unset to retain the built-in map.
+Cancel work on abort. A new style supersedes the previous resolution. Ordinary paint edits can reuse tile requests. Change `rendering.scopeKey()` and notify subscribers to invalidate old requests and cached metadata, even for identical URLs. Use an opaque generation number encoded as a string. A resolver error offers a retry on the map. `rendering.onMap(map)` can install listeners and return a cleanup function. Leave `rendering.MapView` unset to retain the built-in map.
 
 ## Place search
 
-Set `host.placeSearch` to hide place search settings and route all searches and retries exclusively through the host. Omit the slot to keep local configuration. Pass the object below as `host.placeSearch` and manage authentication in the host. Optional `attribution` appears below the results. Queries are trimmed and the control displays up to five results. Forward the abort signal and return a `WorkbenchPlace[]`, empty for no matches. Use WGS84 longitude and latitude with optional `bbox` in west, south, east, north order.
+Set `host.services.placeSearch` to hide place search settings and route all searches and retries exclusively through the host. Omit the slot to keep local configuration. Pass the object below as `host.services.placeSearch` and manage authentication in the host. Optional `attribution` appears below the results. Queries are trimmed and the control displays up to five results. Forward the abort signal and return a `WorkbenchPlace[]`, empty for no matches. Use WGS84 longitude and latitude with optional `bbox` in west, south, east, north order.
 
 ```ts
 import type { WorkbenchPlaceSearch } from "@mapseekai/mapseek-design/workbench"
@@ -280,13 +287,19 @@ const placeSearch: WorkbenchPlaceSearch = {
 [{"label":"Paris","center":[2.35,48.86],"bbox":[2.22,48.81,2.47,48.91]}]
 ```
 
+```ts
+mountDesignWorkbench(container, initialStyle, { services: { placeSearch } })
+```
+
+On user or project changes, change the value returned by `services.placeSearch.scopeKey()` and notify through `environment.subscribe`. This cancels the old request and clears the query and results.
+
 ## Native AI cartography
 
-Standalone users still add models, configure endpoints and enter API keys in the editor. Supply `host.cartography` at mount to have the native panel list only host models and send all model requests through the host. The panel leaves local profiles untouched. An empty list, failed refresh or failed request never switches to a personal model. The legacy `openSettings` callback is deprecated and ignored. Manage models in the host application.
+Standalone users still add models, configure endpoints and enter API keys in the editor. Supply `host.services.cartography` at mount to have the native panel list only host models and send all model requests through the host. The panel leaves local profiles untouched. An empty list, failed refresh or failed request never switches to a personal model. Manage models in the host application.
 
 Run `bun run dev` and open `?host=1` to try two simulated models. The second is the default. Switch models, refresh the list and send a prompt to see the selected name in the canned response. No provider credentials are needed.
 
-Assign the return value below to `host.cartography`. This example assumes a same-origin server that lists models authorized for the current account and project and accepts OpenAI-compatible chat completions. Check model access on every request and keep provider credentials on the server.
+Assign the return value below to `host.services.cartography`. This example assumes a same-origin server that lists models authorized for the current account and project and accepts OpenAI-compatible chat completions. Check model access on every request and keep provider credentials on the server.
 
 ```ts
 import type { WorkbenchCartography } from "@mapseekai/mapseek-design/workbench"
@@ -324,10 +337,22 @@ Example response for `GET /api/cartography/models`
 - The panel calls `listModels` on open and on **Refresh models**. It keeps the current selection if available, otherwise selects the first model marked `isDefault: true` or the first list entry. A single model is selected automatically. Empty or failed lists disable sending and offer a retry.
 - `request({ model, body, signal, turn })` receives the selected model and a JSON-compatible body. Return a `Response` with `text/event-stream` for streaming or `application/json` for a completed reply. Support non-streaming requests for planning, reviews and compression. Keep tool call IDs and arguments intact. One turn can make multiple calls. Use the shared `turn` signal as a WeakMap key for continuation data. Respect each request's `signal`. Throw a user-safe error or return an unsuccessful HTTP response. `formatToolError` can translate platform tool errors.
 - The workbench handles suggestions, `@` mentions, approvals, revision checks and undo. Closing the panel stops active work and retains unsent input. Stop preserves edits already applied to the draft. Set `textAttachments: true` to accept up to three UTF-8 TXT, MD, CSV or JSON files of 32 KiB each. Original attachments are excluded from history writes. Model replies can still quote them.
-- For a hosted model without `storage.cartography`, history defaults to memory. Supply synchronous `history.readChats`, `saveChat` and `deleteChat` to persist it. The exported `browserCartographyHistory` uses localStorage keyed by model ID and document ID. When using it, namespace model IDs by account, project and model version. Change the non-secret `cartography.scopeKey()` and notify on session changes. Changing the note key also clears in-memory conversations and approval. The host owns isolation of stored history.
+- For a hosted model without `storage.cartography`, history defaults to memory. Supply synchronous `history.readChats`, `saveChat` and `deleteChat` to persist it. The exported `browserCartographyHistory` uses localStorage keyed by model ID and document ID. When using it, namespace model IDs by account, project and model version. Change the non-secret `services.cartography.scopeKey()` and notify on session changes. Changing the note key also clears in-memory conversations and approval. The host owns isolation of stored history.
 
-## Upgrade from 0.4.x
+## Migration from 0.11.0
 
-Existing three-argument store implementations can keep using `onStyleChanged`. When calling a typed `createStore` directly, pass the fourth context too. Prefer `open` for recovery. Use one loading path per document. Guard direct calls to optional hooks with `?.`.
+Breaking change. Old fields are no longer read. Group the third mount argument as follows and merge siblings within each group. A cartography service uses the native panel and takes precedence over a custom assistant.
 
-Replace resource wrappers one panel at a time. Remove map overrides after moving request handling into `rendering`. A supplied `cartography` service takes precedence over legacy `assistant`, `toolsLabel` and `onPrompt`. Remove layout, hook and panel substitutions from the bundler. To use the standalone defaults, omit the host and pass `{ standalone: true }` as the fourth mount argument when the editor owns the page.
+| Previous | Current |
+| --- | --- |
+| `createStore`, `save`, `saved`, `notes`, `editAssociation` | `document.open`, `document.save`, `document.onSaved`, `document.notes`, `document.editAssociation` |
+| `resourceActions.<kind>` | `resources.<kind>.select` |
+| `sourceLabels`, `fonts` | `resources.sources.labels`, `resources.fonts.labels` |
+| `styleLibraryImport`, `styleLibrarySave` | `resources.styles.import`, `resources.styles.save` |
+| `cartography`, `placeSearch` | `services.cartography`, `services.placeSearch` |
+| `request`, `MapView` | `rendering.transformRequest`, `rendering.MapView` |
+| `toolbarActions`, `assistant`, `onPrompt`, `toolsLabel`, `loadError` | `ui.toolbar`, `ui.assistant`, `ui.onPrompt`, `ui.toolsLabel`, `ui.loadError` |
+| `subscribe`, `theme`, `locale` | `environment.subscribe`, `environment.theme`, `environment.locale` |
+| `storage` | `storage` |
+
+Remove the old `resources(editor, panel)` wrapper and `cartography.openSettings`. Use per-resource selectors and manage models in the host.

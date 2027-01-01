@@ -26,28 +26,36 @@ async function mount(service: Partial<WorkbenchCartography> = {}) {
   const note: MapNote = { id: "n", text: "第一处批注", scope: "location", target: { anchor: [0, 0] }, resolved: false }
   let editor!: import("./components/App").App
   const host: WorkbenchHost = {
-    toolbarActions: {
-      primary: ({ editor: app }) => { editor = app; return null },
+    ui: {
+      toolbar: {
+        primary: ({ editor: app }) => { editor = app; return null },
+      },
+      assistant: vi.fn(() => <div>旧助手</div>),
+      toolsLabel: "旧工具",
+      onPrompt: vi.fn(),
     },
-    createStore: async changed => {
-      changed(style, { initialLoad: true, save: false })
-      return { save: vi.fn(), getLatestStyle: async () => style }
+    document: {
+      open: async changed => {
+        changed(style, { initialLoad: true, save: false })
+        return { save: vi.fn(), getLatestStyle: async () => style }
+      },
+      save: vi.fn(),
+      notes: { noteKey: () => "project-notes", readNotes: () => [note] },
     },
-    save: vi.fn(),
-    MapView: () => <div data-host-map="" />,
-    assistant: vi.fn(() => <div>旧助手</div>),
-    toolsLabel: "旧工具",
-    onPrompt: vi.fn(),
-    notes: { noteKey: () => "project-notes", readNotes: () => [note] },
-    subscribe(listener) {
-      notify = listener
-      return vi.fn()
+    rendering: { MapView: () => <div data-host-map="" /> },
+    environment: {
+      subscribe(listener) {
+        notify = listener
+        return vi.fn()
+      },
     },
-    cartography: {
-      scopeKey: () => scope,
-      listModels: async () => [model],
-      request: vi.fn(),
-      ...service,
+    services: {
+      cartography: {
+        scopeKey: () => scope,
+        listModels: async () => [model],
+        request: vi.fn(),
+        ...service,
+      },
     },
   }
   let stop!: () => void
@@ -60,16 +68,15 @@ async function mount(service: Partial<WorkbenchCartography> = {}) {
   return { ui, open, close, host, change, root, editor }
 }
 
-it("keeps failed and empty host lists selection-only, even with a legacy settings callback", async () => {
+it("keeps failed and empty host lists selection-only", async () => {
   const listModels = vi.fn<WorkbenchCartography["listModels"]>()
     .mockRejectedValueOnce(new Error("offline"))
     .mockResolvedValueOnce([])
     .mockResolvedValue([model])
-  const openSettings = vi.fn()
-  const { ui, open, close, host, root } = await mount({ listModels, openSettings })
+  const { ui, open, close, host, root } = await mount({ listModels })
   const map = root.querySelector("[data-host-map]")
   expect(map).toBeTruthy()
-  expect(host.assistant).not.toHaveBeenCalled()
+  expect(host.ui?.assistant).not.toHaveBeenCalled()
   expect(ui.queryByText("旧工具")).toBeNull()
   open()
   for (const label of ["Failed to load models, retry", "No models available, refresh"]) {
@@ -80,8 +87,7 @@ it("keeps failed and empty host lists selection-only, even with a legacy setting
     fireEvent.click(retry)
   }
   await ui.findByText(model.name)
-  expect(openSettings).not.toHaveBeenCalled()
-  expect(host.cartography?.request).not.toHaveBeenCalled()
+  expect(host.services?.cartography?.request).not.toHaveBeenCalled()
   expect(ui.queryByLabelText("Add image")).toBeNull()
   expect(ui.queryByLabelText("Capture map")).toBeNull()
   expect(ui.queryByLabelText("Chat history")).toBeNull()
@@ -91,7 +97,7 @@ it("keeps failed and empty host lists selection-only, even with a legacy setting
   await ui.findByText(model.name)
   expect(ui.getByLabelText("Styling prompt").textContent).toContain("night")
   expect(root.querySelector("[data-host-map]")).toBe(map)
-  expect(host.onPrompt).not.toHaveBeenCalled()
+  expect(host.ui?.onPrompt).not.toHaveBeenCalled()
 })
 
 it("uses the host default, preserves an available selection and never uses a stale or local model", async () => {
@@ -101,11 +107,10 @@ it("uses the host default, preserves an available selection and never uses a sta
     .mockResolvedValueOnce([other, model])
     .mockRejectedValueOnce(new Error("offline"))
     .mockResolvedValue([other])
-  const openSettings = vi.fn()
   const request = vi.fn<WorkbenchCartography["request"]>().mockResolvedValue(
     Response.json({ choices: [{ message: { content: "完成" }, finish_reason: "stop" }] }),
   )
-  const { ui, open } = await mount({ listModels, request, openSettings })
+  const { ui, open } = await mount({ listModels, request })
   open()
   async function menu(name: string) {
     const trigger = await ui.findByLabelText("Switch model: " + name, {}, { timeout: 8000 })
@@ -129,7 +134,6 @@ it("uses the host default, preserves an available selection and never uses a sta
   fireEvent.click(ui.getByLabelText("Send"))
   await waitFor(() => expect(request).toHaveBeenCalledOnce(), { timeout: 5000 })
   expect(request.mock.calls[0][0]).toMatchObject({ model: other, body: { model: other.model } })
-  expect(openSettings).not.toHaveBeenCalled()
 })
 
 function stream() {
@@ -215,7 +219,7 @@ it("discards old requests, pending lists, drafts and attached notes across scope
   fireEvent.click(await ui.findByLabelText("Select note 1", {}, { timeout: 2500 }))
   fireEvent.click(ui.getByText(/Add selected notes to chat/))
   expect(await ui.findByText(/Annotation · 第一处批注/)).toBeTruthy()
-  expect(host.onPrompt).not.toHaveBeenCalled()
+  expect(host.ui?.onPrompt).not.toHaveBeenCalled()
   fireEvent.click(ui.getByText("Night basemap"))
   fireEvent.keyDown(ui.getByLabelText("Approval mode: Ask for approval"), { key: "ArrowDown" })
   fireEvent.click(await screen.findByRole("menuitemradio", { name: /Assisted approval/ }))
@@ -257,8 +261,8 @@ it("drops note text from the conversation when only the note owner changes", asy
   fireEvent.click(ui.getByLabelText("Send"))
   await ui.findByText("已检查", {}, { timeout: 5000 })
   expect(JSON.stringify(request.mock.calls[0][0].body)).toContain("第一处批注")
-  assert.isDefined(host.notes)
-  vi.spyOn(host.notes, "noteKey").mockReturnValue(null)
+  assert.isDefined(host.document?.notes)
+  vi.spyOn(host.document?.notes, "noteKey").mockReturnValue(null)
   change("a")
   await ui.findByText(model.name)
   expect(ui.queryByText("已检查")).toBeNull()
@@ -297,5 +301,5 @@ it("requires approval for a hosted transaction and keeps it undoable without sav
   expect(request.mock.calls[0][0].turn).toBe(request.mock.calls[1][0].turn)
   act(() => editor.onUndo())
   expect(editor.state.mapStyle.layers).toEqual(style.layers)
-  expect(host.save).not.toHaveBeenCalled()
+  expect(host.document?.save).not.toHaveBeenCalled()
 })

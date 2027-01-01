@@ -1,11 +1,12 @@
 import type { StyleSpecification } from "maplibre-gl"
 import { MapResources } from "./map-resources"
 
-type ResourceRequest = (url: string) => RequestInit & { url: string }
+type MetadataRequest = RequestInit & { url: string }
+type ResourceRequest = (url: string, type: "Glyphs" | "SpriteJSON" | "SpriteImage") => MetadataRequest | Promise<MetadataRequest>
 async function loadJSON<T>(
-  url: string, defaultValue: T, resources: MapResources, request?: ResourceRequest,
+  url: string, defaultValue: T, resources: MapResources, request?: ResourceRequest, type: "Glyphs" | "SpriteJSON" = "SpriteJSON",
 ): Promise<T> {
-  const resource = request?.(url)
+  const resource = await request?.(url, type)
   try {
     return (await resources.get(resource?.url ?? url, false, resource)).data as T
   } catch (error) {
@@ -16,7 +17,7 @@ async function loadJSON<T>(
 }
 
 export async function downloadGlyphsMetadata(
-  urlTemplate: string, resources = new MapResources(() => false),
+  urlTemplate: string, resources = new MapResources(() => false), request?: ResourceRequest,
 ): Promise<string[]> {
   if (!urlTemplate) return []
 
@@ -32,7 +33,7 @@ export async function downloadGlyphsMetadata(
     urlObj.pathname = urlObj.pathname.replace(normPathPart, ".json")
   }
   const url = urlObj.toString()
-  const fonts = await loadJSON(url, [] as string[], resources)
+  const fonts = await loadJSON(url, [] as string[], resources, request, "Glyphs")
   return [...new Set(fonts)]
 }
 
@@ -58,7 +59,7 @@ export async function downloadSpriteMetadata(
         const icons = await loadJSON(url.toString(), {} as Record<string, unknown>, resources, request)
         if (!onPreviews || !Object.keys(icons).length) return { icons, blob: undefined }
         url.pathname = url.pathname.replace(/\.json$/, ".png")
-        const resource = request?.(url.toString())
+        const resource = await request?.(url.toString(), "SpriteImage")
         const { data } = await resources.get(resource?.url ?? url.toString(), true, resource)
         return { icons, blob: data as Blob }
       }

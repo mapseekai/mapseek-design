@@ -37,7 +37,7 @@ import { StyleHistory } from "../lib/style-history"
 import type { StyleFieldSpec, StyleSpecRoot } from "../../style-spec-types"
 
 import { MapResources, MapResourcesContext } from "../lib/map-resources"
-import type { WorkbenchRendering } from "../lib/workbench-rendering"
+import { renderContext, type WorkbenchRendering } from "../lib/workbench-rendering"
 import type { WorkbenchPlaceSearch } from "../lib/place-search"
 import type { WorkbenchCartography } from "../lib/workbench-cartography"
 import type { Theme as WorkbenchTheme } from "../ui/components/theme-provider"
@@ -257,38 +257,63 @@ export type WorkbenchResourceContext = {
   fitBounds(bounds: [number, number, number, number], options?: FitBoundsOptions): void
 }
 
-export type WorkbenchHost = {
-  storage?: WorkbenchStorage
-  placeSearch?: WorkbenchPlaceSearch
-  rendering?: WorkbenchRendering
-  cartography?: WorkbenchCartography
-  notes?: WorkbenchNotes
-  theme?(): WorkbenchTheme | undefined
-  locale?(): string | undefined
-  subscribe?(notify: () => void): () => void
-  toolsLabel?: string
-  onPrompt?(text: string, picked?: PickContext): void
-  createStore(
+export type WorkbenchDocumentHost = {
+  open?(
     onStyleChanged: OnStyleChangedCallback,
     confirm: (options: ConfirmOptions) => Promise<boolean>,
     initialStyle: StyleSpecification | undefined,
     context: WorkbenchStoreContext,
   ): Promise<StyleStorage>
   editAssociation?: WorkbenchEditAssociation
-  save(style: StyleSpecificationWithId, map: Map | null, context?: WorkbenchSaveContext): Promise<void | { version: string }>
-  saved?(): void
-  request?(url: string): RequestInit & { url: string }
-  fonts?(url: string): Promise<Record<string, string> | undefined>
-  MapView?: React.ComponentType<React.ComponentProps<typeof MapMaplibreGl>>
-  toolbarActions?: WorkbenchToolbarActions
-  styleLibraryImport?(context: StyleLibraryImportContext): React.ReactElement | null
-  styleLibrarySave?(context: StyleLibrarySaveContext): React.ReactElement | null
-  resourceActions?: Partial<Record<keyof typeof resourcePanels, (context: WorkbenchResourceContext) => React.ReactElement | null>>
-  sourceLabels?: Readonly<Record<string, string>> |
-    ((sources: StyleSpecification["sources"]) => Readonly<Record<string, string>>)
-  resources?(editor: App, panel: React.ReactElement): React.ReactElement
+  save?(style: StyleSpecificationWithId, map: Map | null, context?: WorkbenchSaveContext): Promise<void | { version: string }>
+  onSaved?(): void
+  notes?: WorkbenchNotes
+}
+
+type ResourceSlot = {
+  select?(context: WorkbenchResourceContext): React.ReactElement | null
+}
+
+export type WorkbenchResources = {
+  sources?: ResourceSlot & {
+    labels?: Readonly<Record<string, string>> |
+      ((sources: StyleSpecification["sources"]) => Readonly<Record<string, string>>)
+  }
+  fonts?: ResourceSlot & { labels?(url: string): Promise<Record<string, string> | undefined> }
+  icons?: ResourceSlot
+  styles?: ResourceSlot & {
+    import?(context: StyleLibraryImportContext): React.ReactElement | null
+    save?(context: StyleLibrarySaveContext): React.ReactElement | null
+  }
+}
+
+export type WorkbenchServices = {
+  placeSearch?: WorkbenchPlaceSearch
+  cartography?: WorkbenchCartography
+}
+
+export type WorkbenchEnvironment = {
+  theme?(): WorkbenchTheme | undefined
+  locale?(): string | undefined
+  subscribe?(notify: () => void): () => void
+}
+
+export type WorkbenchUI = {
+  toolbar?: WorkbenchToolbarActions
   assistant?(editor: App): React.ReactElement
+  toolsLabel?: string
+  onPrompt?(text: string, picked?: PickContext): void
   loadError?(editor: App): React.ReactElement
+}
+
+export type WorkbenchHost = {
+  document?: WorkbenchDocumentHost
+  resources?: WorkbenchResources
+  storage?: WorkbenchStorage
+  rendering?: WorkbenchRendering
+  services?: WorkbenchServices
+  environment?: WorkbenchEnvironment
+  ui?: WorkbenchUI
 }
 
 type AppProps = {
@@ -303,7 +328,7 @@ export class App extends React.Component<AppProps, AppState> {
   private readonly renamedLayers = new WeakMap<LayerSpecification, LayerSpecification>()
   storage = createStorageSession(this.props.host?.storage)
   private edits?: WorkbenchEdits
-  private ai = createCartographySession(this.props.host?.cartography, this.storage)
+  private ai = createCartographySession(this.props.host?.services?.cartography, this.storage)
   private aiGeneration = 0
   draftRevision = 0
   private resourceSession = 0
@@ -384,7 +409,7 @@ export class App extends React.Component<AppProps, AppState> {
 
   constructor(props: AppProps) {
     super(props)
-    this.noteScope = this.storage?.notes ? this.storage.scope : props.host?.notes?.noteKey()
+    this.noteScope = this.storage?.notes ? this.storage.scope : props.host?.document?.notes?.noteKey()
     this.renderScope = props.host?.rendering?.scopeKey?.()
     this.uiStore = props.uiStore ?? (props.host || props.shortcutRoot ? createEditorUiStore() : useEditorUiStore)
 
@@ -478,20 +503,27 @@ export class App extends React.Component<AppProps, AppState> {
     this.pendingDraft = null
     const revision = this.draftRevision
     const write = ++this.draftSequence
+    const provider = this.props.host?.document
     try {
-      if (this.props.host && this.edits) {
+      if (this.edits) {
         const edits = this.edits
         const context = edits.saveContext()
         await edits.ensureRecorded()
         if (this.edits !== edits || !this.storage?.isCurrent() || this.isUnmounted) return
-        const result = await this.props.host.save(snapshot, this.getMapLibreMap(), context)
+        let version: string | undefined
+        if (provider?.save) {
+          const result = await provider.save(snapshot, this.getMapLibreMap(), context)
+          version = result?.version
+        } else {
+          await this.styleStore.save(snapshot, "valid")
+        }
         if (this.edits !== edits || !this.storage?.isCurrent() || this.isUnmounted) return
-        edits.acknowledge(snapshot, context.revisionId, result?.version)
-      } else if (this.props.host) await this.props.host.save(snapshot, this.getMapLibreMap())
+        edits.acknowledge(snapshot, context.revisionId, version)
+      } else if (provider?.save) await provider.save(snapshot, this.getMapLibreMap())
       else await this.styleStore.save(snapshot, "valid")
       if (this.isUnmounted || this.state.mapStyle.id !== snapshot.id) return
       this.savedStyle = snapshot
-      if (revision === this.draftRevision) this.props.host?.saved?.()
+      if (revision === this.draftRevision) provider?.onSaved?.()
       if (write !== this.draftSequence) {
         if (!this.saveWarning) this.setState({ saveStatus: this.hasUnsavedChanges() ? "idle" : "success" })
         return
@@ -508,8 +540,8 @@ export class App extends React.Component<AppProps, AppState> {
       if (this.isUnmounted || this.state.mapStyle.id !== snapshot.id) return
       if (this.storage?.edits && !this.storage.isCurrent()) return
       // A newer local draft can supersede local feedback, but cannot acknowledge a host save.
-      if (write !== this.draftSequence && (!this.props.host || this.saveWarning?.draft)) return
-      if ((this.props.host || hadPendingDraft) && revision === this.draftRevision) this.saveStyle(snapshot)
+      if (write !== this.draftSequence && (!provider?.save || this.saveWarning?.draft)) return
+      if ((provider?.save || hadPendingDraft) && revision === this.draftRevision) this.saveStyle(snapshot)
       this.showSaveWarning([
         i18n.t("Save failed. Please retry."),
         error instanceof Error ? error.message : String(error),
@@ -521,8 +553,8 @@ export class App extends React.Component<AppProps, AppState> {
   }
 
   private openAI = (context: MapContext = {}, settings = false) => {
-    if (this.props.host && !this.props.host.cartography) {
-      this.props.host.onPrompt?.(mapPrompt(context), context.picked)
+    if (this.props.host?.ui?.assistant && !this.props.host.services?.cartography) {
+      this.props.host.ui?.onPrompt?.(mapPrompt(context), context.picked)
       this.setState({ toolsOpen: true, editingMode: "tools", mapTool: null, layerPreview: undefined, historyPreview: undefined })
       return
     }
@@ -723,10 +755,10 @@ export class App extends React.Component<AppProps, AppState> {
     this.isUnmounted = false
     i18n.on("languageChanged", this.onLanguageChanged)
     if (this.storage?.signal.aborted) this.storage = createStorageSession(this.props.host?.storage)
-    if (this.ai.lifetime.signal.aborted) this.ai = createCartographySession(this.props.host?.cartography, this.storage)
+    if (this.ai.lifetime.signal.aborted) this.ai = createCartographySession(this.props.host?.services?.cartography, this.storage)
     this.connectStorage()
     if (this.storage) window.addEventListener("pagehide", this.flushStorage)
-    this.unsubscribeHost = this.props.host?.subscribe?.(() => {
+    this.unsubscribeHost = this.props.host?.environment?.subscribe?.(() => {
       if (this.isUnmounted) return
       const storage = this.props.host?.storage
       const changedStorage = this.storage?.scope !== storage?.scopeKey()
@@ -756,7 +788,7 @@ export class App extends React.Component<AppProps, AppState> {
         void this.updateIcons(this.state.mapStyle.sprite)
         void this.updateFonts(this.state.mapStyle.glyphs ?? "")
       }
-      const scope = this.storage?.notes ? this.storage.scope : this.props.host?.notes?.noteKey()
+      const scope = this.storage?.notes ? this.storage.scope : this.props.host?.document?.notes?.noteKey()
       const notesChanged = scope !== this.noteScope
       if (notesChanged) {
         this.noteScope = scope
@@ -766,7 +798,7 @@ export class App extends React.Component<AppProps, AppState> {
       if (notesChanged || !this.ai.isCurrent()) {
         this.aiGeneration++
         this.ai.lifetime.abort()
-        this.ai = createCartographySession(this.props.host?.cartography, this.storage)
+        this.ai = createCartographySession(this.props.host?.services?.cartography, this.storage)
         this.setAssistantBusy(false)
       }
       this.forceUpdate()
@@ -778,7 +810,8 @@ export class App extends React.Component<AppProps, AppState> {
     this.initializing = true
     this.storeController = new AbortController()
     const { signal } = this.storeController
-    const { host, initialStyle } = this.props
+    const { initialStyle } = this.props
+    const host = this.props.host?.document
     const fail = (error: unknown) => {
       if (signal.aborted) return
       this.storeController?.abort()
@@ -877,12 +910,12 @@ export class App extends React.Component<AppProps, AppState> {
     const changed: OnStyleChangedCallback = (mapStyle, opts) => {
       if (signal.aborted) return
       if (!this.initializing) {
-        if (!host || (this.getDesignSnapshot().style.id === openedId && mapStyle.id === openedId)) {
+        if (!host?.open || (this.getDesignSnapshot().style.id === openedId && mapStyle.id === openedId)) {
           this.onStyleChanged(mapStyle, opts)
         }
         return
       }
-      if (!host) {
+      if (!host?.open) {
         pending = { savedStyle: mapStyle }
         start()
         return
@@ -894,8 +927,8 @@ export class App extends React.Component<AppProps, AppState> {
       !signal.aborted && (await this.props.confirm(options)) && !signal.aborted
     let store: StyleStorage
     try {
-      store = host
-        ? await host.createStore(changed, confirm, initialStyle, { open, signal })
+      store = host?.open
+        ? await host.open(changed, confirm, initialStyle, { open, signal })
         : await createStyleStore(changed, confirm, initialStyle, { embedded: !!this.props.shortcutRoot, uiStore: this.uiStore })
     } catch (error) {
       fail(error)
@@ -961,7 +994,22 @@ export class App extends React.Component<AppProps, AppState> {
     this.clearResources()
   }
 
+  private metadataController = new AbortController()
+
+  private metadataRequest() {
+    const rendering = this.props.host?.rendering
+    if (!rendering?.transformRequest) return
+    const { signal } = this.metadataController
+    const context = renderContext(signal, undefined, rendering)
+    return async (url: string, type: "Source" | "Glyphs" | "SpriteJSON" | "SpriteImage") => {
+      const request = await context.transformRequest(url, type)
+      return { ...request, signal }
+    }
+  }
+
   private clearResources() {
+    this.metadataController.abort()
+    this.metadataController = new AbortController()
     for (const request of this.tileJsonRequests.values()) {
       if (request.state.status === "failed") clearTimeout(request.state.retryTimer)
     }
@@ -985,7 +1033,7 @@ export class App extends React.Component<AppProps, AppState> {
       await this.styleStore?.save(snapshot, this.pendingValidation)
       if (this.isUnmounted || write !== this.draftSequence || this.state.mapStyle.id !== snapshot.id) return
       // A successful background write cannot clear a failed explicit host save.
-      if (this.props.host && this.saveWarning && !this.saveWarning.draft) return
+      if (this.props.host?.document?.save && this.saveWarning && !this.saveWarning.draft) return
       this.clearSaveWarning()
       if (this.state.saveStatus === "saving" || this.state.saveStatus === "error") {
         this.setState({ saveStatus: this.hasUnsavedChanges() ? "idle" : "success" })
@@ -1036,9 +1084,9 @@ export class App extends React.Component<AppProps, AppState> {
       typeof urlTemplate === "string" ? urlTemplate.replace("{key}", accessToken) : urlTemplate
     try {
       if (!glyphUrl) return
-      const labels = await this.props.host?.fonts?.(glyphUrl)
+      const labels = await this.props.host?.resources?.fonts?.labels?.(glyphUrl)
       if (this.isUnmounted || request !== this.fontsRequest) return
-      const fonts = labels ? Object.keys(labels) : await downloadGlyphsMetadata(glyphUrl, this.resources)
+      const fonts = labels ? Object.keys(labels) : await downloadGlyphsMetadata(glyphUrl, this.resources, this.metadataRequest())
       if (this.isUnmounted || request !== this.fontsRequest) return
       if (labels) this.uiStore.setState({ fontNames: labels })
       const uiState = this.uiStore.getState()
@@ -1098,7 +1146,7 @@ export class App extends React.Component<AppProps, AppState> {
       const atlas: SpriteAtlas = { id: entry.id }
       atlas.pending = downloadSpriteMetadata([entry], (previews) => {
         atlas.previews = previews
-      }, this.props.host?.request, this.resources)
+      }, this.metadataRequest(), this.resources)
         .then(
           (icons) => {
             atlas.icons = icons
@@ -1194,7 +1242,7 @@ export class App extends React.Component<AppProps, AppState> {
     this.draftRevision++
     const submittedStyle = newStyle
     // initializeStyleStore already copied the incoming document at the host boundary.
-    const copiedByHostStore = this.initializing && this.props.host
+    const copiedByHostStore = this.initializing && this.props.host?.document?.open
     const normalized = style.ensureStyleValidity(opts.initialLoad && !copiedByHostStore ? cloneDeep(newStyle) : newStyle)
     const editedIndex = normalized === submittedStyle ? opts.editedLayerIndex : undefined
     newStyle = editedIndex !== undefined
@@ -1807,7 +1855,7 @@ export class App extends React.Component<AppProps, AppState> {
     if (request.state.status === "failed") clearTimeout(request.state.retryTimer)
     const pending = Promise.resolve().then(async () => {
       try {
-        const resource = this.props.host?.request?.(url)
+        const resource = url.startsWith("pmtiles://") ? undefined : await this.metadataRequest()?.(url, "Source")
         const json: unknown = url.startsWith("pmtiles://")
           ? await new PMTiles(url.substring(10)).getTileJson("")
           : (await this.resources.get(resource?.url ?? url, false, resource)).data
@@ -1925,7 +1973,8 @@ export class App extends React.Component<AppProps, AppState> {
     const displayedMapStyle = this.state.historyPreview || dirtyMapStyle || this.state.layerPreview || mapStyle
 
     const mapProps = {
-      placeSearch: this.props.host?.placeSearch,
+      placeSearch: this.props.host?.services?.placeSearch,
+      searchScope: this.props.host?.services?.placeSearch?.scopeKey?.(),
       rendering: this.props.host?.rendering,
       renderGeneration: this.renderGeneration,
       mapStyle: displayedMapStyle,
@@ -1935,7 +1984,7 @@ export class App extends React.Component<AppProps, AppState> {
       onMapRemoved: this.handleMapRemoved,
     }
 
-    const MapView = this.props.host?.MapView ?? MapMaplibreGl
+    const MapView = this.props.host?.rendering?.MapView ?? MapMaplibreGl
 
     const mapElement = (
       <MapView
@@ -2070,7 +2119,8 @@ export class App extends React.Component<AppProps, AppState> {
     const { mapStyle } = this.state
     const uiState = this.uiStore.getState()
     const { host } = this.props
-    const notes = this.storage?.notes ? undefined : host?.notes
+    const assistant = host?.services?.cartography ? undefined : host?.ui?.assistant
+    const notes = this.storage?.notes ? undefined : host?.document?.notes
     const generation = this.noteGeneration
     // A lock may be granted after switching away and back to the same storage key.
     const noteHost = notes && {
@@ -2078,7 +2128,7 @@ export class App extends React.Component<AppProps, AppState> {
       readNotes: notes.readNotes?.bind(notes),
     }
     if (uiState.openFailed && host) {
-      return host.loadError?.(this) ?? <Alert variant="destructive">{uiState.infos[0]}</Alert>
+      return host.ui?.loadError?.(this) ?? <Alert variant="destructive">{uiState.infos[0]}</Alert>
     }
     const {
       isOpen,
@@ -2108,7 +2158,7 @@ export class App extends React.Component<AppProps, AppState> {
     }
 
     const projectPicker = (view: keyof typeof resourcePanels) => {
-      const render = host?.resourceActions?.[view]
+      const render = host?.resources?.[view]?.select
       return render && { render, context: this.resourceContext(view) }
     }
     const sidePanelContent = (() => {
@@ -2116,7 +2166,7 @@ export class App extends React.Component<AppProps, AppState> {
         case "settings":
           return (
             <SettingsPanel
-              hidePlaceSearch={!!host?.placeSearch}
+              hidePlaceSearch={!!host?.services?.placeSearch}
               mapStyle={mapStyle}
               onUseCurrentView={this.getMapLibreMap() ? this.applyCurrentView : undefined}
               onStyleChanged={this.onStyleChanged}
@@ -2146,21 +2196,20 @@ export class App extends React.Component<AppProps, AppState> {
         default: {
           const ResourcePanel = resourcePanels[activeSideView]
           const project = activeSideView === "sources" ? undefined : projectPicker(activeSideView)
-          const labels = activeSideView === "sources" ? host?.sourceLabels : undefined
-          const panel = (
+          const labels = activeSideView === "sources" ? host?.resources?.sources?.labels : undefined
+          return (
             <ResourcePanel
               sourceLabels={typeof labels === "function" ? labels(this.resourceContext("sources").style.sources) : labels}
               project={project}
-              libraryImport={activeSideView === "styles" && host?.styleLibraryImport ? {
-                context: project?.context ?? this.resourceContext("styles"), render: host?.styleLibraryImport,
+              libraryImport={activeSideView === "styles" && host?.resources?.styles?.import ? {
+                context: project?.context ?? this.resourceContext("styles"), render: host?.resources?.styles?.import,
               } : undefined}
-              styleLibrarySave={activeSideView === "styles" ? host?.styleLibrarySave : undefined}
+              styleLibrarySave={activeSideView === "styles" ? host?.resources?.styles?.save : undefined}
               mapStyle={mapStyle}
               onStyleChanged={this.onStyleChanged}
               onRetryMetadata={this.retrySourceMetadata}
             />
           )
-          return host?.resourceActions?.[activeSideView] ? panel : host?.resources?.(this, panel) ?? panel
         }
       }
     })()
@@ -2232,8 +2281,8 @@ export class App extends React.Component<AppProps, AppState> {
         toolbar={
           <AppToolbar
             mapStyle={mapStyle}
-            primaryAction={host?.toolbarActions?.primary?.(toolbarContext)}
-            moreActions={host?.toolbarActions?.more?.(toolbarContext)}
+            primaryAction={host?.ui?.toolbar?.primary?.(toolbarContext)}
+            moreActions={host?.ui?.toolbar?.more?.(toolbarContext)}
             onStyleNameChange={this.handleStyleNameChange}
             previewing={!this.state.loaded || this.readOnlyPreview}
             onTogglePanels={this.state.mapTool ? () => {
@@ -2267,7 +2316,7 @@ export class App extends React.Component<AppProps, AppState> {
                 onValueChange={([next]) => this.setMapTool(mapTools.find(([key]) => key === next)?.[0] ?? null)}
               >
                 {mapTools.map(([key, label, Icon]) => {
-                  if (key === "ai" && host && !host.cartography) return null
+                  if (key === "ai" && assistant) return null
                   const translatedLabel = i18n.t(label)
                   return (
                     <ToggleGroupItem key={key} value={key} aria-label={translatedLabel}
@@ -2279,13 +2328,13 @@ export class App extends React.Component<AppProps, AppState> {
                   )
                 })}
               </ToggleGroup>
-              {host?.assistant && !host.cartography && (
+              {assistant && (
                 <Button variant="subtle" size="sm" aria-pressed={!!this.state.toolsOpen}
                   onClick={() => this.setState(({ toolsOpen }) => ({
                     toolsOpen: !toolsOpen, editingMode: toolsOpen ? "manual" : "tools",
                     mapTool: null, historyPreview: undefined, layerPreview: undefined,
                   }))}>
-                  {host.toolsLabel ?? i18n.t("AI Cartography")}
+                  {host?.ui?.toolsLabel ?? i18n.t("AI Cartography")}
                 </Button>
               )}
               <Tooltip content={`${i18n.t("Inspect properties")} (I)`} side="bottom">
@@ -2334,7 +2383,7 @@ export class App extends React.Component<AppProps, AppState> {
             </div>
           </AppToolbar>
         }
-        assistant={host?.cartography ? undefined : host?.assistant?.(this)}
+        assistant={assistant?.(this)}
         toolKind={currentTool?.[0]}
         toolPanel={currentTool ? (
           <section aria-label={i18n.t("{{tool}} panel", { tool: i18n.t(currentTool[1]) })} className="flex h-full min-h-0 flex-col bg-card">
@@ -2378,7 +2427,7 @@ export class App extends React.Component<AppProps, AppState> {
               <MapDesignTools
                 key={currentTool[0] + generation}
                 {...noteHost}
-                onPrompt={!host || host.cartography || host.onPrompt ? this.openAI : undefined}
+                onPrompt={!assistant || host?.ui?.onPrompt ? this.openAI : undefined}
                 attachedNotes={this.ai.getState().notes}
                 onNotesChanged={(saved) => this.ai.setState(({ notes }) => ({
                   notes: notes.flatMap(note => saved.filter(item => item.id === note.id)),

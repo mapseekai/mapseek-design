@@ -20,19 +20,24 @@ async function mount(options: Partial<WorkbenchHost> = {}) {
   const savedStyle = { version: 8 as const, id: "project", sources: {}, layers: [] }
   let editor!: import("./components/App").App
   const host: WorkbenchHost = {
-    async createStore(_changed, _confirm, _initial, { open }) {
-      open({ savedStyle })
-      return { save: vi.fn(), getLatestStyle: async () => savedStyle }
-    },
-    save: vi.fn(),
-    MapView: () => null,
-    toolbarActions: {
-      primary: ({ editor: app }) => {
-        editor = app
-        return <button type="button" onClick={app.onUndo}>Undo edit</button>
-      },
-    },
     ...options,
+    document: {
+      async open(_changed, _confirm, _initial, { open }) {
+        open({ savedStyle })
+        return { save: vi.fn(), getLatestStyle: async () => savedStyle }
+      },
+      save: vi.fn(),
+      ...options.document,
+    },
+    rendering: { MapView: () => null },
+    ui: {
+      toolbar: {
+        primary: ({ editor: app }) => {
+          editor = app
+          return <button type="button" onClick={app.onUndo}>Undo edit</button>
+        },
+      },
+    }
   }
   let unmount!: () => void
   await act(async () => { unmount = mountDesignWorkbench(root, undefined, host) })
@@ -62,14 +67,15 @@ function addProject(context: WorkbenchResourceContext) {
   })
 }
 
-it("keeps native controls and mounts only the active resource action, with legacy fallback", async () => {
+it("keeps native controls and mounts only the active resource action", async () => {
   const { ui, root, editor, switchTo, openAdd } = await mount({
-    resourceActions: {
-      sources: context => <button onClick={() => addProject(context)}>Add project</button>,
-      fonts: () => <button>Project fonts</button>,
+    resources: {
+      sources: {
+        select: context => <button onClick={() => addProject(context)}>Add project</button>,
+        labels: { places: "Project places" },
+      },
+      fonts: { select: () => <button>Project fonts</button> },
     },
-    sourceLabels: { places: "Project places" },
-    resources: (_, panel) => <div>Legacy wrapper{panel}</div>,
   })
   expect(ui.queryByText("Add project")).toBeNull()
   const sources = await openAdd()
@@ -99,7 +105,6 @@ it("keeps native controls and mounts only the active resource action, with legac
   fireEvent.click(fonts.getByRole("button", { name: "Cancel" }))
   switchTo("Icons")
   await ui.findByText("No icons available.", {}, { timeout: 5000 })
-  ui.getByText("Legacy wrapper")
   expect(ui.queryByText("Project fonts")).toBeNull()
   expect(root.querySelector("footer")).toBeNull()
   const icons = await openAdd("Add icons")
@@ -111,11 +116,13 @@ it("accepts only the current icon picker and leaves edits and null actions on th
   const sprite = "https://example.test/icons"
   let picker!: WorkbenchResourceContext
   const { editor, switchTo, openAdd, ui } = await mount({
-    resourceActions: {
-      sources: () => null,
-      icons: context => {
-        picker = context
-        return <button onClick={() => context.commit({ ...context.style, sprite })}>Project icons</button>
+    resources: {
+      sources: { select: () => null },
+      icons: {
+        select: context => {
+          picker = context
+          return <button onClick={() => context.commit({ ...context.style, sprite })}>Project icons</button>
+        },
       },
     },
   })
@@ -143,10 +150,7 @@ it("accepts only the current icon picker and leaves edits and null actions on th
 })
 
 it("keeps the Chinese manual font form usable when a project plugin is installed", async () => {
-  const { openAdd, switchTo, editor } = await mount({
-    fonts: async () => ({}),
-    resourceActions: { fonts: () => <span>项目字体库</span> },
-  })
+  const { openAdd, switchTo, editor } = await mount({ resources: { fonts: { labels: async () => ({}), select: () => <span>项目字体库</span> } } })
   await act(async () => { await i18n.changeLanguage("zh") })
   switchTo("字体")
   const dialog = await openAdd("添加字体")
@@ -176,8 +180,8 @@ it("commits one isolated edit and rejects stale, invalid and unmounted picker re
   }
   const first = actions()
   const second = actions()
-  const a = await mount({ resourceActions: { sources: first.sources } })
-  const b = await mount({ resourceActions: { sources: second.sources } })
+  const a = await mount({ resources: { sources: { select: first.sources } } })
+  const b = await mount({ resources: { sources: { select: second.sources } } })
   await a.openAdd()
   const initial = first.read()
   initial.style.name = "detached"
@@ -219,10 +223,14 @@ it("commits one isolated edit and rejects stale, invalid and unmounted picker re
 it("fits the originating map after a successful pick and ignores obsolete camera requests", async () => {
   let picker!: WorkbenchResourceContext
   const { editor, openAdd } = await mount({
-    resourceActions: { sources: context => {
-      picker = context
-      return <button>Pick places</button>
-    } },
+    resources: {
+      sources: {
+        select: context => {
+        picker = context
+        return <button>Pick places</button>
+      },
+      },
+    },
   })
   await openAdd()
   const map = { fitBounds: vi.fn() } as unknown as Parameters<typeof editor.handleMapLoaded>[0]
@@ -242,22 +250,28 @@ it("lets hosts record project links after acceptance and before the draft is wri
   const links: string[] = []
   const writes: string[][] = []
   const { ui, editor, openAdd } = await mount({
-    async createStore(_changed, _confirm, _initial, { open }) {
-      const savedStyle = { version: 8 as const, id: "catalog", sources: {}, layers: [] }
-      open({ savedStyle })
-      return {
-        getLatestStyle: async () => savedStyle,
-        save(style) {
-          writes.push(links.filter(id => id in style.sources))
-          return style
-        },
-      }
+    document: {
+      async open(_changed, _confirm, _initial, { open }) {
+        const savedStyle = { version: 8 as const, id: "catalog", sources: {}, layers: [] }
+        open({ savedStyle })
+        return {
+          getLatestStyle: async () => savedStyle,
+          save(style) {
+            writes.push(links.filter(id => id in style.sources))
+            return style
+          },
+        }
+      },
     },
-    sourceLabels: (sources): Record<string, string> => "places" in sources ? { places: "Project sites" } : {},
-    resourceActions: { sources: context => {
-      picker = context
-      return <button>Browse places</button>
-    } },
+    resources: {
+      sources: {
+        labels: (sources): Record<string, string> => "places" in sources ? { places: "Project sites" } : {},
+        select: context => {
+        picker = context
+        return <button>Browse places</button>
+      },
+      },
+    },
   })
   await openAdd()
   act(() => {
@@ -274,10 +288,14 @@ it("lets hosts record project links after acceptance and before the draft is wri
 it("disables editing while the editor is unavailable and checks again on completion", async () => {
   let picker!: WorkbenchResourceContext
   const { editor, openAdd } = await mount({
-    resourceActions: { sources: context => {
-      picker = context
-      return <button disabled={!context.canEdit}>Pick source</button>
-    } },
+    resources: {
+      sources: {
+        select: context => {
+        picker = context
+        return <button disabled={!context.canEdit}>Pick source</button>
+      },
+      },
+    },
   })
   const dialog = await openAdd()
   const before = picker
@@ -307,7 +325,9 @@ it("shows native resources with no action footer when a host supplies storage on
 
 it("invalidates a picker when map-only mode or a map tool hides its panel", async () => {
   let current!: WorkbenchResourceContext
-  const { editor, openAdd } = await mount({ resourceActions: { sources: ctx => { current = ctx; return <span>Pick</span> } } })
+  const { editor, openAdd } = await mount({
+    resources: { sources: { select: ctx => { current = ctx; return <span>Pick</span> } } },
+  })
   await openAdd()
   const first = current
   act(() => editor.uiStore.getState().setPanelsVisible(false))
@@ -324,10 +344,17 @@ it("invalidates a picker when map-only mode or a map tool hides its panel", asyn
 
 it("refreshes the active font service without changing the document or another workbench", async () => {
   let context!: WorkbenchResourceContext
-  const a = await mount({ fonts: async () => ({}), resourceActions: { fonts: ctx => {
-    context = ctx
-    return <span>Project fonts</span>
-  } } })
+  const a = await mount({
+    resources: {
+      fonts: {
+        labels: async () => ({}),
+        select: ctx => {
+      context = ctx
+      return <span>Project fonts</span>
+    },
+      },
+    },
+  })
   const b = await mount()
   a.switchTo("Fonts")
   const dialog = await a.openAdd("Add font")
@@ -428,10 +455,14 @@ it("accepts project libraries through the current tab and gives the save slot on
   ] }
   const exported: StyleLibrary[] = []
   const { editor, switchTo, openAdd, ui } = await mount({
-    resourceActions: { styles: ctx => (
-      <button onClick={() => ctx.commit(addStyleLibrary(ctx.style, library))}>Add water styles</button>
-    ) },
-    styleLibrarySave: ({ library, close }) => <button onClick={() => { exported.push(library); close() }}>Send</button>,
+    resources: {
+      styles: {
+        select: ctx => (
+        <button onClick={() => ctx.commit(addStyleLibrary(ctx.style, library))}>Add water styles</button>
+      ),
+        save: ({ library, close }) => <button onClick={() => { exported.push(library); close() }}>Send</button>,
+      },
+    },
   })
   switchTo("Styles")
   const dialog = await openAdd("Add style")
@@ -454,8 +485,8 @@ it("accepts project libraries through the current tab and gives the save slot on
 }, 15000)
 
 it("reuses a library in a second workbench through the demo host", async () => {
-  const { styleLibrarySave, resourceActions } = createDemoHost()
-  const first = await mount({ styleLibrarySave })
+  const { resources } = createDemoHost()
+  const first = await mount({ resources: { styles: { save: resources?.styles?.save } } })
   first.switchTo("Styles")
   await first.ui.findByText("No styles yet.")
   expect(first.ui.queryByRole("button", { name: "Import library" })).toBeNull()
@@ -469,7 +500,7 @@ it("reuses a library in a second workbench through the demo host", async () => {
   const share = await first.openAdd("Save to project")
   fireEvent.change(share.getByRole("textbox", { name: "样式库名称" }), { target: { value: "Project water" } })
   fireEvent.click(share.getByRole("button", { name: "保存到样式库" }))
-  const second = await mount({ resourceActions })
+  const second = await mount({ resources: { styles: { select: resources?.styles?.select } } })
   second.switchTo("Styles")
   const project = await second.openAdd("Add style")
   fireEvent.click(project.getByRole("button", { name: "添加Project water" }))
@@ -532,10 +563,14 @@ it("scopes the library import slot to Add style and keeps the manual form while 
   let current!: StyleLibraryImportContext
   const library: StyleLibrary = { name: "City", presets: [{ name: "Street", type: "line", strokeColor: "orange", strokeWidth: 3 }] }
   const { switchTo, editor, openAdd } = await mount({
-    resourceActions: { styles: () => <span>Project styles</span> },
-    styleLibraryImport: context => {
-      current = context
-      return <button onClick={() => context.commit(library)}>Custom import</button>
+    resources: {
+      styles: {
+        select: () => <span>Project styles</span>,
+        import: context => {
+          current = context
+          return <button onClick={() => context.commit(library)}>Custom import</button>
+        },
+      },
     },
   })
   switchTo("Styles")
@@ -564,11 +599,15 @@ it("scopes the library import slot to Add style and keeps the manual form while 
 
 it("offers the standalone import plugin on From project without an import button in the editor", async () => {
   const { switchTo, openAdd, editor } = await mount({
-    styleLibraryImport: ({ commit }) => (
-      <button onClick={() => commit({ name: "City", presets: [
-        { name: "Trail", type: "line", strokeColor: "red", strokeWidth: 3 },
-      ] })}>Load trail</button>
-    ),
+    resources: {
+      styles: {
+        import: ({ commit }) => (
+          <button onClick={() => commit({ name: "City", presets: [
+            { name: "Trail", type: "line", strokeColor: "red", strokeWidth: 3 },
+          ] })}>Load trail</button>
+        ),
+      },
+    },
   })
   switchTo("Styles")
   const dialog = await openAdd("Add style")
@@ -634,11 +673,15 @@ it("shows all four editors with collapsed advanced fields and saves the selected
 }, 25000)
 
 it("imports all four kinds from the host, filters label and point layers, and exports the same portable styles", async () => {
-  const { resourceActions } = createDemoHost()
+  const { resources } = createDemoHost()
   const exports: StyleLibrary[] = []
   const { switchTo, openAdd, editor, ui } = await mount({
-    resourceActions,
-    styleLibrarySave: ({ library, close }) => <button onClick={() => { exports.push(library); close() }}>Save all</button>,
+    resources: {
+      styles: {
+        select: resources?.styles?.select,
+        save: ({ library, close }) => <button onClick={() => { exports.push(library); close() }}>Save all</button>,
+      },
+    },
   })
   switchTo("Styles")
   const project = await openAdd("Add style")

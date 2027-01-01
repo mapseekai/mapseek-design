@@ -27,8 +27,6 @@ export type WorkbenchCartography = {
   listModels(signal: AbortSignal): Promise<WorkbenchCartographyModel[]>
   request(input: WorkbenchCartographyRequest): Promise<Response>
   formatToolError?(error: unknown): string | undefined
-  /** @deprecated A hosted model list is selection-only. This callback is ignored. */
-  openSettings?(): void | Promise<void>
   history?: typeof browserCartographyHistory
   textAttachments?: boolean
 }

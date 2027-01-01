@@ -74,13 +74,15 @@ window.benchmark = async (count, borders, bulk, stress = false) => {
     start = tick = last = now()
   }
   const host = {
-    async createStore(_changed, _confirm, _initial, { open }) {
-      const savedStyle = JSON.parse(json)
-      open({ savedStyle })
-      return { save: s => s, getLatestStyle: async () => savedStyle }
+    document: {
+      async open(_changed, _confirm, _initial, { open }) {
+        const savedStyle = JSON.parse(json)
+        open({ savedStyle })
+        return { save: s => s, getLatestStyle: async () => savedStyle }
+      },
+      save: async () => {},
     },
-    save: async () => {},
-    toolbarActions: { primary: ctx => { editor = ctx.editor; return null } },
+    ui: { toolbar: { primary: ctx => { editor = ctx.editor; return null } } },
     rendering: { onMap(m) {
       map = m
       m.on("error", e => errors.push(String(e.error)))

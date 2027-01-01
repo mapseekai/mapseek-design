@@ -272,11 +272,12 @@ describe("App toolbar wiring", () => {
     const app = new App({
       confirm: async () => true,
       host: {
-        createStore: vi.fn(),
-        save: vi.fn(),
-        toolbarActions: {
-          primary: () => publish,
-          more: () => more,
+        document: { open: vi.fn(), save: vi.fn() },
+        ui: {
+          toolbar: {
+            primary: () => publish,
+            more: () => more,
+          },
         },
       },
     })

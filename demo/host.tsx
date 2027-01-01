@@ -86,105 +86,129 @@ export function createDemoHost(withDraft = false): WorkbenchHost {
       cartography: createMemoryRecords(),
       buffers: createMemoryRecords(),
     },
-    async createStore(_changed, confirm, _initial, { open, signal }) {
-      const restore = draft && await confirm({ title: "恢复未保存的示例草稿？", confirmText: "恢复", cancelText: "跳过" })
-      signal.throwIfAborted()
-      if (!restore) draft = undefined
-      open({ savedStyle: saved, draftStyle: draft })
-      return {
-        getLatestStyle: async () => structuredClone(draft ?? saved),
-        save(style) {
-          draft = structuredClone(style)
-          return style
-        },
-      }
-    },
-    async save(style) { saved = structuredClone(style) },
-    saved() { draft = undefined },
-    toolbarActions: {
-      primary: ({ style, canEdit }) => (
-        <Button
-          type="button"
-          size="toolbar"
-          variant="outline"
-          disabled={!canEdit}
-          onClick={() => console.info("Demo publish:", style.name ?? style.id)}
-        >
-          <IconSend data-icon="inline-start" size={14} stroke={1.75} />
-          <span className="hidden @min-[80rem]/workbench:inline">发布</span>
-        </Button>
-      ),
-      more: ({ style }) => [
-        {
-          id: "copy-id",
-          label: "复制样式 ID",
-          icon: <IconCopy size={14} stroke={1.75} />,
-          onSelect: () => { void navigator.clipboard?.writeText(style.id) },
-        },
-      ],
-    },
-    cartography: {
-      textAttachments: true,
-      async listModels(signal) {
+    document: {
+      async open(_changed, confirm, _initial, { open, signal }) {
+        const restore = draft && await confirm({ title: "恢复未保存的示例草稿？", confirmText: "恢复", cancelText: "跳过" })
         signal.throwIfAborted()
-        return [
-          { id: "quick", name: "快速配图示例", model: "quick", imageInput: false },
-          { id: "project", name: "项目配图示例", model: "sample", imageInput: false, isDefault: true },
-        ]
+        if (!restore) draft = undefined
+        open({ savedStyle: saved, draftStyle: draft })
+        return {
+          getLatestStyle: async () => structuredClone(draft ?? saved),
+          save(style) {
+            draft = structuredClone(style)
+            return style
+          },
+        }
       },
-      async request({ model, body, signal }) {
-        signal.throwIfAborted()
-        // No network or model account. Exercise both completion response formats.
-        const plan = { title: "示例方案", summary: "检查码头可读性", steps: [
-          { title: "对比度", layerIds: ["河流"], change: "使用深色圆点和白色描边" },
-        ] }
-        if (!("tools" in body)) return Response.json({
-          choices: [{ index: 0, message: { role: "assistant", content: JSON.stringify(plan) }, finish_reason: "stop" }],
-        })
-        const parts = [`${model.name}已收到配图要求。`, "在数据源面板添加码头，试试撤销和重做。"]
-        const events = parts.map((content, index) => {
-          const choice = { index: 0, delta: { content }, finish_reason: index === parts.length - 1 ? "stop" : null }
-          return "data: " + JSON.stringify({ choices: [choice] }) + "\n\n"
-        })
-        return new Response(events.join(""), { headers: { "Content-Type": "text/event-stream" } })
+      async save(style) { saved = structuredClone(style) },
+      onSaved() { draft = undefined },
+    },
+    ui: {
+      toolbar: {
+        primary: ({ style, canEdit }) => (
+          <Button
+            type="button"
+            size="toolbar"
+            variant="outline"
+            disabled={!canEdit}
+            onClick={() => console.info("Demo publish:", style.name ?? style.id)}
+          >
+            <IconSend data-icon="inline-start" size={14} stroke={1.75} />
+            <span className="hidden @min-[80rem]/workbench:inline">发布</span>
+          </Button>
+        ),
+        more: ({ style }) => [
+          {
+            id: "copy-id",
+            label: "复制样式 ID",
+            icon: <IconCopy size={14} stroke={1.75} />,
+            onSelect: () => { void navigator.clipboard?.writeText(style.id) },
+          },
+        ],
       },
     },
-    sourceLabels: { piers: "码头" },
-    styleLibrarySave: context => <ProjectStyleSave {...context} />,
-    resourceActions: {
-      styles: context => <ProjectStylePicker context={context} />,
-      sources: context => (
-        <ProjectResource
-          icon={IconDatabase} name="码头" detail="矢量数据源 · 包含 1 个点图层"
-          canEdit={context.canEdit}
-          status={context.style.sources.piers ? "已添加" : context.style.layers.some(layer => layer.id === "Piers") ? "图层重名" : undefined}
-          onAdd={() => addPlaces(context)}
-        />
-      ),
-      fonts: ({ style, canEdit, commit }) => (
-        <ProjectResource
-          icon={IconTypography} name="Noto Sans" detail="示例字体服务"
-          canEdit={canEdit} status={style.glyphs === glyphs ? "已添加" : style.glyphs ? "已配置其他服务" : undefined}
-          onAdd={() => commit({ ...style, glyphs })}
-        />
-      ),
-      icons: ({ style, canEdit, commit }) => (
-        <ProjectResource
-          icon={IconIcons} name="码头图标" detail="图标集 · 1 个图标"
-          canEdit={canEdit} status={style.sprite === sprite ? "已添加" : style.sprite ? "已配置其他图标集" : undefined}
-          onAdd={() => commit({ ...style, sprite })}
-        />
-      ),
+    services: {
+      placeSearch: {
+        attribution: "示例项目",
+        async search({ query, signal }) {
+          signal.throwIfAborted()
+          const label = "上海码头 · Pier"
+          return label.toLowerCase().includes(query.toLowerCase())
+            ? [{ label, center: [121.475, 31.232] }]
+            : []
+        },
+      },
+      cartography: {
+        textAttachments: true,
+        async listModels(signal) {
+          signal.throwIfAborted()
+          return [
+            { id: "quick", name: "快速配图示例", model: "quick", imageInput: false },
+            { id: "project", name: "项目配图示例", model: "sample", imageInput: false, isDefault: true },
+          ]
+        },
+        async request({ model, body, signal }) {
+          signal.throwIfAborted()
+          // No network or model account. Exercise both completion response formats.
+          const plan = { title: "示例方案", summary: "检查码头可读性", steps: [
+            { title: "对比度", layerIds: ["河流"], change: "使用深色圆点和白色描边" },
+          ] }
+          if (!("tools" in body)) return Response.json({
+            choices: [{ index: 0, message: { role: "assistant", content: JSON.stringify(plan) }, finish_reason: "stop" }],
+          })
+          const parts = [`${model.name}已收到配图要求。`, "在数据源面板添加码头，试试撤销和重做。"]
+          const events = parts.map((content, index) => {
+            const choice = { index: 0, delta: { content }, finish_reason: index === parts.length - 1 ? "stop" : null }
+            return "data: " + JSON.stringify({ choices: [choice] }) + "\n\n"
+          })
+          return new Response(events.join(""), { headers: { "Content-Type": "text/event-stream" } })
+        },
+      },
     },
-    request: catalogRequest,
-    async fonts(url) {
-      if (url === glyphs) return { "Noto Sans": "示例字体 · Noto Sans" }
+    resources: {
+      sources: {
+        labels: { piers: "码头" },
+        select: context => (
+          <ProjectResource
+            icon={IconDatabase} name="码头" detail="矢量数据源 · 包含 1 个点图层"
+            canEdit={context.canEdit}
+            status={context.style.sources.piers ? "已添加" : context.style.layers.some(layer => layer.id === "Piers") ? "图层重名" : undefined}
+            onAdd={() => addPlaces(context)}
+          />
+        ),
+      },
+      styles: {
+        save: context => <ProjectStyleSave {...context} />,
+        select: context => <ProjectStylePicker context={context} />,
+      },
+      fonts: {
+        select: ({ style, canEdit, commit }) => (
+          <ProjectResource
+            icon={IconTypography} name="Noto Sans" detail="示例字体服务"
+            canEdit={canEdit} status={style.glyphs === glyphs ? "已添加" : style.glyphs ? "已配置其他服务" : undefined}
+            onAdd={() => commit({ ...style, glyphs })}
+          />
+        ),
+        async labels(url) {
+          if (url === glyphs) return { "Noto Sans": "示例字体 · Noto Sans" }
+        },
+      },
+      icons: {
+        select: ({ style, canEdit, commit }) => (
+          <ProjectResource
+            icon={IconIcons} name="码头图标" detail="图标集 · 1 个图标"
+            canEdit={canEdit} status={style.sprite === sprite ? "已添加" : style.sprite ? "已配置其他图标集" : undefined}
+            onAdd={() => commit({ ...style, sprite })}
+          />
+        ),
+      },
     },
     rendering: {
-      async resolveStyle(style, { signal }) {
+      async resolveStyle(style, { signal, transformRequest }) {
         for (const [id, source] of Object.entries(style.sources)) {
           if (source.type !== "vector" || source.url !== places) continue
-          const response = await fetch(catalogRequest(source.url).url, { signal })
+          const request = await transformRequest(source.url, "Source")
+          const response = await fetch(request.url, { ...request, signal })
           const { tiles, minzoom, maxzoom, bounds } = await response.json()
           const resolved = { tiles, minzoom, maxzoom, bounds, ...source }
           delete resolved.url

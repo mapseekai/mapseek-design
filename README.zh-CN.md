@@ -42,7 +42,7 @@ bun run dev
 
 ## 地点搜索
 
-接入 `host.placeSearch` 后，工作台隐藏地点搜索设置，所有搜索和重试都只调用宿主服务。[接入示例](docs/host-integration.zh-CN.md#地点搜索)
+接入 `host.services.placeSearch` 后，工作台隐藏地点搜索设置，所有搜索和重试都只调用宿主服务。[接入示例](docs/host-integration.zh-CN.md#地点搜索)
 
 在「设置 → 地点搜索」选择服务。输入至少两个字符后按回车或点击搜索，最多显示 5 个结果。默认使用 OpenStreetMap Nominatim 公共服务，每秒最多一次请求。请遵守[公共服务使用政策](https://operations.osmfoundation.org/policies/nominatim/)。
 
@@ -54,7 +54,7 @@ bun run dev
 
 ## AI 配图
 
-独立版可从顶部 **AI 配图** 进入模型配置，保存多套 OpenAI Chat Completions 与 Anthropic Messages 配置。提供 `host.cartography` 后，面板只使用宿主模型，保留模型选择与刷新，配置管理由宿主负责。原有的 `host.assistant` 自定义面板仍可单独使用。
+独立版可从顶部 **AI 配图** 进入模型配置，保存多套 OpenAI Chat Completions 与 Anthropic Messages 配置。提供 `host.services.cartography` 后，面板只使用宿主模型，保留模型选择与刷新，配置管理由宿主负责。原有的 `host.assistant` 自定义面板仍可单独使用。
 
 - **本地隐私保护。** 模型配置和对话历史按地图与配置保存在当前浏览器中，API Key 只停留在页面内存里，不写入磁盘。图片附件不存入历史。跨域接口需允许浏览器请求。
 - **执行模式。** 可在 **直接执行**（默认，闪电图标）与 **计划模式**（路线图标）之间切换。计划模式先输出最多 12 步、带确切图层 ID 的修改方案，点击 **按计划执行** 后才开放地图工具。
@@ -97,7 +97,7 @@ const unmount = mountDesignWorkbench(document.getElementById("editor")!)
 | 参数 | 作用 |
 |---|---|
 | `container` | 承载工作台的宿主 `HTMLElement`。 |
-| `initialStyle` | 同源下无可读最近草稿时的默认样式、打开对话框中的样例样式，以及透传给 `host.createStore` 的第三个参数。 |
+| `initialStyle` | 同源下无可读最近草稿时的默认样式、打开对话框中的样例样式，以及透传给 `host.document.open` 的第三个参数。 |
 | `host` | [`WorkbenchHost`](src/workbench/components/App.tsx) 适配器，用于接管存储、资源请求、地图视图、设计助手和自定义面板。 |
 | `options` | `{ themeStorageKey?: string, standalone?: boolean }`。嵌入模式默认主题键为 `mapseek-design:embedded:theme`；仅在独占整页时传入 `standalone: true`（使用 `mapseek-design:theme`、全局快捷键和 `?style=` 链接加载）。 |
 
@@ -137,7 +137,7 @@ export default {
 
 ### 4. 项目隔离与自定义存储
 
-同源实例默认共享浏览器草稿。宿主可用 `createStore` 提供本地草稿存储，用 `save` 处理显式保存。为文档分配稳定的 `id`，用 `open({ savedStyle, draftStyle })` 一次交付已保存版本和用户确认恢复的草稿。这样用户可以撤销回已保存版本。
+同源实例默认共享浏览器草稿。宿主可用 `document.open` 提供本地草稿存储，用 `document.save` 处理显式保存。为文档分配稳定的 `id`，用 `open({ savedStyle, draftStyle })` 一次交付已保存版本和用户确认恢复的草稿。这样用户可以撤销回已保存版本。
 
 运行 `bun run dev` 并在地址末尾加上 `?host=1` 即可试用[内存宿主](demo/host.tsx)。[宿主接入指南](docs/host-integration.zh-CN.md)涵盖修订历史、异步存储、资源面板、批注隔离、渲染请求、AI 配图和旧版迁移。使用 `?host=1&draft=1` 可试用恢复草稿后的撤销。
 

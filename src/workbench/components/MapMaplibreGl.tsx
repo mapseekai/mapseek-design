@@ -50,6 +50,7 @@ function projectionTypeToCrs(projectionType?: string) {
 
 type MapMaplibreGlInternalProps = {
   placeSearch?: WorkbenchPlaceSearch
+  searchScope?: string
   rendering?: WorkbenchRendering
   renderGeneration?: number
   onSourcesResolved?(sources: StyleSpecification["sources"]): void
@@ -189,6 +190,7 @@ const MapMaplibreGlInternal: React.FC<MapMaplibreGlInternalProps> = React.memo(
     mapStyle,
     documentId,
     placeSearch,
+    searchScope,
     rendering,
     renderGeneration,
     inspectModeEnabled,
@@ -289,7 +291,7 @@ const MapMaplibreGlInternal: React.FC<MapMaplibreGlInternalProps> = React.memo(
           ref={setContainer}
           data-wd-key="maplibre:map"
         />
-        <MapSearchControl service={placeSearch} map={map} placeholder={t("Search")} />
+        <MapSearchControl key={searchScope} service={placeSearch} map={map} placeholder={t("Search")} />
         {renderFailed && (
           <div className="absolute inset-x-3 top-3 z-20 mx-auto max-w-sm bg-card">
             <Alert variant="destructive" layout="inline" className="items-center justify-between">

@@ -12,7 +12,7 @@ afterEach(async () => {
   await setWorkbenchLocale("en")
 })
 
-it("syncs host-controlled theme and locale dynamically via host.subscribe without leaking to documentElement", async () => {
+it("syncs host-controlled theme and locale dynamically via host.environment?.subscribe without leaking to documentElement", async () => {
   const root = document.createElement("div")
   document.body.append(root)
   const docDarkBefore = document.documentElement.classList.contains("dark")
@@ -26,18 +26,22 @@ it("syncs host-controlled theme and locale dynamically via host.subscribe withou
 
   const savedStyle = { version: 8 as const, id: "appearance-test", name: "Demo", sources: {}, layers: [] }
   const host: WorkbenchHost = {
-    theme: () => theme,
-    locale: () => locale,
-    subscribe(listener) {
-      listeners.add(listener)
-      return () => listeners.delete(listener)
+    environment: {
+      theme: () => theme,
+      locale: () => locale,
+      subscribe(listener) {
+        listeners.add(listener)
+        return () => listeners.delete(listener)
+      },
     },
-    async createStore(_changed, _confirm, _initial, { open }) {
-      open({ savedStyle })
-      return { save: vi.fn(), getLatestStyle: async () => savedStyle }
+    document: {
+      async open(_changed, _confirm, _initial, { open }) {
+        open({ savedStyle })
+        return { save: vi.fn(), getLatestStyle: async () => savedStyle }
+      },
+      save: vi.fn(),
     },
-    save: vi.fn(),
-    MapView: () => null,
+    rendering: { MapView: () => null },
   }
 
   let unmount!: () => void

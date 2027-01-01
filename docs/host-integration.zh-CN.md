@@ -2,13 +2,13 @@
 
 [English](host-integration.md) | 简体中文
 
-先按[安装与构建说明](../README.zh-CN.md#在宿主应用中使用编辑器)准备宿主项目。推荐直接从 npm 官方公共源安装（`bun add @mapseekai/mapseek-design@0.11.0`），无需再在宿主仓库维护离线 `vendor/*.tgz`。本地跨仓联调时，可在本仓库执行 `bun run build && bun link` 并在宿主中 `bun link @mapseekai/mapseek-design`，或通过 `npm pack --ignore-scripts` 生成临时 tarball 安装验证。从 `@mapseekai/mapseek-design/workbench` 导入类型和 `mountDesignWorkbench`。这个入口随包分发源码。请让宿主与工作台共用 React、React DOM 和 MapLibre。
+以下示例适用于本分支，已发布的 0.11.0 仍使用旧接口。联调时在本仓库运行 `bun run build && bun link`，在宿主运行 `bun link @mapseekai/mapseek-design`。从 `@mapseekai/mapseek-design/workbench` 导入挂载函数及类型，宿主和工作台共用 React、React DOM 和 MapLibre。
 
-在仓库运行 `bun run dev`，直接打开开发地址即可进入独立版。加上 `?host=1` 可打开[内存宿主](../demo/host.tsx)，加上 `?host=1&draft=1` 可试用草稿恢复。示例的文档、修订、未完成的输入、批注和会话都只保留到页面刷新。
+在仓库运行 `bun run dev`，直接打开开发地址即可进入独立版。加上 `?host=1` 可打开[内存宿主](../demo/host.tsx)，加上 `?host=1&draft=1` 可试用草稿恢复。示例的文档、修订、未完成的输入、批注和会话都只保留到页面刷新。 在宿主示例中搜索「码头」或「Pier」即可试用项目地点搜索。
 
 ## 加载和保存文档
 
-宿主只需实现 `createStore` 和 `save`。下面的示例接收服务端快照、可选的本地草稿和异步保存函数。需要刷新后恢复时，请将示例中的草稿变量接入宿主的持久化存储。
+所有分组均可选。只提供需要的能力，未接入的功能继续使用内置实现。以下示例同时接管文档打开和显式保存，也可以只提供其中一个。
 
 ```ts
 import {
@@ -24,32 +24,34 @@ function attach(
   saveRemote: (style: StyleSpecificationWithId) => Promise<void>,
 ) {
   const host: WorkbenchHost = {
-    async createStore(_changed, confirm, _initial, { open, signal }) {
-      const recover = draft && await confirm({ title: "Restore your local changes?" })
-      signal.throwIfAborted()
-      if (!recover) draft = undefined
-      open({ savedStyle, draftStyle: draft })
-      return {
-        getLatestStyle: async () => structuredClone(draft ?? savedStyle),
-        save(style) {
-          draft = structuredClone(style)
-          return style
-        },
-      }
+    document: {
+      async open(_changed, confirm, _initial, { open, signal }) {
+        const recover = draft && await confirm({ title: "Restore your local changes?" })
+        signal.throwIfAborted()
+        if (!recover) draft = undefined
+        open({ savedStyle, draftStyle: draft })
+        return {
+          getLatestStyle: async () => structuredClone(draft ?? savedStyle),
+          save(style) {
+            draft = structuredClone(style)
+            return style
+          },
+        }
+      },
+      async save(style) {
+        await saveRemote(style)
+        savedStyle = structuredClone(style)
+      },
+      onSaved() { draft = undefined },
     },
-    async save(style) {
-      await saveRemote(style)
-      savedStyle = structuredClone(style)
-    },
-    saved() { draft = undefined },
   }
   return mountDesignWorkbench(container, undefined, host)
 }
 ```
 
-1. 加载已保存版本，询问用户是否恢复草稿。两个 v8 样式必须使用同一个稳定、非空的 `id`。异步工作应使用传入的取消信号。加载失败时让创建存储的 Promise 拒绝，可通过 `loadError` 提供重试界面。
+1. 加载已保存版本，询问用户是否恢复草稿。两个 v8 样式必须使用同一个稳定、非空的 `id`。异步工作应使用传入的取消信号。加载失败时让创建存储的 Promise 拒绝，可通过 `ui.loadError` 提供重试界面。
 2. 调用一次 `open`。文档和存储可以按任意顺序到达，两者就绪后才允许编辑。恢复不同的草稿会增加一次可撤销的修改，并开启离开提醒。取消恢复或两个版本相同时保持已保存状态。加载过程不会触发保存。
-3. 存储对象的 `save` 接收防抖后的本地修改和可选的校验状态。工具栏显式保存调用 `host.save(style, map)`。保存失败或版本冲突时应抛出错误。成功后工作台更新已保存基准，仅在应答仍对应最新修订时调用 `host.saved?.()`。请按文档串行处理持久化写入，避免旧的本地写入把刚清除的草稿写回来。
+3. 存储对象的 `save` 接收防抖后的本地修改和可选的校验状态。工具栏显式保存调用 `host.document.save(style, map)`。保存失败或版本冲突时应抛出错误。成功后工作台更新已保存基准，仅在应答仍对应最新修订时调用 `host.document.onSaved?.()`。请按文档串行处理持久化写入，避免旧的本地写入把刚清除的草稿写回来。
 4. 更换项目或移除容器之前调用挂载函数返回的清理函数，取消加载，释放地图、存储和订阅。每个编辑器实例各用一个宿主对象。
 
 ## 异步工作稿、批注和会话
@@ -92,23 +94,23 @@ async function leave(unmount: () => void) {
 | `notes` | `draft` 和 `note` 分别存放未提交输入和正式的文档备注、修订备注及地图批注。确认时，在一次写入中关联草稿 ID 并清除草稿。批注和配图面板共用记录，保留 AI 引用的批注版本。接管后优先使用该集合，停用浏览器键。 |
 | `cartography` | `chats` 组列出会话，各会话 ID 下保存输入、消息和运行记录。可在原生历史面板恢复未发送的文字或查看中断记录。回看不会重发请求，历史决定不授予权限。模型 ID 应包含版本信息。该集合优先于同步历史接口。 |
 
-启用 `edits` 后，显式保存调用 `host.save(style, map, { revisionId, savedVersion, signal })`。宿主检查基准版本后提交，成功时返回 `{ version: "v2" }`。工作台在 `saves` 组记录应答。保存期间产生的新修订仍待提交。使用 `host.editAssociation.capture(style)` 和 `restore(data)` 在样式之外保存业务关联。应在调用 `commit` 前暂存新关联，以便工作台同步捕获，返回 `false` 时撤回暂存。
+启用 `edits` 后，显式保存调用 `host.document.save(style, map, { revisionId, savedVersion, signal })`。宿主检查基准版本后提交，成功时返回 `{ version: "v2" }`。工作台在 `saves` 组记录应答。保存期间产生的新修订仍待提交。使用 `host.document.editAssociation.capture(style)` 和 `restore(data)` 在样式之外保存业务关联。应在调用 `commit` 前暂存新关联，以便工作台同步捕获，返回 `false` 时撤回暂存。
 
 ### 对接持久化服务
 
 - 分别为四类记录实现 `WorkbenchRecords<T>` 的 `read`、`list`、`history` 和 `write`。公开类型为 `WorkbenchEdit`、`WorkbenchBuffer`、`WorkbenchAnnotation`、`WorkbenchChat`。每次请求都携带 `scope`、`schemaVersion: 1` 和取消信号。记录格式为 `{ id, version, updatedAt, value }`，缺失时返回 `null`。列表按从新到旧返回 `{ items, next? }`，下次请求使用游标续读。通过 `history` 保留历史版本。
 - 同一批写入必须全部成功或全部撤回。逐条核对 `expectedVersion`，预期记录不存在时传 `null`，值为 `null` 表示删除。按作用域、集合和 `operationId` 留存应答。重复请求按原顺序返回同一批结果，删除项返回 `null`。版本冲突时抛出 `new StorageConflict(latest)`。重试存储不会重跑模型或工具。工作稿发生冲突时，先复制本地修改，再重新打开远端版本。
-- 作用域应包含账号、项目和文档。无权访问时返回 `null`。通过 `host.subscribe` 的监听器通知刷新或撤权。更换文档或切换工作稿、编辑缓冲的作用域时重新挂载。键、快照、会话记录中均不得写入凭据。
+- 作用域应包含账号、项目和文档。无权访问时返回 `null`。通过 `host.environment.subscribe` 的监听器通知刷新或撤权。更换文档或切换工作稿、编辑缓冲的作用域时重新挂载。键、快照、会话记录中均不得写入凭据。
 - 可选的 `storage.files.upload` 接收带名称的 Blob，返回受控引用。`download` 校验权限后返回 Blob。授权和过期时间由服务端管理。不可用的附件会显示失效提示，继续已发送的会话时需重新附加文件。
 
 ## 外部主题与语言同步
 
-嵌入工作台本身不提供冗余的主题或语言切换按钮。通过 `host.theme`（`"light" | "dark" | "system"`）和 `host.locale`（如 `"zh-CN"`、`"zh"`、`"en"`）返回当前外观与语言，并在宿主切换时调用 `host.subscribe` 监听器通知工作台实时同步。主题类仅作用于挂载容器及其弹窗 Portal，不会影响宿主的 `document.documentElement`。也可以在 `mountDesignWorkbench` 第四个参数中传入初始 `{ theme, locale }`，或直接调用 `setWorkbenchLocale(locale)`。
+嵌入工作台本身不提供冗余的主题或语言切换按钮。通过 `host.environment.theme`（`"light" | "dark" | "system"`）和 `host.environment.locale`（如 `"zh-CN"`、`"zh"`、`"en"`）返回当前外观与语言，并在宿主切换时调用 `host.environment.subscribe` 监听器通知工作台实时同步。主题类仅作用于挂载容器及其弹窗 Portal，不会影响宿主的 `document.documentElement`。也可以在 `mountDesignWorkbench` 第四个参数中传入初始 `{ theme, locale }`，或直接调用 `setWorkbenchLocale(locale)`。
 
 ```ts
 let theme: "light" | "dark" = "light"
 let locale = "zh-CN"
-const hostThemeLocale = {
+const environment = {
   theme: () => theme,
   locale: () => locale,
   subscribe(notify: () => void) {
@@ -120,12 +122,12 @@ const hostThemeLocale = {
 
 ## 顶部工具栏扩展
 
-顶部工具栏右侧在 **保存** 之后仅预留一个主操作位（`toolbarActions.primary`，通常用于 **发布** 按钮）；内置导出（**导出** 分组下的 **样式 JSON** 与 **地图图片 PNG**）以及宿主的其余扩展操作（`toolbarActions.more`）统一收纳在 **更多操作**（`⋯`）下拉菜单中。旧版 `host.actions` 插槽已移除。
+顶部工具栏右侧在 **保存** 之后仅预留一个主操作位（`ui.toolbar.primary`，通常用于 **发布** 按钮）；内置导出（**导出** 分组下的 **样式 JSON** 与 **地图图片 PNG**）以及宿主的其余扩展操作（`ui.toolbar.more`）统一收纳在 **更多操作**（`⋯`）下拉菜单中。旧版 `host.actions` 插槽已移除。
 
 ```tsx
 import type { WorkbenchToolbarActions } from "@mapseekai/mapseek-design/workbench"
 
-const toolbarActions: WorkbenchToolbarActions = {
+const toolbar: WorkbenchToolbarActions = {
   primary: ({ style, canEdit }) => (
     <button type="button" disabled={!canEdit} onClick={() => publishStyle(style)}>
       发布
@@ -139,7 +141,7 @@ const toolbarActions: WorkbenchToolbarActions = {
 
 ## 项目资源
 
-「添加数据源」「添加字体」「添加图标」「添加样式」各自打开独立弹窗。宿主可分别提供 `resourceActions.sources`、`.fonts`、`.icons` 和 `.styles`。函数返回的 React 元素显示在默认选中的「从项目选择」页签内。可以直接渲染资源列表，也可以返回打开宿主选择器的按钮。宿主管理资源目录、权限和关联数据。「手动添加」沿用原生表单，切换页签时保留已填内容。未提供对应函数或返回 `null` 时，直接显示原生表单，不显示页签。编辑已有资源时仍打开原生编辑器。
+「添加数据源」「添加字体」「添加图标」「添加样式」各自打开独立弹窗。宿主可分别提供 `resources.sources.select`、`resources.fonts.select`、`resources.icons.select` 和 `resources.styles.select`。函数返回的 React 元素显示在默认选中的「从项目选择」页签内。可以直接渲染资源列表，也可以返回打开宿主选择器的按钮。宿主管理资源目录、权限和关联数据。「手动添加」沿用原生表单，切换页签时保留已填内容。未提供对应函数或返回 `null` 时，直接显示原生表单，不显示页签。编辑已有资源时仍打开原生编辑器。
 
 ```tsx
 import type { WorkbenchResourceContext } from "@mapseekai/mapseek-design/workbench"
@@ -159,13 +161,13 @@ function addSites({ style, canEdit, commit }: WorkbenchResourceContext) {
 
 保留选择器打开时取得的上下文。它的 `style` 是独立快照。`commit` 成功后关闭弹窗，批量添加的数据源和图层可一次撤销。离开「从项目选择」页签或关闭弹窗后，未完成的选择即失效。修订过期、面板已关闭、样式无效、内容未变或处于只读状态时返回 `false`，请让用户根据当前内容重新确认。使用外部字体目录时，通过 `setFontLabels` 传入相应的字形地址和名称映射。提交成功后，按需调用 `fitBounds([west, south, east, north], options)` 定位。保存或撤销时根据当前数据源重新匹配关联。
 
-`sourceLabels` 可传入源 ID 到名称的映射，也可以传入根据当前数据源生成映射的函数。原生列表同时显示名称和 ID。旧的 `sourceNames` 默认会隐藏由外部管理的源。为同一个 ID 显式提供 `sourceLabels` 后，列表会保留这条记录。对同一个面板，新操作入口优先于旧的 `resources` 包装器。
+`resources.sources.labels` 可传入源 ID 到名称的映射，也可以传入根据当前数据源生成映射的函数。原生列表同时显示名称和 ID。旧的 `sourceNames` 默认会隐藏由外部管理的源。为同一个 ID 显式提供 `resources.sources.labels` 后，列表会保留这条记录。
 
 ### 可复用的图层样式
 
 打开「样式库 → 添加样式」。「从项目选择」沿用数据源、字体和图标的项目资源插槽。「手动添加」提供内置表单，两个项目插槽均无内容时直接显示。在点、线、面、文字四个页签中选择类型并命名后，在「基础样式」中设置常用属性，点击线型图示即可预览。展开「高级样式」可继续调整。图层的「样式」页签只列出适用的样式。
 
-项目选择 `resourceActions.styles`、自定义导入 `styleLibraryImport`、保存 `styleLibrarySave` 和 JSON 文件共用同一份 `StyleLibrary` 格式，一个库可以同时包含四类样式。项目选择与自定义导入都显示在「从项目选择」页签中。可在内置示例地图中试用[滨江街区样式库](examples/riverfront.styles.json)。
+项目选择 `resources.styles.select`、自定义导入 `resources.styles.import`、保存 `resources.styles.save` 和 JSON 文件共用同一份 `StyleLibrary` 格式，一个库可以同时包含四类样式。项目选择与自定义导入都显示在「从项目选择」页签中。可在内置示例地图中试用[滨江街区样式库](examples/riverfront.styles.json)。
 
 ```json
 {
@@ -201,26 +203,29 @@ JSON 中的不透明度取值为 0 到 1，宽度、半径、偏移、箭头间�
 ```tsx
 import { addStyleLibrary, parseStyleLibrary, type WorkbenchHost } from "@mapseekai/mapseek-design/workbench"
 
-const slots: Pick<WorkbenchHost, "resourceActions" | "styleLibraryImport" | "styleLibrarySave"> = {
-  resourceActions: {
-    styles: ctx => <ProjectLibraries
-      disabled={!ctx.canEdit}
-      onSelect={(data: unknown) => {
-        const library = parseStyleLibrary(data)
-        return !!library && ctx.commit(addStyleLibrary(ctx.style, library))
-      }}
-    />,
+const slots: WorkbenchHost = {
+  resources: {
+    styles: {
+      select: ctx => <ProjectLibraries
+        disabled={!ctx.canEdit}
+        onSelect={(data: unknown) => {
+          const library = parseStyleLibrary(data)
+          return !!library && ctx.commit(addStyleLibrary(ctx.style, library))
+        }}
+      />,
+
+      import: ({ canEdit, commit }) =>
+        <ImportLibrary disabled={!canEdit} onImport={commit} />,
+      save: ({ library, close }) =>
+        <SaveLibrary library={library} onSuccess={close} />,
+    },
   },
-  styleLibraryImport: ({ canEdit, commit }) =>
-    <ImportLibrary disabled={!canEdit} onImport={commit} />,
-  styleLibrarySave: ({ library, close }) =>
-    <SaveLibrary library={library} onSuccess={close} />,
 }
 ```
 
-`resourceActions.styles` 使用标准项目资源上下文，`commit` 接收更新后的地图。宿主可单独提供 `styleLibraryImport`，也可让它与项目选择器一起显示。该插槽的 `commit` 接收 `StyleLibrary`，校验并导入成功后返回 `true`，整次导入可一次撤销。数据无效、重复或版本已过期时返回 `false`。离开项目页签或关闭弹窗后，原导入操作失效。
+`resources.styles.select` 使用标准项目资源上下文，`commit` 接收更新后的地图。宿主可单独提供 `resources.styles.import`，也可让它与项目选择器一起显示。该插槽的 `commit` 接收 `StyleLibrary`，校验并导入成功后返回 `true`，整次导入可一次撤销。数据无效、重复或版本已过期时返回 `false`。离开项目页签或关闭弹窗后，原导入操作失效。
 
-接入 `styleLibrarySave` 后，面板标题旁的「保存到项目」传递当前地图的全部样式，样式卡片右侧的上传按钮只传递当前样式。未接入时两个按钮均隐藏。保存插槽仅接收样式库和关闭回调。宿主负责选库、鉴权、处理同名冲突，写入成功后调用 `close()`，失败时在插槽内提示。[宿主演示](../demo/style-library.tsx)（`?host=1`）使用浏览器存储。跨设备或账号复用时，由宿主接入共享存储。
+接入 `resources.styles.save` 后，面板标题旁的「保存到项目」传递当前地图的全部样式，样式卡片右侧的上传按钮只传递当前样式。未接入时两个按钮均隐藏。保存插槽仅接收样式库和关闭回调。宿主负责选库、鉴权、处理同名冲突，写入成功后调用 `close()`，失败时在插槽内提示。[宿主演示](../demo/style-library.tsx)（`?host=1`）使用浏览器存储。跨设备或账号复用时，由宿主接入共享存储。
 
 ## 批注和范围切换
 
@@ -228,10 +233,12 @@ const slots: Pick<WorkbenchHost, "resourceActions" | "styleLibraryImport" | "sty
 let key: string | null = "notes:user-17:project-3:map-8"
 const listeners = new Set<() => void>()
 const scope = {
-  notes: { noteKey: () => key },
-  subscribe(notify: () => void) {
-    listeners.add(notify)
-    return () => listeners.delete(notify)
+  document: { notes: { noteKey: () => key } },
+  environment: {
+    subscribe(notify: () => void) {
+      listeners.add(notify)
+      return () => listeners.delete(notify)
+    },
   },
 }
 function changeOwner(nextKey: string | null) {
@@ -250,17 +257,17 @@ function changeOwner(nextKey: string | null) {
 
 | 使用方 | 调用顺序 |
 | --- | --- |
-| 编辑器元数据 | 同步调用 `host.request(url)`，用返回的地址和请求选项获取矢量 TileJSON 及精灵图的 JSON、PNG。遇到 `pmtiles://` 会用原地址直接读取归档。`host.fonts(glyphs)` 可以返回字体名称到显示名的映射，返回 `undefined` 时沿用内置字体元数据查询。 |
+| 编辑器元数据 | 与地图共用 `rendering.transformRequest(url, type, signal)`，支持异步鉴权。类型为 `Source`、`SpriteJSON`、`SpriteImage` 或 `Glyphs`。`pmtiles://` 仍直接读取原始归档。`resources.fonts.labels(glyphs)` 返回显示名称映射或 `undefined`（使用内置查询）。 |
 | 渲染样式 | 替换令牌后，工作台向 `rendering.resolveStyle` 传入独立的样式副本。同步或异步返回版本 8 样式即可。工作台继续处理标签、增量更新和相机。普通 MapLibre 样式可省略解析器。 |
 | 地图请求 | 先执行地图已有的 `options.transformRequest`，再调用 `rendering.transformRequest(url, type, signal)`。不需要改写时返回 `undefined`。改写时要包含 `url`，同名请求头以后者为准，名称不区分大小写。最后由内置资源处理器接管符合条件的 HTTP GET，包括已知 TileJSON 数据源、`SpriteJSON` 和 `SpriteImage`。瓦片、字形等其他资源继续使用改写后的请求。类型缺省值为 `Unknown`。 |
 
-解析器里的 `context.transformRequest` 只执行前两步请求转换，不包装内部协议。发起请求时传递返回的请求参数和 `context.signal`。只为匹配项目目录的地址添加授权。编辑器与地图分别发起请求，共用需要授权的服务时请同时接入两处。[示例解析器](../demo/host.tsx) 只展开指定来源，其余数据源保持原样。
+解析器里的 `context.transformRequest` 只执行前两步请求转换，不包装内部协议。发起请求时传递返回的请求参数和 `context.signal`。只为匹配项目目录的地址添加授权。[示例解析器](../demo/host.tsx) 只展开指定来源，其余数据源保持原样。
 
-收到取消信号时结束任务。新样式会取代上一次解析。仅修改绘制属性时可复用瓦片请求。资源范围变化时，更新 `rendering.scopeKey()` 并通知订阅者，相同 URL 的旧请求和元数据也会失效。可用转为字符串的递增序号表示范围。解析出错时地图会显示重试入口。`rendering.onMap(map)` 可注册监听并返回清理函数。省略 `MapView` 即可使用内置地图。
+收到取消信号时结束任务。新样式会取代上一次解析。仅修改绘制属性时可复用瓦片请求。资源范围变化时，更新 `rendering.scopeKey()` 并通知订阅者，相同 URL 的旧请求和元数据也会失效。可用转为字符串的递增序号表示范围。解析出错时地图会显示重试入口。`rendering.onMap(map)` 可注册监听并返回清理函数。省略 `rendering.MapView` 即可使用内置地图。
 
 ## 地点搜索
 
-接入 `host.placeSearch` 后，工作台隐藏地点搜索设置，所有搜索和重试都只调用宿主服务。不传该插槽时保留独立配置。将下方对象作为 `host.placeSearch` 传入，鉴权和密钥由宿主管理。可选的 `attribution` 显示在结果底部。查询已去除首尾空格，最多展示 5 条。请转发取消信号，返回 `WorkbenchPlace[]`，无匹配时返回空数组。坐标采用 WGS84 经纬度，可选的 `bbox` 按西、南、东、北排列。
+接入 `host.services.placeSearch` 后，工作台隐藏地点搜索设置，所有搜索和重试都只调用宿主服务。不传该插槽时保留独立配置。将下方对象作为 `host.services.placeSearch` 传入，鉴权和密钥由宿主管理。可选的 `attribution` 显示在结果底部。查询已去除首尾空格，最多展示 5 条。请转发取消信号，返回 `WorkbenchPlace[]`，无匹配时返回空数组。坐标采用 WGS84 经纬度，可选的 `bbox` 按西、南、东、北排列。
 
 ```ts
 import type { WorkbenchPlaceSearch } from "@mapseekai/mapseek-design/workbench"
@@ -280,13 +287,19 @@ const placeSearch: WorkbenchPlaceSearch = {
 [{"label":"Paris","center":[2.35,48.86],"bbox":[2.22,48.81,2.47,48.91]}]
 ```
 
+```ts
+mountDesignWorkbench(container, initialStyle, { services: { placeSearch } })
+```
+
+项目或用户切换时，更新 `services.placeSearch.scopeKey()` 的返回值，并通过 `environment.subscribe` 通知工作台。旧请求会取消，搜索结果和输入会清空。
+
 ## 原生 AI 配图
 
-独立运行时，用户仍在工作台内添加模型、设置 API 地址并输入密钥。挂载时传入 `host.cartography` 后，原生配图面板只列出宿主提供的模型，所有模型请求都交给宿主。工作台不会读取或更改个人模型配置，加载失败、列表为空或请求失败时也不会回退到个人模型。旧版 `openSettings` 回调已弃用，面板不再展示管理入口或调用该回调。请在宿主自己的设置页管理模型。
+独立运行时，用户仍在工作台内添加模型、设置 API 地址并输入密钥。挂载时传入 `host.services.cartography` 后，原生配图面板只列出宿主提供的模型，所有模型请求都交给宿主。工作台不会读取或更改个人模型配置，加载失败、列表为空或请求失败时也不会回退到个人模型。请在宿主自己的设置页管理模型。
 
 在本仓库运行 `bun run dev`，打开 `?host=1`。示例提供两个模拟模型，默认选中第二个。可切换模型、刷新列表并发送配图要求，回复中会显示所选模型名称。示例只返回预设文本，不需要密钥。
 
-真实接入时，将下列函数的返回值赋给 `host.cartography`。示例假设同源后台根据当前登录账号和项目返回已授权的模型数组，并提供兼容 OpenAI Chat Completions 的请求接口。后台应对每次请求重新校验模型权限，供应商密钥只保存在服务端。
+真实接入时，将下列函数的返回值赋给 `host.services.cartography`。示例假设同源后台根据当前登录账号和项目返回已授权的模型数组，并提供兼容 OpenAI Chat Completions 的请求接口。后台应对每次请求重新校验模型权限，供应商密钥只保存在服务端。
 
 ```ts
 import type { WorkbenchCartography } from "@mapseekai/mapseek-design/workbench"
@@ -324,10 +337,22 @@ function gateway(sessionKey: () => string): WorkbenchCartography {
 - 打开配图面板或点击「刷新模型列表」时调用 `listModels`。优先保留当前仍可用的模型，否则选择第一个标有 `isDefault: true` 的模型，再回退到列表首项。只有一个模型时自动选中。列表为空或加载失败时暂停发送，可在面板内重试。
 - `request({ model, body, signal, turn })` 接收当前模型和可序列化的请求体。返回 `Response`，流式响应使用 `text/event-stream`，完整响应使用 `application/json`。计划、专业分析和上下文压缩还需支持非流式请求。完整保留工具调用 ID 和参数。同一轮可能请求多次，可用共享的 `turn` 信号作为 WeakMap 的键保存续接信息。每次请求都应响应其 `signal`。失败时返回非成功 HTTP 状态，或抛出可安全展示的错误。`formatToolError` 可转换平台工具错误。
 - 推荐卡片、`@` 图层引用、授权、修订校验和撤销由工作台处理。关闭面板会停止进行中的任务并保留未发送的输入。已应用的修改仍在草稿中。启用 `textAttachments: true` 后可添加最多 3 个 UTF-8 文本附件，支持 TXT、MD、CSV 和 JSON，单个不超过 32 KiB。写入历史时会排除原始附件，模型回复仍可能引用其内容。
-- 接入宿主模型且未配置 `storage.cartography` 时，默认只在内存中保留会话。需要持久化时，实现同步的 `history.readChats`、`saveChat` 和 `deleteChat`。导出的 `browserCartographyHistory` 按模型 ID 和文档 ID 使用 localStorage，请为模型 ID 加入账号、项目和模型版本信息。切换会话时更新不含凭据的 `cartography.scopeKey()` 并通知订阅者。更换批注键也会清空内存对话和授权。宿主负责持久化历史的隔离。
+- 接入宿主模型且未配置 `storage.cartography` 时，默认只在内存中保留会话。需要持久化时，实现同步的 `history.readChats`、`saveChat` 和 `deleteChat`。导出的 `browserCartographyHistory` 按模型 ID 和文档 ID 使用 localStorage，请为模型 ID 加入账号、项目和模型版本信息。切换会话时更新不含凭据的 `services.cartography.scopeKey()` 并通知订阅者。更换批注键也会清空内存对话和授权。宿主负责持久化历史的隔离。
 
-## 从 0.4.x 升级
+## 从 0.11.0 迁移
 
-已有的三个参数的存储实现可以继续调用 `onStyleChanged`。如果通过类型化接口直接调用 `createStore`，还要传入第四个上下文参数。恢复草稿时建议用 `open`。同一文档只采用一种加载方式。直接调用可选回调时使用 `?.`。
+这是破坏性变更。旧字段不再读取。传入第三个参数时按下表分组，保留已有分组的其他成员。接入 AI 服务时优先使用原生配图界面。仅在未接入 AI 服务时使用自定义助手。
 
-可按面板逐个替换旧资源包装组件。将请求处理迁入 `rendering` 后即可移除自定义地图。提供 `cartography` 时原生面板优先于旧的 `assistant`、`toolsLabel` 和 `onPrompt`。删除构建配置中对布局、Hook 和面板的替换。独立版独占页面时省略宿主，将 `{ standalone: true }` 作为挂载函数第四个参数传入。
+| 原接口 | 新接口 |
+| --- | --- |
+| `createStore`, `save`, `saved`, `notes`, `editAssociation` | `document.open`, `document.save`, `document.onSaved`, `document.notes`, `document.editAssociation` |
+| `resourceActions.<kind>` | `resources.<kind>.select` |
+| `sourceLabels`, `fonts` | `resources.sources.labels`, `resources.fonts.labels` |
+| `styleLibraryImport`, `styleLibrarySave` | `resources.styles.import`, `resources.styles.save` |
+| `cartography`, `placeSearch` | `services.cartography`, `services.placeSearch` |
+| `request`, `MapView` | `rendering.transformRequest`, `rendering.MapView` |
+| `toolbarActions`, `assistant`, `onPrompt`, `toolsLabel`, `loadError` | `ui.toolbar`, `ui.assistant`, `ui.onPrompt`, `ui.toolsLabel`, `ui.loadError` |
+| `subscribe`, `theme`, `locale` | `environment.subscribe`, `environment.theme`, `environment.locale` |
+| `storage` | `storage` |
+
+移除旧的 `resources(editor, panel)` 包装器和 `cartography.openSettings`。请使用各资源的选择插槽，并在宿主管理模型。

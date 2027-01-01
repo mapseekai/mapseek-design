@@ -20,6 +20,11 @@ export type { WorkbenchEdit, EditRevision, WorkbenchEditAssociation, WorkbenchSa
 export type { StyleSpecificationWithId, StyleStorage } from "./lib/definitions"
 export type {
   WorkbenchDocument,
+  WorkbenchDocumentHost,
+  WorkbenchResources,
+  WorkbenchServices,
+  WorkbenchUI,
+  WorkbenchEnvironment,
   WorkbenchHost,
   WorkbenchResourceContext,
   WorkbenchStoreContext,
@@ -65,32 +70,29 @@ function WorkbenchMountShell({
   const appListenersRef = useRef(new Set<() => void>())
 
   const bridgedHost = useMemo<WorkbenchHost | undefined>(() => {
-    if (!host?.subscribe) return host
-    return new Proxy(host, {
-      get(target, prop, receiver) {
-        if (prop === "subscribe") {
-          return (listener: () => void) => {
-            appListenersRef.current.add(listener)
-            return () => {
-              appListenersRef.current.delete(listener)
-            }
-          }
-        }
-        return Reflect.get(target, prop, receiver)
+    if (!host?.environment?.subscribe) return host
+    return {
+      ...host,
+      environment: {
+        ...host.environment,
+        subscribe(listener: () => void) {
+          appListenersRef.current.add(listener)
+          return () => { appListenersRef.current.delete(listener) }
+        },
       },
-    })
+    }
   }, [host])
 
   useEffect(() => {
-    if (!host?.subscribe) return
-    return host.subscribe(() => {
+    if (!host?.environment?.subscribe) return
+    return host.environment.subscribe(() => {
       for (const listener of appListenersRef.current) listener()
       setVersion((v) => v + 1)
     })
   }, [host])
 
-  const hostTheme = host?.theme?.() ?? initialTheme
-  const hostLocale = host?.locale?.() ?? initialLocale
+  const hostTheme = host?.environment?.theme?.() ?? initialTheme
+  const hostLocale = host?.environment?.locale?.() ?? initialLocale
 
   useEffect(() => {
     if (hostLocale) {
