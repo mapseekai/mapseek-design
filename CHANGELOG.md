@@ -16,6 +16,8 @@ Release tarballs (`mapseekai-mapseek-design-<version>.tgz`) and `SHA256SUMS` are
 
 ## Unreleased
 
+- Add host demo controls for all seven integration groups and alternative scenarios.
+
 ## [0.12.0] (2027-01-01)
 
 - Breaking change. Workbench integrations use optional grouped slots with shared resource authentication and service overrides. See the [migration guide](docs/host-integration.md#migration-from-0110).

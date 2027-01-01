@@ -4,7 +4,18 @@ English | [简体中文](host-integration.zh-CN.md)
 
 Install `bun add @mapseekai/mapseek-design@0.12.0`. For local development, run `bun run build && bun link` here and `bun link @mapseekai/mapseek-design` in the host. Import types and the mount function from `@mapseekai/mapseek-design/workbench`. Share React, React DOM and MapLibre with the host.
 
-Run `bun run dev` in the repository. Open the URL without a query for the standalone editor, append `?host=1` for the [in-memory host](../demo/host.tsx), or append `?host=1&draft=1` to try recovery. The example keeps documents, revisions, incomplete inputs, notes and conversations in memory until refresh. Search for “Pier” in the hosted demo to try project place search.
+Run `bun run dev`. The default route opens the standalone editor. In the [host demo](../demo/host.tsx), use the plug button (插槽测试) to switch theme and language, refresh map/search/AI scopes, locate the pier, verify file round trips, flush pending writes and preview a formatted AI tool error. Each scenario opens in a separate tab.
+
+| Query | Test |
+| --- | --- |
+| `?host=1` | Search for “Pier”. Add a source, font, sprite and style from the project. Import 夜间交通 in the style picker and save to the project. Undo adding the pier source and inspect the linked source count. Save to advance the version. |
+| `?host=1&draft=1` | Accept or decline draft recovery. |
+| `?host=1&scenario=assistant` | Open the project assistant or send a prompt from a picked feature or note. This scenario omits managed models. |
+| `?host=1&scenario=browser` | Create a note and chat, then reload. The two async collections are omitted to exercise browser notes and synchronous chat history. |
+| `?host=1&scenario=map` | Check the custom map label and try locating the pier. |
+| `?host=1&scenario=error` | Simulate an open failure and use the recovery button to reopen the default demo. |
+
+Models, search, files and publishing are simulated. Documents and files live in page memory. Project style libraries use browser storage, as do notes and chats in the browser scenario.
 
 ## Load and save one document
 

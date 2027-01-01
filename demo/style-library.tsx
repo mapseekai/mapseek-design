@@ -128,3 +128,16 @@ export function ProjectStyleSave({ library, close }: StyleLibrarySaveContext) {
     </div>
   )
 }
+
+export function ProjectStyleImport({ canEdit, commit }: import("../src/workbench").StyleLibraryImportContext) {
+  const [failed, setFailed] = useState(false)
+  return <Item variant="outline">
+    <ItemContent>
+      <ItemTitle>外部样式库 · 夜间交通</ItemTitle>
+      <ItemDescription>{failed ? "未导入，请检查是否重复或重新打开面板" : "从模拟外部服务导入一套线路样式"}</ItemDescription>
+    </ItemContent>
+    <Button size="sm" disabled={!canEdit} onClick={() => setFailed(!commit({
+      name: "夜间交通", presets: [{ name: "夜班公交", type: "line", strokeColor: "#8B5CF6", strokeWidth: 3, lineStyle: "long-dash" }],
+    }))}>导入夜间交通</Button>
+  </Item>
+}

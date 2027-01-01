@@ -7,7 +7,7 @@ if (app) {
   const splash = document.querySelector(".loading")
   if (splash) {
     const observer = new MutationObserver(() => {
-      if (!app.querySelector(".mapseek-workbench")) return
+      if (!app.querySelector(".mapseek-workbench, [data-demo-load-error]")) return
       observer.disconnect()
       splash.classList.add("is-ready")
       splash.setAttribute("aria-hidden", "true")
@@ -18,7 +18,7 @@ if (app) {
   }
   const query = new URLSearchParams(location.search)
   const hosted = query.get("host") === "1"
-  const host = hosted ? (await import("./host")).createDemoHost(query.get("draft") === "1") : undefined
+  const host = hosted ? (await import("./host")).createDemoHost(query.get("draft") === "1", query.get("scenario") ?? "default") : undefined
   const unmount = mountDesignWorkbench(app, sampleStyle, host, { standalone: !hosted })
   import.meta.hot?.dispose(unmount)
 }
