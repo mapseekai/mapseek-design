@@ -16,6 +16,8 @@ Release tarballs (`mapseekai-mapseek-design-<version>.tgz`) and `SHA256SUMS` are
 
 ## Unreleased
 
+- Choose OpenStreetMap, Amap, Baidu, Google Places or a custom GeoJSON service for place search. Submit with Enter or the search button.
+
 ## [0.9.1] (2027-01-01)
 
 - Reduced first-open latency for advanced styling and visual filters while retaining on-demand loading and retry.

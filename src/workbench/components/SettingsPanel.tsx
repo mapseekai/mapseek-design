@@ -1,3 +1,4 @@
+import { PlaceSearchSettings } from "./PlaceSearchSettings"
 import { BufferTarget } from "./WorkbenchBuffers"
 import React, { useCallback, useMemo, useState } from "react"
 import latest from "../../style-spec"
@@ -9,6 +10,7 @@ import {
   IconCompass,
   IconCurrentLocation,
   IconMountain,
+  IconSearch,
   IconSun,
   IconX,
   type Icon,
@@ -236,6 +238,7 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
         <LayerEditorGroup
           defaultOpenIds={[]}
           sections={[
+            { id: "place-search", title: t("Place search"), icon: IconSearch, children: <PlaceSearchSettings /> },
             {
               id: "orientation",
               title: t("Advanced camera"),

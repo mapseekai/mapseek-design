@@ -11,23 +11,9 @@ import {
 } from "../ui/components/input-group"
 import { cn } from "../ui/lib/utils"
 
-type NominatimFeature = {
-  bbox?: [number | string, number | string, number | string, number | string]
-  center?: [number, number]
-  geometry?: {
-    coordinates?: unknown
-    type?: string
-  }
-  place_name?: string
-  properties?: {
-    display_name?: string
-  }
-  text?: string
-}
-
-type NominatimResponse = {
-  features?: NominatimFeature[]
-}
+import { useStore } from "zustand"
+import { useEditorUiApi } from "../lib/store/editor-ui-store"
+import { configured, providers, searchPlaces, type SearchConfig, type Place } from "../lib/place-search"
 
 type MapSearchControlProps = {
   map: Map | null
@@ -35,67 +21,20 @@ type MapSearchControlProps = {
   className?: string
 }
 
-function getFeatureLabel(feature: NominatimFeature) {
-  return feature.place_name ?? feature.properties?.display_name ?? feature.text ?? "Unnamed result"
-}
-
-function getFeatureBbox(feature: NominatimFeature): [number, number, number, number] | null {
-  if (!feature.bbox) return null
-
-  const bbox = feature.bbox.map(Number)
-  if (bbox.some((value) => Number.isNaN(value))) return null
-
-  return bbox as [number, number, number, number]
-}
-
-function getFeatureCenter(feature: NominatimFeature): [number, number] | null {
-  if (feature.center) return feature.center
-  const coordinates = feature.geometry?.coordinates
-
-  if (
-    Array.isArray(coordinates) &&
-    typeof coordinates[0] === "number" &&
-    typeof coordinates[1] === "number"
-  ) {
-    return [coordinates[0], coordinates[1]]
+export function MapSearchControl(props: MapSearchControlProps) {
+  const config = useStore(useEditorUiApi().search)
+  const [previous, setPrevious] = React.useState(config)
+  const [revision, setRevision] = React.useState(0)
+  if (previous !== config) {
+    setPrevious(config)
+    setRevision(revision + 1)
   }
-
-  const bbox = getFeatureBbox(feature)
-  if (bbox) {
-    const [west, south, east, north] = bbox
-    return [west + (east - west) / 2, south + (north - south) / 2]
-  }
-
-  return null
+  return <PlaceSearch key={revision} {...props} config={config} />
 }
 
-function normalizeFeature(feature: NominatimFeature): NominatimFeature {
-  const center = getFeatureCenter(feature)
-
-  return {
-    ...feature,
-    center: center ?? undefined,
-    place_name: getFeatureLabel(feature),
-    text: getFeatureLabel(feature),
-  }
-}
-
-async function searchPlaces(query: string, signal: AbortSignal) {
-  const request = new URL("https://nominatim.openstreetmap.org/search")
-  request.search = new URLSearchParams({
-    q: query,
-    format: "geojson",
-    limit: "5",
-  }).toString()
-
-  const response = await fetch(request, { signal })
-  if (!response.ok) throw new Error(`Search failed: HTTP ${response.status}`)
-  const geojson = (await response.json()) as NominatimResponse
-
-  return (geojson.features ?? []).map(normalizeFeature)
-}
-
-export function MapSearchControl({ map, placeholder, className }: MapSearchControlProps) {
+function PlaceSearch({ map, placeholder, className, config }: MapSearchControlProps & { config: SearchConfig }) {
+  const { provider } = config
+  const missing = !configured(config)
   const { t } = useTranslation()
   const [searched, setSearched] = React.useState(false)
   const [inputText, setInputText] = React.useState("")
@@ -110,77 +49,78 @@ export function MapSearchControl({ map, placeholder, className }: MapSearchContr
       searchButton.current?.focus()
     }
   }, [expanded])
-  const [results, setResults] = React.useState<NominatimFeature[]>([])
+  const [results, setResults] = React.useState<Place[]>([])
   const [loading, setLoading] = React.useState(false)
-  const [error, setError] = React.useState(false)
+  const [error, setError] = React.useState("")
   const [open, setOpen] = React.useState(false)
-  const currentQuery = React.useRef<string | null>(null)
-  const activeSearchRef = React.useRef<{ controller: AbortController; timeout: number }>(null)
+  const activeSearchRef = React.useRef<AbortController>(null)
 
   const cancelSearch = React.useCallback(() => {
     const active = activeSearchRef.current
     if (!active) return
-    window.clearTimeout(active.timeout)
-    active.controller.abort()
+    active.abort()
     activeSearchRef.current = null
   }, [])
 
   React.useEffect(() => cancelSearch, [cancelSearch])
 
-  const requestSearch = (text: string) => {
-    const searchQuery = text.trim()
-    if (currentQuery.current === searchQuery) return
-    currentQuery.current = searchQuery
+  const reset = () => {
     cancelSearch()
     setSearched(false)
     setLoading(false)
-    setError(false)
-
+    setError("")
     setResults([])
-    if (searchQuery.length < 2) return
+    setOpen(false)
+  }
 
+  const requestSearch = async () => {
+    const searchQuery = inputText.trim()
+    if (loading || searchQuery.length < 2) return
+    reset()
+    if (missing) {
+      setError("Configure the search provider in Settings → Place search.")
+      setOpen(true)
+      return
+    }
     const controller = new AbortController()
-    const timeout = window.setTimeout(async () => {
-      setLoading(true)
-      try {
-        const nextResults = await searchPlaces(searchQuery, controller.signal)
-        if (controller.signal.aborted) return
-        setSearched(true)
-        setResults(nextResults)
-        setOpen(true)
-      } catch (searchError) {
-        if (controller.signal.aborted) return
-        currentQuery.current = null
-        console.error(`Failed to search places with error: ${searchError}`)
-        setResults([])
-        setError(true)
-        setOpen(true)
-      } finally {
-        if (!controller.signal.aborted) {
-          activeSearchRef.current = null
-          setLoading(false)
-        }
+    activeSearchRef.current = controller
+    setLoading(true)
+    try {
+      const nextResults = await searchPlaces(config, searchQuery, controller.signal)
+      if (controller.signal.aborted) return
+      setSearched(true)
+      setResults(nextResults)
+      setOpen(true)
+    } catch (reason) {
+      if (controller.signal.aborted) return
+      setResults([])
+      setError(reason instanceof Error && reason.message === "Rate limited"
+        ? "Wait a second before searching again."
+        : "Search failed. Check your connection, key and service permissions.")
+      setOpen(true)
+    } finally {
+      if (!controller.signal.aborted) {
+        activeSearchRef.current = null
+        setLoading(false)
       }
-    }, 300)
-    activeSearchRef.current = { controller, timeout }
+    }
   }
 
   const clearSearch = () => {
-    requestSearch("")
+    reset()
     setInputText("")
-    setOpen(false)
   }
 
-  const selectResult = (feature: NominatimFeature) => {
+  const selectResult = (feature: Place) => {
     if (!map) return
 
-    const center = getFeatureCenter(feature)
+    const center = feature.center
     cancelSearch()
     setLoading(false)
-    setInputText(getFeatureLabel(feature))
+    setInputText(feature.label)
     setOpen(false)
 
-    const bbox = getFeatureBbox(feature)
+    const bbox = feature.bbox
     if (bbox) {
       const [west, south, east, north] = bbox
       map.fitBounds(
@@ -198,7 +138,7 @@ export function MapSearchControl({ map, placeholder, className }: MapSearchContr
     }
   }
 
-  const showResults = open && (results.length > 0 || error || (searched && !loading))
+  const showResults = open && (!!error || (searched && !loading))
 
   // 默认收起为图标按钮，避免常驻输入框遮挡地图注记
   if (!expanded && !inputText) {
@@ -243,18 +183,26 @@ export function MapSearchControl({ map, placeholder, className }: MapSearchContr
       <div className="rounded-md bg-card shadow-map-float">
         <InputGroup>
           <InputGroupAddon>
-            {loading ? (
-              <IconLoader2 className="animate-spin" size={14} stroke={1.75} />
-            ) : (
-              <IconSearch size={14} stroke={1.75} />
-            )}
+            <InputGroupButton aria-label={t("Search")} title={t(providers[provider])} size="icon-xs"
+              disabled={loading || inputText.trim().length < 2} onClick={requestSearch}>
+              {loading ? (
+                <IconLoader2 className="animate-spin" size={14} stroke={1.75} />
+              ) : (
+                <IconSearch size={14} stroke={1.75} />
+              )}
+            </InputGroupButton>
           </InputGroupAddon>
           <InputGroupInput
             value={inputText}
             onChange={(event) => {
               setInputText(event.target.value)
-              requestSearch(event.target.value)
-              setOpen(true)
+              if (event.target.value.trim() !== inputText.trim()) reset()
+            }}
+            onKeyDown={event => {
+              if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+                event.preventDefault()
+                void requestSearch()
+              }
             }}
             onFocus={() => {
               if (results.length > 0 || error || (searched && !loading)) setOpen(true)
@@ -284,10 +232,10 @@ export function MapSearchControl({ map, placeholder, className }: MapSearchContr
         <div className="mt-1 overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-(--elevation-popup)">
           {error ? (
             <div role="alert" className="flex flex-col gap-2 p-3">
-              <p>{t("Search failed. Check your connection and retry.")}</p>
-              <Button size="sm" variant="outline" onClick={() => requestSearch(inputText)}>
+              <p>{t(error)}</p>
+              {!missing && <Button size="sm" variant="outline" onClick={requestSearch}>
                 {t("Retry")}
-              </Button>
+              </Button>}
             </div>
           ) : (
             <ul className="max-h-64 overflow-auto p-1">
@@ -297,16 +245,20 @@ export function MapSearchControl({ map, placeholder, className }: MapSearchContr
                 </li>
               )}
               {results.map((feature, index) => (
-                <li key={`${getFeatureLabel(feature)}-${index}`}>
+                <li key={`${feature.label}-${index}`}>
                   <Button
                     type="button" variant="ghost" size="item"
                     className="w-full justify-start"
                     onClick={() => selectResult(feature)}
                   >
-                    {getFeatureLabel(feature)}
+                    {feature.label}
                   </Button>
                 </li>
               ))}
+              <li className="px-2 py-1 text-body-sm text-muted-foreground">
+                {provider === "osm" ? <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>
+                  : provider === "google" ? "Google Maps" : t(providers[provider])}
+              </li>
             </ul>
           )}
         </div>

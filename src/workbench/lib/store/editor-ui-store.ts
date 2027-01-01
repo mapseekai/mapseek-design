@@ -1,3 +1,4 @@
+import { createSearchStore } from "../place-search"
 import { createContext, useContext } from "react"
 import { createActiveColorStore, useActiveColorStore } from "./active-color-store"
 import type { VectorLayers } from "../layer-fields"
@@ -190,7 +191,7 @@ const initialState: StateCreator<EditorUiState> = (set) => ({
 })
 
 export function createEditorUiStore(colors = createActiveColorStore()) {
-  return Object.assign(create<EditorUiState>(initialState), { colors })
+  return Object.assign(create<EditorUiState>(initialState), { colors, search: createSearchStore() })
 }
 
 export type EditorUiStore = ReturnType<typeof createEditorUiStore>

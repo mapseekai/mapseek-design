@@ -40,6 +40,16 @@ bun run dev
 - 顶部栏打开 **AI 配图**、**点选要素改样式**、**批注历史** 或 **版本历史**。再次点击当前工具或按 `Esc` 退出。
 - 点击 **保存** 将草稿存在浏览器中，点击 **更多操作**（`⋯`）导出样式 JSON 或地图图片 PNG。
 
+## 地点搜索
+
+在「设置 → 地点搜索」选择服务。输入至少两个字符后按回车或点击搜索，最多显示 5 个结果。默认使用 OpenStreetMap Nominatim 公共服务，每秒最多一次请求。请遵守[公共服务使用政策](https://operations.osmfoundation.org/policies/nominatim/)。
+
+高德使用搜索 POI 2.0（Web 服务 Key），百度使用地点检索 v2（AK，可指定城市），Google 使用 Places API (New) Text Search。请确认服务授权、计费和底图展示条款允许当前用法，尤其是 Google 对非 Google 地图的展示限制。高德 GCJ-02 和百度 BD-09 坐标会近似转换到 WGS84。
+
+浏览器会记住服务选择与百度搜索区域。密钥、代理地址和自定义地址只在当前页面有效，刷新后需重新填写，不写入地图样式。直连仅使用允许浏览器调用的受限密钥。遇到跨域限制或需使用私密凭据时，填写代理接口地址（HTTPS 或同源路径），由后端添加密钥，保留原服务请求参数和响应格式。代理不会收到页面中的密钥。
+
+自定义 GeoJSON 接口接收 GET 请求，参数为 `q`、`limit=5` 和 `format=geojson`。返回 WGS84 FeatureCollection，使用 Point 经纬度和 `properties.name` 或 `properties.display_name`，可包含 `bbox`。
+
 ## AI 配图
 
 独立版可从顶部 **AI 配图** 进入模型配置，保存多套 OpenAI Chat Completions 与 Anthropic Messages 配置。提供 `host.cartography` 后，面板只使用宿主模型，保留模型选择与刷新，配置管理由宿主负责。原有的 `host.assistant` 自定义面板仍可单独使用。

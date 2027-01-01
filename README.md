@@ -40,6 +40,16 @@ Open the local URL printed by Vite. The app loads a built-in street map so you c
 - Use the top bar to open AI cartography, feature picking, annotation history, or version history. Click the active tool again or press `Esc` to exit.
 - Click **Save** to store drafts in the browser, or open **More actions** (`⋯`) to export Style JSON or a PNG map image.
 
+## Place search
+
+Choose a service under **Settings → Place search**. Enter at least two characters and press Enter or click Search for up to five matches. The default public OpenStreetMap Nominatim service is limited to one request per second. Follow its [usage policy](https://operations.osmfoundation.org/policies/nominatim/).
+
+Amap uses POI Search 2.0 (Web Service key), Baidu uses Place Search v2 (AK with optional region), and Google uses Places API (New) Text Search. Check billing and provider terms, especially Google's restrictions on displaying results on non-Google maps. GCJ-02 and BD-09 coordinates are converted approximately to WGS84.
+
+The browser remembers the provider and Baidu region. Keys and endpoint URLs stay in page memory and must be re-entered after reload. They are excluded from styles. Only use restricted keys suitable for browser requests. For private keys or CORS restrictions, enter an HTTPS or same-origin proxy endpoint. The proxy must supply credentials and preserve the native request parameters and response format. It receives no key from the editor.
+
+Custom GeoJSON endpoints receive GET parameters `q`, `limit=5` and `format=geojson`. Return a WGS84 FeatureCollection with Point coordinates, `properties.name` or `properties.display_name`, and optional `bbox`.
+
 ## AI cartography
 
 In standalone mode, use **AI cartography** to configure OpenAI Chat Completions and Anthropic Messages profiles. With `host.cartography`, the panel offers only host models for selection and refresh. The host manages configuration. Hosts with an existing custom panel can keep using `host.assistant`.

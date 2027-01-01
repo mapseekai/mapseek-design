@@ -16,6 +16,8 @@ bun add @mapseekai/mapseek-design@<version>
 
 ## 未发布
 
+- 地点搜索可选择 OpenStreetMap、高德、百度、Google Places 或自定义 GeoJSON 服务，按回车或点击搜索提交。
+
 ## [0.9.1] (2027-01-01)
 
 - 缩短首次打开高级样式和可视化筛选的等待时间，保留按需加载和失败重试。

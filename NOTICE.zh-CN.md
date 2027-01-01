@@ -19,3 +19,4 @@
 - **Maputnik 衍生部分**：工作台编辑器、部分界面组件、样式编辑模块与修订存储包含 Maputnik MIT 归属（来自 `mapseekai/mapseek` 提交 `7f67b456f` 与 `0b1bea5fd`）。许可：[LICENSES/maputnik-mit.txt](LICENSES/maputnik-mit.txt)。
 - **map-design 衍生部分**：样式编辑模块（`src/style-edit.ts`）与工作台辅助模块（`src/workbench/lib/map-design-highlight.ts`、`src/workbench/lib/map-design-picking.ts`、`src/workbench/lib/ai-style.ts`）保留对 `mapseekai/map-design` 的 Apache License 2.0 归属。许可：[LICENSES/map-design-apache-2.0.txt](LICENSES/map-design-apache-2.0.txt)。
 - **色盲模拟滤镜**：`index.html` 中的内联 SVG 色彩矩阵滤镜来自 [hail2u/color-blindness-emulation](https://github.com/hail2u/color-blindness-emulation)。
+- **gcoord 1.0.7** 用于地点搜索坐标转换。[MIT](LICENSES/gcoord-mit.txt)
