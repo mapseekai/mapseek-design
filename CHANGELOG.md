@@ -16,6 +16,8 @@ Release tarballs (`mapseekai-mapseek-design-<version>.tgz`) and `SHA256SUMS` are
 
 ## Unreleased
 
+## [0.11.0] (2027-01-01)
+
 - Set `host.placeSearch` to hide place search settings and route all searches and retries exclusively through the host.
 
 ## [0.10.0] (2027-01-01)

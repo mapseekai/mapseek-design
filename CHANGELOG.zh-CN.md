@@ -16,6 +16,8 @@ bun add @mapseekai/mapseek-design@<version>
 
 ## 未发布
 
+## [0.11.0] (2027-01-01)
+
 - 接入 `host.placeSearch` 后，工作台隐藏地点搜索设置，所有搜索和重试都只调用宿主服务。
 
 ## [0.10.0] (2027-01-01)
