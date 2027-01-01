@@ -15,6 +15,14 @@ describe("SettingsPanel", () => {
     cleanup()
   })
 
+  it("shows provider configuration only for local place search", () => {
+    const props = { mapStyle: style.emptyStyle, onStyleChanged: vi.fn() }
+    const { rerender } = render(<SettingsPanel {...props} hidePlaceSearch />)
+    expect(screen.queryByText("Place search")).toBeNull()
+    rerender(<SettingsPanel {...props} />)
+    expect(screen.getByText("Place search")).toBeTruthy()
+  })
+
   it("omits AI model settings and configures lighting, sky, terrain, and transitions via side popovers", async () => {
     const onStyleChanged = vi.fn()
     const mapStyle = {

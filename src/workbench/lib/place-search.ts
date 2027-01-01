@@ -48,6 +48,26 @@ export type Place = {
   bbox?: [number, number, number, number]
 }
 
+export type WorkbenchPlaceSearch = {
+  attribution?: string
+  /** Return WGS84 longitude/latitude pairs and optional [west, south, east, north] bounds. */
+  search(request: { query: string; limit: number; signal: AbortSignal }): Promise<readonly Place[]>
+}
+
+export async function searchHostPlaces(service: WorkbenchPlaceSearch, query: string, signal: AbortSignal) {
+  const limit = 5
+  const results = await service.search({ query, limit, signal })
+  return results.slice(0, limit).map(({ label, center, bbox }) => {
+    if (typeof label !== "string" || !label.trim() || !Array.isArray(center) ||
+        center.length !== 2 || !point(...center)) throw Error("Invalid place")
+    if (bbox !== undefined && (!Array.isArray(bbox) || bbox.length !== 4 ||
+        !point(bbox[0], bbox[1]) || !point(bbox[2], bbox[3]) || bbox[1] > bbox[3])) {
+      throw Error("Invalid bounds")
+    }
+    return { label, center, bbox }
+  })
+}
+
 function point(x: unknown, y: unknown): [number, number] | undefined {
   if (typeof x === "number" && typeof y === "number" && Math.abs(x) <= 180 && Math.abs(y) <= 90) return [x, y]
 }

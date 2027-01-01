@@ -38,6 +38,7 @@ import type { StyleFieldSpec, StyleSpecRoot } from "../../style-spec-types"
 
 import { MapResources, MapResourcesContext } from "../lib/map-resources"
 import type { WorkbenchRendering } from "../lib/workbench-rendering"
+import type { WorkbenchPlaceSearch } from "../lib/place-search"
 import type { WorkbenchCartography } from "../lib/workbench-cartography"
 import type { Theme as WorkbenchTheme } from "../ui/components/theme-provider"
 import MapMaplibreGl from "./MapMaplibreGl"
@@ -258,6 +259,7 @@ export type WorkbenchResourceContext = {
 
 export type WorkbenchHost = {
   storage?: WorkbenchStorage
+  placeSearch?: WorkbenchPlaceSearch
   rendering?: WorkbenchRendering
   cartography?: WorkbenchCartography
   notes?: WorkbenchNotes
@@ -1923,6 +1925,7 @@ export class App extends React.Component<AppProps, AppState> {
     const displayedMapStyle = this.state.historyPreview || dirtyMapStyle || this.state.layerPreview || mapStyle
 
     const mapProps = {
+      placeSearch: this.props.host?.placeSearch,
       rendering: this.props.host?.rendering,
       renderGeneration: this.renderGeneration,
       mapStyle: displayedMapStyle,
@@ -2113,6 +2116,7 @@ export class App extends React.Component<AppProps, AppState> {
         case "settings":
           return (
             <SettingsPanel
+              hidePlaceSearch={!!host?.placeSearch}
               mapStyle={mapStyle}
               onUseCurrentView={this.getMapLibreMap() ? this.applyCurrentView : undefined}
               onStyleChanged={this.onStyleChanged}

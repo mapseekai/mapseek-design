@@ -16,6 +16,8 @@ Release tarballs (`mapseekai-mapseek-design-<version>.tgz`) and `SHA256SUMS` are
 
 ## Unreleased
 
+- Set `host.placeSearch` to hide place search settings and route all searches and retries exclusively through the host.
+
 ## [0.10.0] (2027-01-01)
 
 - Choose OpenStreetMap, Amap, Baidu, Google Places or a custom GeoJSON service for place search. Submit with Enter or the search button.

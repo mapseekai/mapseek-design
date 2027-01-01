@@ -42,6 +42,8 @@ Open the local URL printed by Vite. The app loads a built-in street map so you c
 
 ## Place search
 
+Set `host.placeSearch` to hide place search settings and route all searches and retries exclusively through the host. [Integration example](docs/host-integration.md#place-search)
+
 Choose a service under **Settings → Place search**. Enter at least two characters and press Enter or click Search for up to five matches. The default public OpenStreetMap Nominatim service is limited to one request per second. Follow its [usage policy](https://operations.osmfoundation.org/policies/nominatim/).
 
 Amap uses POI Search 2.0 (Web Service key), Baidu uses Place Search v2 (AK with optional region), and Google uses Places API (New) Text Search. Check billing and provider terms, especially Google's restrictions on displaying results on non-Google maps. GCJ-02 and BD-09 coordinates are converted approximately to WGS84.

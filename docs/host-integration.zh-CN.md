@@ -258,6 +258,28 @@ function changeOwner(nextKey: string | null) {
 
 收到取消信号时结束任务。新样式会取代上一次解析。仅修改绘制属性时可复用瓦片请求。资源范围变化时，更新 `rendering.scopeKey()` 并通知订阅者，相同 URL 的旧请求和元数据也会失效。可用转为字符串的递增序号表示范围。解析出错时地图会显示重试入口。`rendering.onMap(map)` 可注册监听并返回清理函数。省略 `MapView` 即可使用内置地图。
 
+## 地点搜索
+
+接入 `host.placeSearch` 后，工作台隐藏地点搜索设置，所有搜索和重试都只调用宿主服务。不传该插槽时保留独立配置。将下方对象作为 `host.placeSearch` 传入，鉴权和密钥由宿主管理。可选的 `attribution` 显示在结果底部。查询已去除首尾空格，最多展示 5 条。请转发取消信号，返回 `WorkbenchPlace[]`，无匹配时返回空数组。坐标采用 WGS84 经纬度，可选的 `bbox` 按西、南、东、北排列。
+
+```ts
+import type { WorkbenchPlaceSearch } from "@mapseekai/mapseek-design/workbench"
+
+const placeSearch: WorkbenchPlaceSearch = {
+  attribution: "Project places",
+  async search({ query, limit, signal }) {
+    const params = new URLSearchParams({ q: query, limit: String(limit) })
+    const response = await fetch(`/api/places?${params}`, { signal })
+    if (!response.ok) throw new Error("Search failed")
+    return response.json()
+  },
+}
+```
+
+```json
+[{"label":"Paris","center":[2.35,48.86],"bbox":[2.22,48.81,2.47,48.91]}]
+```
+
 ## 原生 AI 配图
 
 独立运行时，用户仍在工作台内添加模型、设置 API 地址并输入密钥。挂载时传入 `host.cartography` 后，原生配图面板只列出宿主提供的模型，所有模型请求都交给宿主。工作台不会读取或更改个人模型配置，加载失败、列表为空或请求失败时也不会回退到个人模型。旧版 `openSettings` 回调已弃用，面板不再展示管理入口或调用该回调。请在宿主自己的设置页管理模型。

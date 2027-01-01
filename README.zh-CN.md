@@ -42,6 +42,8 @@ bun run dev
 
 ## 地点搜索
 
+接入 `host.placeSearch` 后，工作台隐藏地点搜索设置，所有搜索和重试都只调用宿主服务。[接入示例](docs/host-integration.zh-CN.md#地点搜索)
+
 在「设置 → 地点搜索」选择服务。输入至少两个字符后按回车或点击搜索，最多显示 5 个结果。默认使用 OpenStreetMap Nominatim 公共服务，每秒最多一次请求。请遵守[公共服务使用政策](https://operations.osmfoundation.org/policies/nominatim/)。
 
 高德使用搜索 POI 2.0（Web 服务 Key），百度使用地点检索 v2（AK，可指定城市），Google 使用 Places API (New) Text Search。请确认服务授权、计费和底图展示条款允许当前用法，尤其是 Google 对非 Google 地图的展示限制。高德 GCJ-02 和百度 BD-09 坐标会近似转换到 WGS84。

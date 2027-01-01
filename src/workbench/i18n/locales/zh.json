@@ -1003,6 +1003,7 @@
   "Keys and URLs stay in page memory. Use a restricted browser key or a proxy that supplies its own key.": "密钥和地址仅在当前页面有效。请使用受限的浏览器密钥，或填写由服务端提供密钥的代理地址。",
   "Configure the search provider in Settings → Place search.": "请在「设置 → 地点搜索」中配置密钥或有效的接口地址。",
   "Wait a second before searching again.": "请间隔一秒后再搜索。",
+  "Place search failed. Please retry.": "地点搜索失败，请重试。",
   "Search failed. Check your connection, key and service permissions.": "搜索失败，请检查网络连接、密钥和服务权限。",
   "Source ID must be nonempty and unique.": "数据源 ID 不能为空或重复。",
   "Remove source references first: {{references}}": "请先移除这些引用：{{references}}",

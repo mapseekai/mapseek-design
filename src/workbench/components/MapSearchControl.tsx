@@ -13,7 +13,7 @@ import { cn } from "../ui/lib/utils"
 
 import { useStore } from "zustand"
 import { useEditorUiApi } from "../lib/store/editor-ui-store"
-import { configured, providers, searchPlaces, type SearchConfig, type Place } from "../lib/place-search"
+import { configured, providers, searchHostPlaces, searchPlaces, type WorkbenchPlaceSearch, type SearchConfig, type Place } from "../lib/place-search"
 
 type MapSearchControlProps = {
   map: Map | null
@@ -21,20 +21,35 @@ type MapSearchControlProps = {
   className?: string
 }
 
-export function MapSearchControl(props: MapSearchControlProps) {
+export function MapSearchControl({ service, ...props }: MapSearchControlProps & { service?: WorkbenchPlaceSearch }) {
+  return service
+    ? <SearchSession {...props} service={service} />
+    : <LocalSearch {...props} />
+}
+
+function LocalSearch(props: MapSearchControlProps) {
   const config = useStore(useEditorUiApi().search)
+  return <SearchSession {...props} config={config} />
+}
+
+type SearchProps = MapSearchControlProps & (
+  | { service: WorkbenchPlaceSearch; config?: never }
+  | { config: SearchConfig; service?: never }
+)
+
+function SearchSession(props: SearchProps) {
+  const config = props.service ?? props.config
   const [previous, setPrevious] = React.useState(config)
   const [revision, setRevision] = React.useState(0)
   if (previous !== config) {
     setPrevious(config)
     setRevision(revision + 1)
   }
-  return <PlaceSearch key={revision} {...props} config={config} />
+  return <PlaceSearch key={revision} {...props} />
 }
 
-function PlaceSearch({ map, placeholder, className, config }: MapSearchControlProps & { config: SearchConfig }) {
-  const { provider } = config
-  const missing = !configured(config)
+function PlaceSearch({ map, placeholder, className, config, service }: SearchProps) {
+  const missing = config && !configured(config)
   const { t } = useTranslation()
   const [searched, setSearched] = React.useState(false)
   const [inputText, setInputText] = React.useState("")
@@ -86,7 +101,9 @@ function PlaceSearch({ map, placeholder, className, config }: MapSearchControlPr
     activeSearchRef.current = controller
     setLoading(true)
     try {
-      const nextResults = await searchPlaces(config, searchQuery, controller.signal)
+      const nextResults = service
+        ? await searchHostPlaces(service, searchQuery, controller.signal)
+        : await searchPlaces(config, searchQuery, controller.signal)
       if (controller.signal.aborted) return
       setSearched(true)
       setResults(nextResults)
@@ -94,9 +111,9 @@ function PlaceSearch({ map, placeholder, className, config }: MapSearchControlPr
     } catch (reason) {
       if (controller.signal.aborted) return
       setResults([])
-      setError(reason instanceof Error && reason.message === "Rate limited"
-        ? "Wait a second before searching again."
-        : "Search failed. Check your connection, key and service permissions.")
+      if (service) setError("Place search failed. Please retry.")
+      else if (reason instanceof Error && reason.message === "Rate limited") setError("Wait a second before searching again.")
+      else setError("Search failed. Check your connection, key and service permissions.")
       setOpen(true)
     } finally {
       if (!controller.signal.aborted) {
@@ -138,6 +155,7 @@ function PlaceSearch({ map, placeholder, className, config }: MapSearchControlPr
     }
   }
 
+  const sourceLabel = service ? service.attribution : t(providers[config.provider])
   const showResults = open && (!!error || (searched && !loading))
 
   // 默认收起为图标按钮，避免常驻输入框遮挡地图注记
@@ -183,7 +201,7 @@ function PlaceSearch({ map, placeholder, className, config }: MapSearchControlPr
       <div className="rounded-md bg-card shadow-map-float">
         <InputGroup>
           <InputGroupAddon>
-            <InputGroupButton aria-label={t("Search")} title={t(providers[provider])} size="icon-xs"
+            <InputGroupButton aria-label={t("Search")} title={sourceLabel || placeholder} size="icon-xs"
               disabled={loading || inputText.trim().length < 2} onClick={requestSearch}>
               {loading ? (
                 <IconLoader2 className="animate-spin" size={14} stroke={1.75} />
@@ -255,10 +273,10 @@ function PlaceSearch({ map, placeholder, className, config }: MapSearchControlPr
                   </Button>
                 </li>
               ))}
-              <li className="px-2 py-1 text-body-sm text-muted-foreground">
-                {provider === "osm" ? <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>
-                  : provider === "google" ? "Google Maps" : t(providers[provider])}
-              </li>
+              {sourceLabel && <li className="px-2 py-1 text-body-sm text-muted-foreground">
+                {config?.provider === "osm" ? <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>
+                  : config?.provider === "google" ? "Google Maps" : sourceLabel}
+              </li>}
             </ul>
           )}
         </div>

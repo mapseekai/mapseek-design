@@ -258,6 +258,28 @@ The editor keeps the original style for editing, undo, save and JSON export. Onl
 
 Cancel work on abort. A new style supersedes the previous resolution. Ordinary paint edits can reuse tile requests. Change `rendering.scopeKey()` and notify subscribers to invalidate old requests and cached metadata, even for identical URLs. Use an opaque generation number encoded as a string. A resolver error offers a retry on the map. `rendering.onMap(map)` can install listeners and return a cleanup function. Leave `MapView` unset to retain the built-in map.
 
+## Place search
+
+Set `host.placeSearch` to hide place search settings and route all searches and retries exclusively through the host. Omit the slot to keep local configuration. Pass the object below as `host.placeSearch` and manage authentication in the host. Optional `attribution` appears below the results. Queries are trimmed and the control displays up to five results. Forward the abort signal and return a `WorkbenchPlace[]`, empty for no matches. Use WGS84 longitude and latitude with optional `bbox` in west, south, east, north order.
+
+```ts
+import type { WorkbenchPlaceSearch } from "@mapseekai/mapseek-design/workbench"
+
+const placeSearch: WorkbenchPlaceSearch = {
+  attribution: "Project places",
+  async search({ query, limit, signal }) {
+    const params = new URLSearchParams({ q: query, limit: String(limit) })
+    const response = await fetch(`/api/places?${params}`, { signal })
+    if (!response.ok) throw new Error("Search failed")
+    return response.json()
+  },
+}
+```
+
+```json
+[{"label":"Paris","center":[2.35,48.86],"bbox":[2.22,48.81,2.47,48.91]}]
+```
+
 ## Native AI cartography
 
 Standalone users still add models, configure endpoints and enter API keys in the editor. Supply `host.cartography` at mount to have the native panel list only host models and send all model requests through the host. The panel leaves local profiles untouched. An empty list, failed refresh or failed request never switches to a personal model. The legacy `openSettings` callback is deprecated and ignored. Manage models in the host application.

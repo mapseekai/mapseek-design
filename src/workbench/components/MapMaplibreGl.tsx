@@ -20,6 +20,7 @@ import { MapControls } from "../ui/blocks/map-controls/index"
 import { MapCoordinateStatus } from "../ui/blocks/map-coordinate-status/index"
 import { useMapInstance } from "../hooks/use-map-instance"
 import { useMapInspect } from "../hooks/use-map-inspect"
+import type { WorkbenchPlaceSearch } from "../lib/place-search"
 import { MapSearchControl } from "./MapSearchControl"
 import type { WorkbenchRendering } from "../lib/workbench-rendering"
 import { Alert } from "../ui/components/alert"
@@ -48,6 +49,7 @@ function projectionTypeToCrs(projectionType?: string) {
 }
 
 type MapMaplibreGlInternalProps = {
+  placeSearch?: WorkbenchPlaceSearch
   rendering?: WorkbenchRendering
   renderGeneration?: number
   onSourcesResolved?(sources: StyleSpecification["sources"]): void
@@ -186,6 +188,7 @@ const MapMaplibreGlInternal: React.FC<MapMaplibreGlInternalProps> = React.memo(
     onLayerSelect,
     mapStyle,
     documentId,
+    placeSearch,
     rendering,
     renderGeneration,
     inspectModeEnabled,
@@ -286,7 +289,7 @@ const MapMaplibreGlInternal: React.FC<MapMaplibreGlInternalProps> = React.memo(
           ref={setContainer}
           data-wd-key="maplibre:map"
         />
-        <MapSearchControl map={map} placeholder={t("Search")} />
+        <MapSearchControl service={placeSearch} map={map} placeholder={t("Search")} />
         {renderFailed && (
           <div className="absolute inset-x-3 top-3 z-20 mx-auto max-w-sm bg-card">
             <Alert variant="destructive" layout="inline" className="items-center justify-between">

@@ -15,10 +15,10 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-function openSearch() {
+function openSearch(service?: import("../lib/place-search").WorkbenchPlaceSearch) {
   const flyTo = vi.fn()
   const map = { flyTo, getZoom: () => 13 } as unknown as Map
-  render(<MapSearchControl map={map} placeholder="Find a place" />)
+  render(<MapSearchControl service={service} map={map} placeholder="Find a place" />)
   fireEvent.click(screen.getByRole("button", { name: "Find a place" }))
   const input = screen.getByRole<HTMLInputElement>("textbox", { name: "Find a place" })
   return {
@@ -170,4 +170,36 @@ it("switches providers from Settings, cancels the pending search and keeps keys 
   expect(screen.getByLabelText<HTMLInputElement>("AK").value).toBe("")
   expect(fetchPlaces).toHaveBeenCalledTimes(1)
   localStorage.removeItem("mapseek-design:place-search")
+})
+
+it("keeps requests and retries on the host service and locates its results", async () => {
+  vi.stubGlobal("fetch", vi.fn())
+  const search = vi.fn()
+    .mockRejectedValueOnce(Error("private service details"))
+    .mockResolvedValueOnce([])
+    .mockResolvedValueOnce([{ label: "Bad", center: [2, 100] }])
+    .mockResolvedValueOnce([{ label: "Host Paris", center: [2, 48] }])
+  const { enter, flyTo } = openSearch({ search, attribution: "Project places" })
+  enter(" Paris ")
+  expect((await screen.findByRole("alert")).textContent).toContain("Place search failed")
+  expect(search).toHaveBeenCalledWith({ query: "Paris", limit: 5, signal: expect.any(AbortSignal) })
+  fireEvent.click(screen.getByRole("button", { name: "Retry" }))
+  await screen.findByText("No results found.")
+  enter("Paris")
+  await screen.findByRole("alert")
+  fireEvent.click(screen.getByRole("button", { name: "Retry" }))
+  const result = await screen.findByRole("button", { name: "Host Paris" })
+  expect(screen.getByText("Project places")).toBeTruthy()
+  expect(screen.queryByText(/OpenStreetMap/)).toBeNull()
+  fireEvent.click(result)
+  expect(flyTo).toHaveBeenCalledWith(expect.objectContaining({ center: [2, 48] }))
+  expect(fetch).not.toHaveBeenCalled()
+})
+
+it("aborts pending host requests when the service is removed", () => {
+  const request = vi.fn((_options: { signal: AbortSignal }) => new Promise<never>(() => {}))
+  const { enter } = openSearch({ search: request })
+  enter("Paris")
+  cleanup()
+  expect(request.mock.calls[0][0].signal.aborted).toBe(true)
 })

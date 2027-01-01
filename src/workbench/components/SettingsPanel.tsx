@@ -37,6 +37,7 @@ import type { OnStyleChangedCallback, StyleSpecificationWithId } from "../lib/de
 import type { StyleFieldSpec, StyleSpecRoot } from "../../style-spec-types"
 
 export type SettingsPanelProps = {
+  hidePlaceSearch?: boolean
   mapStyle: StyleSpecificationWithId
   onStyleChanged: OnStyleChangedCallback
   onUseCurrentView?(): void
@@ -125,6 +126,7 @@ function EffectSettingPopover({
 }
 
 const SettingsPanel: React.FC<SettingsPanelProps> = ({
+  hidePlaceSearch,
   mapStyle,
   onStyleChanged,
   onUseCurrentView,
@@ -238,7 +240,9 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
         <LayerEditorGroup
           defaultOpenIds={[]}
           sections={[
-            { id: "place-search", title: t("Place search"), icon: IconSearch, children: <PlaceSearchSettings /> },
+            ...(hidePlaceSearch ? [] : [
+              { id: "place-search", title: t("Place search"), icon: IconSearch, children: <PlaceSearchSettings /> },
+            ]),
             {
               id: "orientation",
               title: t("Advanced camera"),

@@ -6,6 +6,7 @@ import "./ui/styles/globals.css"
 import "./styles/editor-overrides.css"
 import { setWorkbenchLocale } from "./i18n"
 import App, { type WorkbenchHost } from "./components/App"
+export type { WorkbenchPlaceSearch, Place as WorkbenchPlace } from "./lib/place-search"
 export { setWorkbenchLocale } from "./i18n"
 export type { Theme as WorkbenchTheme } from "./ui/components/theme-provider"
 export {
