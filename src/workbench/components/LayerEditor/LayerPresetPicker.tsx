@@ -33,10 +33,10 @@ function StrokePicker({ layer, onChange }: { layer: FillLayerSpecification; onCh
         setOpen(next)
       }}>
         <PickerTrigger variant="field" aria-label={t("Edit border")}>
-          <PresetSwatch type="line" preset={stroke} />
-          <span className="min-w-0 flex-1 truncate text-start">{stroke.strokeColor}</span>
-          <span className="shrink-0 tabular-nums">{stroke.strokeWidth} px</span>
-          <IconChevronDown className="size-3.5 shrink-0" />
+          <PresetSwatch type="line" preset={stroke} size="sm" />
+          <span className="min-w-0 flex-1 truncate text-start font-mono">{stroke.strokeColor}</span>
+          <span className="shrink-0 tabular-nums text-muted-foreground">{stroke.strokeWidth} px</span>
+          <IconChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
         </PickerTrigger>
         {draft && (
           <PopoverContent align="end">
@@ -83,9 +83,9 @@ export function LayerPresetPicker({ metadata, layer, sourceType, onChange }: Pro
         <div className="flex min-w-0 items-center gap-2">
           <Popover open={open} onOpenChange={next => { setOpen(next); setSearch("") }}>
             <PickerTrigger variant="field" aria-label={t("Choose a style")}>
-              {current ? <PresetSwatch type={type} preset={current} /> : <IconPalette className="size-4 shrink-0" />}
+              {current ? <PresetSwatch type={type} preset={current} size="sm" /> : <IconPalette className="size-4 shrink-0 text-muted-foreground" />}
               <span className="min-w-0 flex-1 truncate text-start">{current?.name ?? t("Choose a style")}</span>
-              <IconChevronDown className="size-3.5 shrink-0" />
+              <IconChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
             </PickerTrigger>
             <PopoverContent align="end" aria-label={t("Style library")}>
               {presets.length > 0 && (
@@ -97,14 +97,16 @@ export function LayerPresetPicker({ metadata, layer, sourceType, onChange }: Pro
                   </p>
                 </>
               )}
-              <div className="flex max-h-64 flex-col gap-1 overflow-y-auto">
+              <div className="flex max-h-64 flex-col gap-0.5 overflow-y-auto">
                 {matches.map(preset => (
-                  <Button key={preset.id} type="button" variant="menu" size="menu" selected={preset === current}
+                  <Button key={preset.id} type="button" variant="menu" size="menu" motion="none" selected={preset === current}
                     aria-pressed={preset === current} onClick={() => { onChange(applyPreset(layer, preset)); setOpen(false) }}>
                     <PresetSwatch type={type} preset={preset} />
                     <span className="min-w-0 flex-1 truncate text-start">{preset.name}</span>
                     <span className="text-body-sm tabular-nums text-muted-foreground">{sizeLabel(preset)}</span>
-                    {preset === current && <IconCheck aria-hidden />}
+                    <span className="flex size-4 shrink-0 items-center justify-center text-primary">
+                      {preset === current && <IconCheck aria-hidden />}
+                    </span>
                   </Button>
                 ))}
                 {!matches.length && (

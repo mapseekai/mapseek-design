@@ -5,6 +5,7 @@ import {
   type LineStroke, type StylePreset, type PresetType, type LineStyle,
 } from "../lib/style-preset"
 import { useEditorUiStore } from "../lib/store/editor-ui-store"
+import { cn } from "../ui/lib/utils"
 
 export const typeLabels = {
   point: "Point style", line: "Line style", fill: "Area style", text: "Text style",
@@ -39,39 +40,73 @@ export function LineSample({ kind, dashArray }: { kind: LineStyle; dashArray: nu
 }
 
 type Preview = StylePreset | (LineStroke & { type?: undefined; fillColor?: string })
+type SwatchSize = "sm" | "md" | "lg"
 
-export function PresetSwatch({ preset, type, large = false }: {
+const swatchSizeClasses: Record<SwatchSize, string> = {
+  sm: "size-5 shrink-0 rounded-sm",
+  md: "size-7 shrink-0 rounded-sm",
+  lg: "h-20 w-full rounded-md",
+}
+
+function hasAlphaColor(value?: string) {
+  if (!value) return false
+  const trimmed = value.trim()
+  return /^#(?:[0-9a-f]{4}|[0-9a-f]{8})$/i.test(trimmed) || /\b(?:rgba|hsla)\s*\(|\btransparent\b|\//i.test(trimmed)
+}
+
+function hasTransparency(preset: Preview) {
+  if (preset.type === "text") {
+    return (preset.textOpacity !== undefined && preset.textOpacity < 1) ||
+      hasAlphaColor(preset.textColor) ||
+      hasAlphaColor(preset.haloColor)
+  }
+  return (preset.strokeOpacity !== undefined && preset.strokeOpacity < 1) ||
+    ("fillOpacity" in preset && preset.fillOpacity !== undefined && preset.fillOpacity < 1) ||
+    hasAlphaColor(preset.strokeColor) ||
+    ("fillColor" in preset && hasAlphaColor(preset.fillColor))
+}
+
+export function PresetSwatch({ preset, type, size = "md" }: {
   preset: Preview
   type?: PresetType
-  large?: boolean
+  size?: SwatchSize
 }) {
   const { t } = useTranslation()
   const key = useId()
   const pattern = "fillPattern" in preset ? preset.fillPattern : undefined
   const sprite = useEditorUiStore(state => pattern ? state.spritePreviews[pattern] : undefined)
   const shape = type ?? preset.type ?? "fill"
-  const w = large ? 284 : 34
-  const h = large ? 76 : 30
+  const large = size === "lg"
+  const w = large ? 284 : 24
+  const h = large ? 76 : 24
+  const showCheckerboard = hasTransparency(preset) || Boolean(sprite)
   const frame = {
     viewBox: [0, 0, w, h].join(" "),
-    className: large ? "sprite-preview h-20 w-full rounded-md" : "sprite-preview size-7 shrink-0 rounded-sm",
+    "data-slot": "preset-swatch",
+    className: cn(
+      "ring-1 ring-inset ring-border/70",
+      showCheckerboard ? "bg-card bg-checkerboard dark:bg-checkerboard-dark" : "bg-muted/60",
+      swatchSizeClasses[size],
+    ),
     "aria-hidden": true,
   }
   if (preset.type === "text") {
-    const size = large ? Math.min(36, preset.textSize) : 16
+    const fontSize = large ? Math.min(36, preset.textSize) : 12
     return (
       <svg {...frame}>
         <text x="50%" y="50%" textAnchor="middle" dominantBaseline="central" paintOrder="stroke"
           transform={large ? "rotate(" + (preset.textRotate ?? 0) + " 142 38)" : undefined}
-          fontSize={size} fontFamily={preset.textFont?.join(",")} letterSpacing={(preset.letterSpacing ?? 0) * size}
-          stroke={safeColor(preset.haloColor)} strokeWidth={Math.min(large ? 12 : 4, (preset.haloWidth ?? 0) * 2)}
+          fontSize={fontSize} fontFamily={preset.textFont?.join(",")} letterSpacing={(preset.letterSpacing ?? 0) * fontSize}
+          stroke={safeColor(preset.haloColor)} strokeWidth={Math.min(large ? 12 : 3, (preset.haloWidth ?? 0) * (large ? 2 : 1.5))}
           fill={safeColor(preset.textColor)} opacity={preset.textOpacity} strokeLinejoin="round">
           {large ? t("Riverside Park") : "Aa"}
         </text>
       </svg>
     )
   }
-  const width = Math.min(large ? 12 : 3, preset.strokeWidth)
+  const width = preset.strokeWidth > 0
+    ? Math.min(large ? 12 : 2.5, large ? preset.strokeWidth : Math.max(1.25, preset.strokeWidth))
+    : 0
   const color = safeColor(preset.strokeColor)
   const fill = "fillColor" in preset ? safeColor(preset.fillColor) : "none"
   const fillOpacity = "fillOpacity" in preset ? preset.fillOpacity : undefined
@@ -83,7 +118,7 @@ export function PresetSwatch({ preset, type, large = false }: {
     const blur = Math.min(8, (point?.blur ?? 0) * radius / 2)
     return (
       <svg {...frame}>
-        <circle cx={w / 2 + dx} cy={h / 2 + dy} r={large ? Math.min(28, radius) + width / 2 : 9}
+        <circle cx={w / 2 + dx} cy={h / 2 + dy} r={large ? Math.min(28, radius) + width / 2 : 6}
           filter={blur ? "blur(" + blur + "px)" : undefined}
           fill={fill} fillOpacity={fillOpacity} stroke={color} strokeWidth={width} strokeOpacity={preset.strokeOpacity} />
       </svg>
@@ -91,12 +126,12 @@ export function PresetSwatch({ preset, type, large = false }: {
   }
   const line = shape === "line"
   const d = line
-    ? large ? "M19 57 70 28 109 48 171 16 222 44 265 22" : "M2 23 12 10 21 17 32 6"
-    : large ? "M82 26 137 11 187 21 202 50 157 65 91 55Z" : "M4 11 17 4 29 9 27 22 10 26 4 19Z"
+    ? large ? "M19 57 70 28 109 48 171 16 222 44 265 22" : "M3.5 17.5 9.5 9.5 14.5 14 20.5 6.5"
+    : large ? "M82 26 137 11 187 21 202 50 157 65 91 55Z" : "M4 9.5 12 4 20 8.5 18.5 18 8 19.5 4 14Z"
   const gradient = preset.type === "line" && preset.gradientColor
   const center = preset.type === "line" && preset.centerColor
-  const gap = preset.lineStyle === "double" ? Math.min(large ? 12 : 3, preset.gapWidth ?? 3) : 0
-  const edgeWidth = gap ? Math.min(large ? 6 : 1.6, width) : width
+  const gap = preset.lineStyle === "double" ? Math.min(large ? 12 : 2.5, preset.gapWidth ?? 3) : 0
+  const edgeWidth = gap ? Math.min(large ? 6 : 1.4, width) : width
   const offset = line && large ? Math.max(-10, Math.min(10, preset.offset ?? 0)) : 0
   const arrow = large && preset.type === "line" && preset.arrowSpacing
   return (

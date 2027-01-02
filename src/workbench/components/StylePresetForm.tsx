@@ -83,7 +83,7 @@ export default function StylePresetForm({ defaultType, initial, presets, usage, 
                     <Block wideMode label={t("Style name")} error={conflict ? { message: t("This style name is already in use.") } : undefined}>
                       <Input placeholder={t(examples[type])} autoComplete="off" value={name} onChange={event => setName(event.target.value)} />
                     </Block>
-                    <PresetSwatch preset={draft} large />
+                    <PresetSwatch preset={draft} size="lg" />
                     <PresetOptions value={value} update={patch => setDrafts(prev => ({
                       ...prev, [type]: { ...prev[type], ...patch },
                     }))} />

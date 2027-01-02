@@ -9,7 +9,8 @@ function Popover({ ...props }: PopoverPrimitive.Root.Props) {
 }
 
 const triggerVariants = {
-  field: "flex h-7 w-full min-w-0 cursor-pointer items-center gap-1.5 border border-input bg-card px-2 text-body-sm hover:border-primary aria-expanded:border-primary",
+  field:
+    "flex h-7 w-full min-w-0 cursor-pointer items-center gap-2 border border-input bg-input-surface px-2 text-body-sm text-foreground transition-colors outline-none hover:border-border-strong hover:bg-accent/50 focus-visible:border-ring focus-visible:ring-(length:--focus-ring-width) focus-visible:ring-ring/20 aria-expanded:border-border-strong aria-expanded:bg-accent/50 has-data-[slot=preset-swatch]:ps-1",
   row: "flex h-10 w-full cursor-pointer items-center gap-2 border border-border bg-card px-3 text-body-md hover:bg-muted data-open:border-primary data-open:bg-selection-bg disabled:pointer-events-none disabled:opacity-50",
 }
 

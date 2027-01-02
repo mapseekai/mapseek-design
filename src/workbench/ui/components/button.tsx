@@ -37,7 +37,7 @@ const buttonVariants = cva(
         dismiss:
           "rounded-full border-border bg-background text-muted-foreground hover:bg-(--background) hover:border-destructive hover:text-destructive",
         date: "border-border bg-card hover:border-border-strong hover:bg-accent/50 aria-expanded:border-border-strong aria-expanded:bg-accent/50",
-        menu: "border-y-0 border-e-0 border-s-2 border-s-transparent text-foreground hover:bg-accent/50 data-[selected=true]:border-s-primary",
+        menu: "rounded-sm border-0 bg-transparent text-body-md text-foreground hover:bg-accent/50 hover:text-accent-foreground",
         nav: "relative justify-start gap-2 border-0 bg-transparent px-2.5 text-start text-body-md-strong text-foreground hover:bg-accent/50 before:absolute before:inset-y-0 before:start-0 before:w-0.5 before:bg-primary before:opacity-0",
         "nav-leaf":
           "relative justify-start gap-2 border-0 bg-transparent ps-7 pe-2.5 text-start text-body-md text-foreground hover:bg-accent/50 before:absolute before:inset-y-0 before:start-0 before:w-0.5 before:bg-primary before:opacity-0",
@@ -111,7 +111,8 @@ function Button({
     cn(
       buttonVariants({ variant, size }),
       // Primitives such as MessageScroller use data-active for visibility. Only selection gets a tint.
-      "aria-pressed:bg-selection-bg aria-pressed:text-primary aria-pressed:hover:bg-selection-bg aria-pressed:hover:text-primary aria-checked:bg-selection-bg aria-checked:text-primary aria-checked:hover:bg-selection-bg aria-checked:hover:text-primary",
+      variant !== "menu" &&
+        "aria-pressed:bg-selection-bg aria-pressed:text-primary aria-pressed:hover:bg-selection-bg aria-pressed:hover:text-primary aria-checked:bg-selection-bg aria-checked:text-primary aria-checked:hover:bg-selection-bg aria-checked:hover:text-primary",
       reveal &&
         "opacity-0 transition-opacity group-hover:opacity-100 group-hover/stop:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 motion-reduce:transition-none [@media(hover:none)]:opacity-100",
       tone === "muted" && "text-muted-foreground hover:text-foreground",
@@ -124,6 +125,7 @@ function Button({
       tone === "primary" && "text-primary hover:text-primary",
       tone === "destructive" && "text-destructive hover:text-destructive hover:bg-destructive/10",
       selected &&
+        variant !== "menu" &&
         (variant === "card"
           ? "border-primary bg-primary/5 hover:border-primary hover:bg-primary/5"
           : "bg-selection-bg text-primary hover:bg-selection-bg hover:text-primary"),
